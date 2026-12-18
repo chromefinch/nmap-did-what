@@ -466,6 +466,50 @@ def init_database(db_path="nmap_results.db", conn=None):
     _ensure_column(cursor, "nikto_results", "import_ts", "INTEGER")
     _ensure_column(cursor, "gowitness_results", "import_ts", "INTEGER")
 
+    # Deduplicate legacy rows safely before creating UNIQUE indexes (prevents IntegrityError on old DBs)
+    cursor.execute(
+        "DELETE FROM script_results WHERE id NOT IN (SELECT MAX(id) FROM script_results GROUP BY port_id, script_id)"
+    )
+    cursor.execute(
+        "DELETE FROM nuclei_results WHERE id NOT IN (SELECT MAX(id) FROM nuclei_results GROUP BY target, template_id, matched_at)"
+    )
+    cursor.execute(
+        "DELETE FROM nikto_results WHERE id NOT IN (SELECT MAX(id) FROM nikto_results GROUP BY ip, port, COALESCE(uri, ''), vulnerability)"
+    )
+    # Upgrade legacy 3-column idx_nikto_dedup to 4-column (includes uri) if present
+    idx_cols = [r[2] for r in cursor.execute("PRAGMA index_info(idx_nikto_dedup)").fetchall()]
+    if idx_cols and "uri" not in idx_cols:
+        cursor.execute("DROP INDEX IF EXISTS idx_nikto_dedup")
+
+    # Backfill `subnet` on legacy hosts and populate `assets` if migrating an existing pre-assets DB
+    missing_subnet_rows = cursor.execute(
+        "SELECT id, ip FROM hosts WHERE subnet IS NULL OR subnet = ''"
+    ).fetchall()
+    for hid, hip in missing_subnet_rows:
+        cursor.execute("UPDATE hosts SET subnet = ? WHERE id = ?", (ip_to_subnet24(hip), hid))
+
+    legacy_ips = cursor.execute(
+        """
+        SELECT h.ip, h.ip_int, h.subnet, h.hostname, h.mac, h.vendor, h.os, h.os_cpe,
+               h.status, h.id, h.scan_id, h.ports_tested, h.ports_open, h.ports_closed,
+               h.ports_filtered, h.start_time, h.end_time
+        FROM hosts h
+        WHERE h.id IN (SELECT MAX(id) FROM hosts GROUP BY ip)
+          AND h.ip NOT IN (SELECT ip FROM assets)
+        """
+    ).fetchall()
+    for row in legacy_ips:
+        cursor.execute(
+            """
+            INSERT OR IGNORE INTO assets (
+                ip, ip_int, subnet, hostname, mac, vendor, os, os_cpe, status,
+                latest_host_id, latest_scan_id, ports_tested, ports_open, ports_closed, ports_filtered,
+                first_seen, last_seen
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            row,
+        )
+
     # Indexes & FTS5 search table
     cursor.executescript(
         """
@@ -898,7 +942,7 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False):
     if not folder_path.is_dir():
         raise FileNotFoundError(f"Directory not found: {folder}")
 
-    xml_files = sorted(folder_path.glob("*.xml"))
+    xml_files = sorted(folder_path.rglob("*.xml"))
     if not include_all_xml:
         xml_files = [
             f for f in xml_files
@@ -909,8 +953,8 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False):
     phase5_files = [f for f in xml_files if is_phase5_scan(f)]
     ordered = phase4_files + phase5_files
 
-    whatweb_files = sorted(f for f in folder_path.glob("*.json") if "whatweb" in f.name.lower())
-    nikto_files = sorted(f for f in folder_path.glob("*.json") if "nikto" in f.name.lower())
+    whatweb_files = sorted(f for f in folder_path.rglob("*.json") if "whatweb" in f.name.lower())
+    nikto_files = sorted(f for f in folder_path.rglob("*.json") if "nikto" in f.name.lower())
 
     counts = {
         "imported": 0,

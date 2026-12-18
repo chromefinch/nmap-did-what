@@ -58,9 +58,10 @@ If scanning across VLANs fills up your router's PF state table, add **`--firewal
 
 ```bash
 # Full 65,535-port inventory + Nikto/WhatWeb, safe for OPNsense state tables
+# (Add --subnet-batch 4 on small/sparse home VLANs to keep Phase 4-6 workers busy without going stale)
 sudo python3 organicScan.py -L my_home_subnets.txt \
   --scan-title home_lab -o ./results \
-  --firewall-friendly --web-enum
+  --firewall-friendly --subnet-batch 4 --web-enum
 ```
 
 For faster **weekly/routine** inventory runs through a stateful firewall (top 5,000 ports instead of all 65,535):
@@ -185,7 +186,9 @@ Every phase checks for existing output files before running. If you Ctrl-C a lon
 | `--whatweb` | off | Phase 6a: run WhatWeb (`--aggression 1`) on discovered HTTP/HTTPS services. |
 | `--nikto` | off | Phase 6b: run Nikto (`-Format json`) on discovered HTTP/HTTPS services. |
 | `--nikto-maxtime TIME` | `3m` | Max scan time per target URL for Nikto. |
+| `--nikto-tuning SPEC` | `123b` | Nikto `-Tuning` categories (`123b` = files/misconfig/info/software; `all` for every test). |
 | `--nikto-workers N` | `4` | Max concurrent Nikto workers. |
+| `--subnet-batch N` | `1` | `/24`s pooled together for Phases 4–6 (`1` = strict per-`/24` freshness for massive `/8` runs; `3`–`6` fills idle workers on sparse VLANs). |
 | `-o, --output-dir DIR` | `.` | Output directory (auto-created if missing). |
 | `--scan-title NAME` | auto | Prefix/title for VibeScan output files. |
 | `--write-subnets` | off | Write `hot_warm_subnets.txt` and `cold_subnets.txt`. |

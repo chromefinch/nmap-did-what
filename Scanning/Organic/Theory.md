@@ -44,7 +44,7 @@ A naive `/8` reverse-DNS sweep issues ~16.6M PTR queries (nearly a day at 200 qu
 
 | Engine | Selection in `auto` | How It Works | Strengths |
 |---|---|---|---|
-| `masscan` | 1st (requires `masscan` + root) | Collapses candidate `/24`s via `ipaddress.collapse_addresses()`, sweeps **all** IPs on `--gw-ports` + ICMP `--ping` at `--scan-rate` (`--retries 2 --wait 5`), then runs an RST-aware `nmap -sn` edge fallback on remaining Cold `/24`s. | Rips through dead `/24`s fast and finds active `/24`s even when `.1` is silent (e.g., only `.42` responds). |
+| `masscan` | 1st (requires `masscan` + root) | Collapses candidate `/24`s via `ipaddress.collapse_addresses()`, sweeps **all** IPs on `--gw-ports` + ICMP `--ping` at `--scan-rate` (`--retries 1 --wait 5`), then runs an RST-aware `nmap -sn` edge fallback on remaining Cold `/24`s. | Rips through dead `/24`s 33% faster while double-checking every Cold `/24` via Nmap RST fallback. |
 | `nmap` | 2nd (when unprivileged or no `masscan`) | Runs `nmap -sn -n --max-retries 1 --min-rate <rate>` with `-PS<ports>` (plus `-PE -PA<ports>` when root) against `/24` edge IPs (`.1–.4`, `.253–.254`). | Catches SYN-ACK, TCP `RST`, and ICMP in a single sweep; works cleanly without root. |
 | `socket` | Fallback | Multi-threaded Python `connect_ex` probe against edge IPs checking `0` (SYN-ACK) and `errno.ECONNREFUSED` (cross-platform Linux/macOS/Windows `RST`). | Zero external binary dependencies. |
 
@@ -87,6 +87,7 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 | — | `--whatweb` | `False` | Opt-in Phase 6a: run WhatWeb (`--aggression 1`) on HTTP/HTTPS services. |
 | — | `--nikto` | `False` | Opt-in Phase 6b: run Nikto (`-Format json`) on HTTP/HTTPS services. |
 | — | `--nikto-maxtime` | `"3m"` | Max Nikto duration per target URL. |
+| — | `--nikto-tuning` | `"123b"` | Nikto `-Tuning` categories (`123b` = files/misconfig/info/software; `all` for every category). |
 | — | `--nikto-workers` | `4` | Max concurrent Nikto workers (kept conservative for routers/embedded devices). |
 
 ### The 5 Phases (`process_single_target`)
@@ -95,7 +96,7 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
    - **Standard mode:** Runs Phase 1 (`nmap -sS/-sT -T4 --max-retries 2 --max-rtt-timeout 500ms --host-timeout 5m -n -Pn --top-ports <N>`) and optional Phase 2 (`nmap -sn -T4 -n`) on every confirmed-live `/24`, **unioning** any `pre_discovered_hosts` from Masscan so odd-port/ICMP-silent hosts are never missed. (Pass `--fast-skip-p1` only to skip Phase 1 on Masscan-hit subnets.)
    - **Firewall-friendly mode (`--firewall-friendly`):** Flips the order to protect stateful PF/enterprise firewalls—runs lightweight multi-probe host discovery first (`nmap -sn -PE -PP -PA80,443 -PS22,53,80,135,139,389,443,445,3389,5000,8080,8443,9100 --max-rate 500`), unions Masscan hits, and skips blind `-Pn --top-ports 1000` over dead IPs (~75× fewer half-open firewall states). Phase 3 then scans only confirmed-live hosts with `--max-hostgroup 4 --max-rate 500`.
 2. **Phase 3 — All-port discovery (`--port-scanner`):**
-   - **`nmap` (default — accuracy over speed):** `nmap -sS/-sT -Pn -n -T4 --max-retries 2` with adaptive congestion control (no forced high `--min-rate`), automatically backing off on fragile IoT devices or inter-VLAN firewalls so open ports aren't dropped.
+   - **`nmap` (default — accuracy over speed):** `nmap -sS/-sT -Pn -n -T4 --max-retries 2 --initial-rtt-timeout 150ms --max-rtt-timeout 400ms` (plus `--defeat-rst-ratelimit` on `-sS`, which only skips waiting on rate-limited closed-port RSTs and never misses open-port SYN-ACKs). Honors `--max-rate` and `--max-hostgroup` when set.
    - **`masscan` (opt-in, root):** automatically caps rate per live host (`min(scan_rate, max(200, hosts * 150))`) with `--retries 2 --wait 8`.
    - **`rustscan` (opt-in, unprivileged):** chunked batches of 64 IPs (`-b 1000 -t 2000 --tries 2 --scan-order random`), caching results to `.gnmap` for resume support.
 4. **Phase 4 — Deep service & OS scan (thread pool, `-j` workers):**
@@ -107,7 +108,8 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 6. **Phase 6 — Web Fingerprinting & Checks (opt-in via `--web-enum`, `--whatweb`, or `--nikto`):**
    - `extract_web_targets()` filters Phase 4 services strictly to HTTP/HTTPS services (skipping non-web TLS ports like `ssl/ldap`, `ssl/imap`, `ssl/smtp`).
    - **Phase 6a (WhatWeb):** `--aggression 1 --open-timeout 10 --read-timeout 15 --no-errors --log-json=<file>` -> `{title}_phase6_whatweb_HOST_{ip}_Port{port}.json`.
-   - **Phase 6b (Nikto):** `-h <url> -Format json -output <file> -maxtime <3m> -nointeractive` with capped concurrency (`--nikto-workers 4`) -> `{title}_phase6_nikto_HOST_{ip}_Port{port}.json`.
+   - **Phase 6b (Nikto):** `-h <url> -Format json -output <file> -maxtime <3m> -timeout 5 -Tuning 123b -nointeractive` with capped concurrency (`--nikto-workers 4`) -> `{title}_phase6_nikto_HOST_{ip}_Port{port}.json`.
+   - **Bounded batching (`--subnet-batch N`, default `1`):** Defaults to `1` `/24` at a time so massive `/8` campaigns finish Phases 1–6 per subnet without going stale; passing `--subnet-batch 3..6` pools Phases 4–6 across small fresh windows of sparse VLANs to keep worker threads utilized.
 
 ## 3. Live Progress & Terminal Visualization
 

@@ -2,6 +2,7 @@
 # Robust Network Scanner with Phases 1-5
 # Memory Optimized for Massive Network Sweeps (/8 scopes)
 
+import ipaddress
 import argparse
 import os
 import shutil
@@ -63,15 +64,19 @@ def parse_progress_line(line):
     return None
 
 
+_STDOUT_LOCK = threading.Lock()
+
+
 def _write_status_line(text, final=False):
-    """Write a single updating terminal status line (newline on final)."""
-    if sys.stdout.isatty():
-        # Clear to end of line with ANSI \033[K
-        end = "\n" if final else ""
-        sys.stdout.write(f"\r{text}\033[K{end}")
-    else:
-        sys.stdout.write(f"{text}\n")
-    sys.stdout.flush()
+    """Write a single updating terminal status line (thread-safe; newline on final)."""
+    with _STDOUT_LOCK:
+        if sys.stdout.isatty():
+            # Clear to end of line with ANSI \033[K
+            end = "\n" if final else ""
+            sys.stdout.write(f"\r{text}\033[K{end}")
+        else:
+            sys.stdout.write(f"{text}\n")
+        sys.stdout.flush()
 
 
 class PhaseHeartbeat:
@@ -162,41 +167,47 @@ def run_command_live(cmd_list, label, cwd=None, check=True, heartbeat_secs=5.0):
             cmd_list,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
             cwd=effective_cwd,
         ) as proc:
-            if proc.stdout is not None:
-                # Read char-chunks / lines (masscan uses \r updates on stderr!)
-                buf = ""
-                while True:
-                    chunk = proc.stdout.read(256)
-                    if not chunk:
-                        break
-                    buf += chunk
-                    while "\n" in buf or "\r" in buf:
-                        # Split on whichever delimiter appears first
-                        nl = buf.find("\n")
-                        cr = buf.find("\r")
-                        if nl == -1 or (cr != -1 and cr < nl):
-                            idx = cr
-                        else:
-                            idx = nl
-                        line = buf[:idx].strip()
-                        buf = buf[idx + 1:]
-                        if not line:
-                            continue
-                        tail_lines.append(line)
-                        if len(tail_lines) > 40:
-                            tail_lines.pop(0)
-                        parsed = parse_progress_line(line)
-                        if parsed:
-                            with state["lock"]:
-                                state["status"] = parsed
-                            _write_status_line(
-                                f"    [{format_elapsed(time.monotonic() - start)}] {label}: {parsed}"
-                            )
-            rc = proc.wait()
+            try:
+                if proc.stdout is not None:
+                    fd = proc.stdout.fileno()
+                    buf = ""
+                    while True:
+                        raw = os.read(fd, 512)
+                        if not raw:
+                            break
+                        buf += raw.decode("utf-8", errors="replace")
+                        while "\n" in buf or "\r" in buf:
+                            nl = buf.find("\n")
+                            cr = buf.find("\r")
+                            if nl == -1 or (cr != -1 and cr < nl):
+                                idx = cr
+                            else:
+                                idx = nl
+                            line = buf[:idx].strip()
+                            buf = buf[idx + 1:]
+                            if not line:
+                                continue
+                            tail_lines.append(line)
+                            if len(tail_lines) > 40:
+                                tail_lines.pop(0)
+                            parsed = parse_progress_line(line)
+                            if parsed:
+                                with state["lock"]:
+                                    state["status"] = parsed
+                                _write_status_line(
+                                    f"    [{format_elapsed(time.monotonic() - start)}] {label}: {parsed}"
+                                )
+                rc = proc.wait()
+            except KeyboardInterrupt:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                except Exception:
+                    proc.kill()
+                _write_status_line(f"    [{format_elapsed(time.monotonic() - start)}] {label}: interrupted", final=True)
+                raise
     finally:
         state["stop"].set()
         hb_thread.join(timeout=1.0)
@@ -469,6 +480,7 @@ def run_command(cmd_list, cwd=None, check=True, description="Running command", c
             stdout=stdout_target, 
             stderr=subprocess.PIPE, 
             text=True, 
+            errors="replace",
             cwd=str(effective_cwd_path)
         ) as process:
             stdout, stderr = process.communicate()
@@ -491,6 +503,67 @@ def run_command(cmd_list, cwd=None, check=True, description="Running command", c
         log.exception(f"Exception running command: {cmd_str}")
         raise
 
+def parse_xml_live_hosts_smart(xml_filepath, target_subnet_or_ip=None):
+    """Parse Nmap -sn XML inspecting <status reason=...>.
+    Filters out /24 network/broadcast addresses (.0/.255) and detects firewall Reject/Proxy-RST
+    storms where a router replies with TCP RST on behalf of every dead IP in the subnet.
+    Returns (live_ips_set, rst_storm_detected_bool, stats_dict)."""
+    strong_reasons = {"arp-response", "nd-response", "echo-reply", "timestamp-reply", "syn-ack"}
+    strong_ips = set()
+    rst_ips = set()
+    other_ips = set()
+    excluded_addrs = set()
+
+    if target_subnet_or_ip:
+        try:
+            net = ipaddress.ip_network(target_subnet_or_ip, strict=False)
+            if net.version == 4 and net.prefixlen <= 30:
+                excluded_addrs.add(str(net.network_address))
+                excluded_addrs.add(str(net.broadcast_address))
+        except Exception:
+            pass
+
+    if not xml_filepath or not os.path.exists(xml_filepath):
+        return set(), False, {"strong": 0, "reset": 0, "other": 0}
+
+    saw_net_or_bcast_rst = False
+    try:
+        with open(xml_filepath, "rb") as fh:
+            context = ET.iterparse(fh, events=("end",))
+            for _, elem in context:
+                if elem.tag == "host":
+                    status = elem.find("status")
+                    if status is not None and status.get("state") == "up":
+                        reason = (status.get("reason") or "").lower()
+                        addr_ip = None
+                        for addr in elem.findall("address"):
+                            if addr.get("addrtype") in ("ipv4", "ipv6"):
+                                addr_ip = addr.get("addr")
+                                break
+                        if addr_ip:
+                            if addr_ip in excluded_addrs:
+                                if "reset" in reason:
+                                    saw_net_or_bcast_rst = True
+                            elif reason in strong_reasons:
+                                strong_ips.add(addr_ip)
+                            elif "reset" in reason:
+                                rst_ips.add(addr_ip)
+                            else:
+                                other_ips.add(addr_ip)
+                    elem.clear()
+    except Exception as exc:
+        if log:
+            log.error(f"Error parsing host-discovery XML {xml_filepath}: {exc}")
+
+    # Detect firewall Reject / Proxy-RST storm:
+    # - Network (.0) or broadcast (.255) replied with TCP RST, OR
+    # - >= 128 IPs in a single target answered ONLY with TCP RST.
+    rst_storm = saw_net_or_bcast_rst or (len(rst_ips) >= 128)
+    if rst_storm:
+        live = strong_ips | other_ips
+    else:
+        live = strong_ips | rst_ips | other_ips
+    return live, rst_storm, {"strong": len(strong_ips), "reset": len(rst_ips), "other": len(other_ips)}
 def parse_gnmap_live_hosts(gnmap_filepath):
     """Streams file line-by-line to prevent memory spiking on large files."""
     live_hosts = set()
@@ -875,8 +948,10 @@ def run_whatweb(web_target, output_dir_path, sanitized_scan_title_as_prefix, for
         return url, "failed", str(exc)
 
 
-def run_nikto(web_target, output_dir_path, sanitized_scan_title_as_prefix, maxtime="3m", force_overwrite=False):
-    """Run Nikto web configuration checks against one web target with bounded maxtime."""
+def run_nikto(web_target, output_dir_path, sanitized_scan_title_as_prefix, maxtime="3m", force_overwrite=False, tuning="123b"):
+    """Run Nikto web configuration checks against one web target with bounded maxtime & tuning.
+    Default tuning '123b' covers Interesting Files (1), Misconfiguration (2), Info Disclosure (3),
+    and Software Identification (b) — skipping noisy DoS/brute checks. Pass tuning='all' for everything."""
     ip = web_target["ip"]
     port = web_target["port"]
     url = web_target["url"]
@@ -894,8 +969,11 @@ def run_nikto(web_target, output_dir_path, sanitized_scan_title_as_prefix, maxti
         "-Format", "json",
         "-output", str(out_file),
         "-maxtime", str(maxtime),
+        "-timeout", "5",
         "-nointeractive",
     ]
+    if tuning and str(tuning).lower() != "all":
+        cmd.extend(["-Tuning", str(tuning)])
     try:
         run_command(cmd, cwd=str(output_dir_path), check=False, description=f"Phase 6b (Nikto): {url}", capture_output=True)
         if out_file.exists() and out_file.stat().st_size > 0:
@@ -905,7 +983,168 @@ def run_nikto(web_target, output_dir_path, sanitized_scan_title_as_prefix, maxti
         return url, "failed", str(exc)
 
 
-def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, current_log_instance, smb_creds, pre_discovered_hosts=None):
+def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_dir_path, sanitized_scan_title, smb_creds, source_name="Phase 3"):
+    """Execute Phase 4 (DeepScan), Phase 5 (Batched NSE), and Phase 6 (WhatWeb/Nikto) over a set of live IPs."""
+    summary = {
+        "phase4_summary": {'success': 0, 'skipped_exists': 0, 'skipped_no_ports': 0, 'warning_down': 0, 'failed': 0},
+        "phase5_summary": {'success': 0, 'skipped_exists': 0, 'skipped_no_script': 0, 'failed': 0},
+        "phase6_whatweb_summary": {'success': 0, 'skipped_exists': 0, 'empty': 0, 'failed': 0},
+        "phase6_nikto_summary": {'success': 0, 'skipped_exists': 0, 'empty': 0, 'failed': 0},
+    }
+
+    # --- Phase 4: Deep Service Scan ---
+    phase4_xml_files = []
+    if ips_for_p4:
+        print_blue(f"\n[+] Phase 4: Deep Service Scan on {len(ips_for_p4)} IPs ({source_name} results)")
+
+        with PhaseHeartbeat("Phase 4 DeepScan", len(ips_for_p4)) as hb, \
+             ThreadPoolExecutor(max_workers=cli_args.parallel_scans) as executor:
+            def _p4_task(target_ip):
+                hb.mark_active(target_ip)
+                return run_deep_scan(target_ip, main_output_dir_path, sanitized_scan_title, all_hosts_ports_dict.get(target_ip, []))
+
+            futures = {executor.submit(_p4_task, ip): ip for ip in ips_for_p4}
+            for future in as_completed(futures):
+                ip = futures[future]
+                try:
+                    res_ip, status, msg, xml_path = future.result()
+                    summary["phase4_summary"][status] = summary["phase4_summary"].get(status, 0) + 1
+                    if xml_path and (status == "success" or status == "skipped_exists"):
+                        phase4_xml_files.append(xml_path)
+                except Exception as e:
+                    log.error(f"Phase 4 Future Err {ip}: {e}")
+                    summary["phase4_summary"]['failed'] += 1
+                finally:
+                    hb.mark_done(ip)
+            del futures
+    else:
+        print_yellow("    Skipping Phase 4: No IPs with open ports.")
+
+    # --- Phase 5: Targeted NSE Scans (batched per host) ---
+    all_detected_services = []
+    nse_by_host = defaultdict(list)
+    print_blue("\n[+] Phase 5: Identifying Targeted NSE Candidates...")
+    for xml_f in phase4_xml_files:
+        for svc in parse_xml_services(xml_f):
+            all_detected_services.append(svc)
+            nse_by_host[svc['ip']].append(svc)
+
+    if nse_by_host:
+        total_services = sum(len(v) for v in nse_by_host.values())
+        print_green(f"    Found {total_services} service(s) across {len(nse_by_host)} host(s) for batched NSE.")
+        print_blue(f"    Running Phase 5 Batched Host Scans ({cli_args.parallel_scans} threads)...")
+
+        with PhaseHeartbeat("Phase 5 NSE", len(nse_by_host)) as hb, \
+             ThreadPoolExecutor(max_workers=cli_args.parallel_scans) as executor:
+            def _p5_task(target_ip, svcs):
+                hb.mark_active(target_ip)
+                return run_host_targeted_nse(
+                    target_ip, svcs, main_output_dir_path, sanitized_scan_title, smb_creds
+                )
+
+            futures = {executor.submit(_p5_task, ip, svcs): ip for ip, svcs in nse_by_host.items()}
+            for future in as_completed(futures):
+                ip = futures[future]
+                try:
+                    res_ip, status, msg = future.result()
+                    summary["phase5_summary"][status] = summary["phase5_summary"].get(status, 0) + 1
+                    if status == "success":
+                        log.info(f"P5 Success: {res_ip} -> {msg}")
+                    elif status == "failed":
+                        log.error(f"P5 Fail: {res_ip} - {msg}")
+                except Exception as e:
+                    log.error(f"Phase 5 Future Err {ip}: {e}")
+                    summary["phase5_summary"]["failed"] += 1
+                finally:
+                    hb.mark_done(ip)
+            del futures
+
+        print_blue("    Phase 5 Summary:")
+        for k, v in summary["phase5_summary"].items():
+            if v > 0:
+                print(f"      {k}: {v}")
+    else:
+        print_yellow("    Skipping Phase 5: No services identified from Phase 4.")
+
+    # --- Phase 6: Web Enumeration (WhatWeb & Nikto, opt-in) ---
+    want_whatweb = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "whatweb", False))
+    want_nikto = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nikto", False))
+    if want_whatweb or want_nikto:
+        web_targets = extract_web_targets(all_detected_services)
+        if not web_targets:
+            print_yellow("\n[+] Phase 6: No HTTP/HTTPS web services found.")
+        else:
+            print_blue(f"\n[+] Phase 6: Found {len(web_targets)} web service(s) for web enumeration.")
+
+            if want_whatweb:
+                if not shutil.which("whatweb"):
+                    if not getattr(cli_args, "_warned_missing_whatweb", False):
+                        print_yellow("    [!] WhatWeb not found on PATH; gracefully skipping Phase 6a (Nikto will still run).")
+                        setattr(cli_args, "_warned_missing_whatweb", True)
+                else:
+                    ww_workers = min(cli_args.parallel_scans, len(web_targets))
+                    print_blue(f"    Phase 6a (WhatWeb): fingerprinting {len(web_targets)} URL(s) ({ww_workers} threads)...")
+                    with PhaseHeartbeat("Phase 6a WhatWeb", len(web_targets)) as hb, \
+                         ThreadPoolExecutor(max_workers=ww_workers) as executor:
+                        def _ww_task(wt):
+                            hb.mark_active(wt["url"])
+                            return run_whatweb(wt, main_output_dir_path, sanitized_scan_title, cli_args.force_overwrite)
+
+                        futs = {executor.submit(_ww_task, wt): wt["url"] for wt in web_targets}
+                        for fut in as_completed(futs):
+                            url = futs[fut]
+                            try:
+                                _, status, _ = fut.result()
+                                summary["phase6_whatweb_summary"][status] = summary["phase6_whatweb_summary"].get(status, 0) + 1
+                            except Exception as e:
+                                log.error(f"Phase 6a WhatWeb err ({url}): {e}")
+                                summary["phase6_whatweb_summary"]["failed"] += 1
+                            finally:
+                                hb.mark_done(url)
+                    print_blue("    Phase 6a (WhatWeb) Summary: " + ", ".join(
+                        f"{k}={v}" for k, v in summary["phase6_whatweb_summary"].items() if v > 0
+                    ))
+
+            if want_nikto:
+                if not shutil.which("nikto"):
+                    if not getattr(cli_args, "_warned_missing_nikto", False):
+                        print_yellow("    [!] Nikto not found on PATH; gracefully skipping Phase 6b.")
+                        setattr(cli_args, "_warned_missing_nikto", True)
+                else:
+                    nikto_maxtime = getattr(cli_args, "nikto_maxtime", "3m")
+                    nikto_tuning = getattr(cli_args, "nikto_tuning", "123b")
+                    nikto_workers = min(max(1, int(getattr(cli_args, "nikto_workers", 4))), len(web_targets))
+                    print_blue(f"    Phase 6b (Nikto): scanning {len(web_targets)} URL(s) ({nikto_workers} threads, maxtime={nikto_maxtime}, tuning={nikto_tuning})...")
+                    with PhaseHeartbeat("Phase 6b Nikto", len(web_targets)) as hb, \
+                         ThreadPoolExecutor(max_workers=nikto_workers) as executor:
+                        def _nk_task(wt):
+                            hb.mark_active(wt["url"])
+                            return run_nikto(
+                                wt, main_output_dir_path, sanitized_scan_title,
+                                maxtime=nikto_maxtime,
+                                force_overwrite=cli_args.force_overwrite,
+                                tuning=nikto_tuning,
+                            )
+
+                        futs = {executor.submit(_nk_task, wt): wt["url"] for wt in web_targets}
+                        for fut in as_completed(futs):
+                            url = futs[fut]
+                            try:
+                                _, status, _ = fut.result()
+                                summary["phase6_nikto_summary"][status] = summary["phase6_nikto_summary"].get(status, 0) + 1
+                            except Exception as e:
+                                log.error(f"Phase 6b Nikto err ({url}): {e}")
+                                summary["phase6_nikto_summary"]["failed"] += 1
+                            finally:
+                                hb.mark_done(url)
+                    print_blue("    Phase 6b (Nikto) Summary: " + ", ".join(
+                        f"{k}={v}" for k, v in summary["phase6_nikto_summary"].items() if v > 0
+                    ))
+
+    return summary
+
+
+def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, current_log_instance, smb_creds, pre_discovered_hosts=None, defer_deep_phases=False):
     global log
     log = current_log_instance 
     main_output_dir_path = Path(main_output_dir_path).resolve()
@@ -956,18 +1195,23 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
     if firewall_friendly:
         # Firewall-friendly path: run lightweight multi-probe host discovery FIRST (~14 probes/IP
         # instead of 1,000 -Pn SYNs per dead IP) to cut stateful firewall table usage by ~75x.
+        # Note: deliberately omit -PA (TCP ACK ping), which triggers spoofed RSTs from stateful
+        # firewalls / Reject rules on dead IPs.
         p2_basename = f"{sanitized_scan_title}_{sanitized_target_name}_phase2_PingSweep"
         p2_xml = main_output_dir_path / f"{p2_basename}.xml"
         p2_gnmap = main_output_dir_path / f"{p2_basename}.gnmap"
+        rst_storm = False
+        p2_stats = {"strong": 0, "reset": 0, "other": 0}
 
         if not cli_args.force_overwrite and p2_xml.exists():
             print_purple(f"[*] Host Discovery Skipped: {p2_xml.name} exists.")
-            if p2_gnmap.exists():
+            phase2_live_ips, rst_storm, p2_stats = parse_xml_live_hosts_smart(str(p2_xml), target_subnet_or_ip)
+            if not phase2_live_ips and not rst_storm and p2_gnmap.exists():
                 phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
         else:
             fw_probes = ["-PS22,53,80,135,139,389,443,445,3389,5000,8080,8443,9100"]
             if is_root():
-                fw_probes = ["-PE", "-PP", "-PA80,443"] + fw_probes
+                fw_probes = ["-PE", "-PP"] + fw_probes
             p2_cmd = (
                 ["nmap", "-sn", "-T4", "-n", "--max-retries", "2", "--stats-every", "5s"]
                 + fw_probes
@@ -976,15 +1220,47 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
             )
             try:
                 run_command_live(p2_cmd, label=f"Host discovery ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
-                if p2_gnmap.exists():
+                if p2_xml.exists():
+                    phase2_live_ips, rst_storm, p2_stats = parse_xml_live_hosts_smart(str(p2_xml), target_subnet_or_ip)
+                elif p2_gnmap.exists():
                     phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
             except Exception as e:
                 print_red(f"[!] Host discovery failed for {target_subnet_or_ip}: {e}")
                 log.error(f"Host discovery failed: {e}")
 
+        if rst_storm:
+            print_yellow(
+                f"[!] Firewall Reject / Proxy-RST storm detected on {target_subnet_or_ip} "
+                f"({p2_stats['reset']} RST-only ghosts discarded; {p2_stats['strong']} genuine replies kept)."
+            )
+            print_blue(f"    Verifying real open ports (--open --top-ports 100) to ignore spoofed RSTs...")
+            verify_basename = f"{sanitized_scan_title}_{sanitized_target_name}_phase1_RSTVerify"
+            verify_gnmap = main_output_dir_path / f"{verify_basename}.gnmap"
+            if not cli_args.force_overwrite and verify_gnmap.exists():
+                phase1_gnmap_path = str(verify_gnmap)
+                phase1_filtered_ips.update(parse_gnmap_filter_no_open(str(verify_gnmap), cli_args.ignore_port))
+            else:
+                v_cmd = (
+                    [
+                        "nmap", scan_type_flag, "-Pn", "-n", "-T4", "--open",
+                        "--max-retries", "1", "--initial-rtt-timeout", "150ms", "--max-rtt-timeout", "400ms",
+                        "--stats-every", "5s",
+                    ]
+                    + (["--defeat-rst-ratelimit"] if scan_type_flag == "-sS" else [])
+                    + (["--max-rate", str(int(max_rate))] if max_rate else [])
+                    + [target_subnet_or_ip, "--top-ports", "100", "-oA", str(main_output_dir_path / verify_basename)]
+                )
+                try:
+                    run_command_live(v_cmd, label=f"Open-port verify ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
+                    if verify_gnmap.exists():
+                        phase1_gnmap_path = str(verify_gnmap)
+                        phase1_filtered_ips.update(parse_gnmap_filter_no_open(str(verify_gnmap), cli_args.ignore_port))
+                except Exception as e:
+                    log.error(f"RST-storm verification failed: {e}")
+
         if pre_discovered_hosts:
             phase1_filtered_ips.update(pre_discovered_hosts)
-        print_green(f"    Host discovery: {len(phase2_live_ips)} up (+ {len(phase1_filtered_ips)} from Masscan).")
+        print_green(f"    Host discovery: {len(phase2_live_ips)} up (+ {len(phase1_filtered_ips)} open-port/Masscan).")
 
         # If Phase 3 is skipped, still run Phase 1 top-ports ONLY against the confirmed-live IPs
         live_union = sorted(phase1_filtered_ips.union(phase2_live_ips))
@@ -1062,7 +1338,9 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
             
             if not cli_args.force_overwrite and p2_xml.exists():
                 print_purple(f"[*] Phase 2 Skipped: {p2_xml.name} exists.")
-                if p2_gnmap.exists(): phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
+                phase2_live_ips, rst_storm, _ = parse_xml_live_hosts_smart(str(p2_xml), target_subnet_or_ip)
+                if not phase2_live_ips and not rst_storm and p2_gnmap.exists():
+                    phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
             else:
                 p2_cmd = (
                     ["nmap", "-sn", "-T4", "-n", "--stats-every", "5s"]
@@ -1071,7 +1349,15 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                 )
                 try:
                     run_command_live(p2_cmd, label=f"Phase 2 ping ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
-                    if p2_gnmap.exists(): phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
+                    if p2_xml.exists():
+                        phase2_live_ips, rst_storm, p2_stats = parse_xml_live_hosts_smart(str(p2_xml), target_subnet_or_ip)
+                        if rst_storm:
+                            print_yellow(
+                                f"    [!] Firewall Reject/RST storm in Phase 2 on {target_subnet_or_ip}: "
+                                f"discarded {p2_stats['reset']} RST-only ghosts."
+                            )
+                    elif p2_gnmap.exists():
+                        phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
                 except Exception as e: log.error(f"Phase 2 failed: {e}")
             print_green(f"    Phase 2: {len(phase2_live_ips)} hosts up.")
 
@@ -1108,13 +1394,18 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                 with open(p3_targets_file, 'w') as f: f.write("\n".join(ips_for_phase3))
                 
                 p3_args = shlex.split(cli_args.phase3) if cli_args.phase3 != "-p-" else ["-p-"]
-                # Accuracy-first Nmap Phase 3: adaptive -T4 congestion backoff + 2 retries + optional firewall pacing
+                # Accuracy-first Nmap Phase 3: adaptive -T4 + 2 retries + LAN-tuned RTTs;
+                # --defeat-rst-ratelimit on -sS only affects closed vs filtered (zero missed open ports)
+                rst_flags = ["--defeat-rst-ratelimit"] if scan_type_flag == "-sS" else []
                 p3_cmd = (
                     [
                         "nmap", scan_type_flag, "-Pn", "-n", "-T4",
                         "--max-retries", "2",
+                        "--initial-rtt-timeout", "150ms",
+                        "--max-rtt-timeout", "400ms",
                         "--stats-every", "5s",
                     ]
+                    + rst_flags
                     + pacing_flags
                     + ["-iL", str(p3_targets_file)]
                     + p3_args
@@ -1143,152 +1434,67 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
     
     ips_for_p4 = [ip for ip in ips_for_phase3 if all_hosts_ports_dict.get(ip)]
     results_agg["phase4_target_ips"].extend(ips_for_p4)
-    
-    # --- Phase 4: Deep Service Scan ---
-    phase4_xml_files = [] 
-    if ips_for_p4:
-        print_blue(f"\n[+] Phase 4: Deep Service Scan on {len(ips_for_p4)} IPs ({source_name} results)")
-        
-        with PhaseHeartbeat("Phase 4 DeepScan", len(ips_for_p4)) as hb, \
-             ThreadPoolExecutor(max_workers=cli_args.parallel_scans) as executor:
-            def _p4_task(target_ip):
-                hb.mark_active(target_ip)
-                return run_deep_scan(target_ip, main_output_dir_path, sanitized_scan_title, all_hosts_ports_dict.get(target_ip, []))
+    results_agg["hosts_ports_map"] = {ip: all_hosts_ports_dict[ip] for ip in ips_for_p4}
 
-            futures = {executor.submit(_p4_task, ip): ip for ip in ips_for_p4}
-            for future in as_completed(futures):
-                ip = futures[future]
-                try:
-                    res_ip, status, msg, xml_path = future.result()
-                    results_agg["phase4_summary"][status] = results_agg["phase4_summary"].get(status, 0) + 1
-                    
-                    if xml_path and (status == "success" or status == "skipped_exists"):
-                        phase4_xml_files.append(xml_path)
-                except Exception as e:
-                    log.error(f"Phase 4 Future Err {ip}: {e}")
-                    results_agg["phase4_summary"]['failed'] += 1
-                finally:
-                    hb.mark_done(ip)
-            del futures
-    else:
-        print_yellow("    Skipping Phase 4: No IPs with open ports.")
+    if defer_deep_phases:
+        return results_agg
 
-    # --- Phase 5: Targeted NSE Scans (batched per host) ---
-    all_detected_services = []
-    nse_by_host = defaultdict(list)
-    print_blue("\n[+] Phase 5: Identifying Targeted NSE Candidates...")
-    for xml_f in phase4_xml_files:
-        for svc in parse_xml_services(xml_f):
-            all_detected_services.append(svc)
-            nse_by_host[svc['ip']].append(svc)
-    
-    if nse_by_host:
-        total_services = sum(len(v) for v in nse_by_host.values())
-        print_green(f"    Found {total_services} service(s) across {len(nse_by_host)} host(s) for batched NSE.")
-        print_blue(f"    Running Phase 5 Batched Host Scans ({cli_args.parallel_scans} threads)...")
-        
-        with PhaseHeartbeat("Phase 5 NSE", len(nse_by_host)) as hb, \
-             ThreadPoolExecutor(max_workers=cli_args.parallel_scans) as executor:
-            def _p5_task(target_ip, svcs):
-                hb.mark_active(target_ip)
-                return run_host_targeted_nse(
-                    target_ip, svcs, main_output_dir_path, sanitized_scan_title, smb_creds
-                )
-
-            futures = {executor.submit(_p5_task, ip, svcs): ip for ip, svcs in nse_by_host.items()}
-            for future in as_completed(futures):
-                ip = futures[future]
-                try:
-                    res_ip, status, msg = future.result()
-                    results_agg["phase5_summary"][status] = results_agg["phase5_summary"].get(status, 0) + 1
-                    
-                    if status == "success":
-                        log.info(f"P5 Success: {res_ip} -> {msg}")
-                    elif status == "failed":
-                        log.error(f"P5 Fail: {res_ip} - {msg}")
-                except Exception as e:
-                    log.error(f"Phase 5 Future Err {ip}: {e}")
-                    results_agg["phase5_summary"]["failed"] += 1
-                finally:
-                    hb.mark_done(ip)
-            del futures
-        
-        print_blue("    Phase 5 Summary:")
-        for k, v in results_agg["phase5_summary"].items():
-            if v > 0: print(f"      {k}: {v}")
-    else:
-        print_yellow("    Skipping Phase 5: No services identified from Phase 4.")
-
-    # --- Phase 6: Web Enumeration (WhatWeb & Nikto, opt-in) ---
-    want_whatweb = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "whatweb", False))
-    want_nikto = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nikto", False))
-    if want_whatweb or want_nikto:
-        web_targets = extract_web_targets(all_detected_services)
-        if not web_targets:
-            print_yellow("\n[+] Phase 6: No HTTP/HTTPS web services found.")
-        else:
-            print_blue(f"\n[+] Phase 6: Found {len(web_targets)} web service(s) for web enumeration.")
-
-            if want_whatweb:
-                if not shutil.which("whatweb"):
-                    if not getattr(cli_args, "_warned_missing_whatweb", False):
-                        print_yellow("    [!] WhatWeb not found on PATH; gracefully skipping Phase 6a (Nikto will still run).")
-                        setattr(cli_args, "_warned_missing_whatweb", True)
-                else:
-                    ww_workers = min(cli_args.parallel_scans, len(web_targets))
-                    print_blue(f"    Phase 6a (WhatWeb): fingerprinting {len(web_targets)} URL(s) ({ww_workers} threads)...")
-                    with PhaseHeartbeat("Phase 6a WhatWeb", len(web_targets)) as hb, \
-                         ThreadPoolExecutor(max_workers=ww_workers) as executor:
-                        def _ww_task(wt):
-                            hb.mark_active(wt["url"])
-                            return run_whatweb(wt, main_output_dir_path, sanitized_scan_title, cli_args.force_overwrite)
-
-                        futs = {executor.submit(_ww_task, wt): wt["url"] for wt in web_targets}
-                        for fut in as_completed(futs):
-                            url = futs[fut]
-                            try:
-                                _, status, _ = fut.result()
-                                results_agg["phase6_whatweb_summary"][status] = results_agg["phase6_whatweb_summary"].get(status, 0) + 1
-                            except Exception as e:
-                                log.error(f"Phase 6a WhatWeb err ({url}): {e}")
-                                results_agg["phase6_whatweb_summary"]["failed"] += 1
-                            finally:
-                                hb.mark_done(url)
-                    print_blue("    Phase 6a (WhatWeb) Summary: " + ", ".join(
-                        f"{k}={v}" for k, v in results_agg["phase6_whatweb_summary"].items() if v > 0
-                    ))
-
-            if want_nikto:
-                if not shutil.which("nikto"):
-                    if not getattr(cli_args, "_warned_missing_nikto", False):
-                        print_yellow("    [!] Nikto not found on PATH; gracefully skipping Phase 6b.")
-                        setattr(cli_args, "_warned_missing_nikto", True)
-                else:
-                    nikto_maxtime = getattr(cli_args, "nikto_maxtime", "3m")
-                    nikto_workers = min(max(1, int(getattr(cli_args, "nikto_workers", 4))), len(web_targets))
-                    print_blue(f"    Phase 6b (Nikto): scanning {len(web_targets)} URL(s) ({nikto_workers} threads, maxtime={nikto_maxtime})...")
-                    with PhaseHeartbeat("Phase 6b Nikto", len(web_targets)) as hb, \
-                         ThreadPoolExecutor(max_workers=nikto_workers) as executor:
-                        def _nk_task(wt):
-                            hb.mark_active(wt["url"])
-                            return run_nikto(wt, main_output_dir_path, sanitized_scan_title, nikto_maxtime, cli_args.force_overwrite)
-
-                        futs = {executor.submit(_nk_task, wt): wt["url"] for wt in web_targets}
-                        for fut in as_completed(futs):
-                            url = futs[fut]
-                            try:
-                                _, status, _ = fut.result()
-                                results_agg["phase6_nikto_summary"][status] = results_agg["phase6_nikto_summary"].get(status, 0) + 1
-                            except Exception as e:
-                                log.error(f"Phase 6b Nikto err ({url}): {e}")
-                                results_agg["phase6_nikto_summary"]["failed"] += 1
-                            finally:
-                                hb.mark_done(url)
-                    print_blue("    Phase 6b (Nikto) Summary: " + ", ".join(
-                        f"{k}={v}" for k, v in results_agg["phase6_nikto_summary"].items() if v > 0
-                    ))
-
+    deep_summary = run_phases_4_to_6(
+        all_hosts_ports_dict,
+        ips_for_p4,
+        cli_args,
+        main_output_dir_path,
+        sanitized_scan_title,
+        smb_creds,
+        source_name=source_name,
+    )
+    results_agg.update(deep_summary)
     return results_agg
+
+
+def process_subnet_batch(subnet_batch, cli_args, main_output_dir_path, current_log_instance, smb_creds, discovered_hosts=None):
+    """Process a bounded batch of N subnets: Phases 1-3 per subnet, then unified Phases 4-6 pool
+    across the batch. Keeps results fresh (bounded window) while maximizing Phase 4-6 worker utilization."""
+    global log
+    log = current_log_instance
+    discovered_hosts = discovered_hosts or {}
+    main_output_dir_path = Path(main_output_dir_path).resolve()
+    main_output_dir_path.mkdir(parents=True, exist_ok=True)
+    sanitized_scan_title = re.sub(r'[^\w\-.]', '_', cli_args.scan_title)
+
+    merged_hosts_ports = {}
+    for net in subnet_batch:
+        res = process_single_target(
+            net,
+            cli_args,
+            main_output_dir_path,
+            current_log_instance,
+            smb_creds,
+            pre_discovered_hosts=discovered_hosts.get(str(net)),
+            defer_deep_phases=True,
+        )
+        if res and res.get("hosts_ports_map"):
+            for ip, ports in res["hosts_ports_map"].items():
+                existing = set(merged_hosts_ports.get(ip, []))
+                existing.update(ports)
+                merged_hosts_ports[ip] = sorted(existing)
+
+    ips_for_p4 = sorted(merged_hosts_ports.keys())
+    if ips_for_p4:
+        print_blue(
+            f"\n[*] Batch DeepScan/NSE/Web pool across {len(subnet_batch)} subnet(s): "
+            f"{len(ips_for_p4)} live host(s) with open ports"
+        )
+        return run_phases_4_to_6(
+            merged_hosts_ports,
+            ips_for_p4,
+            cli_args,
+            main_output_dir_path,
+            sanitized_scan_title,
+            smb_creds,
+            source_name=f"Batch ({len(subnet_batch)} subnets)",
+        )
+    return None
 
 def main():
     global log 
@@ -1328,8 +1534,12 @@ def main():
                         help="Phase 6b: run Nikto against discovered HTTP/HTTPS services.")
     parser.add_argument("--nikto-maxtime", default="3m",
                         help="Max scan duration per target for Nikto (e.g. 2m, 5m).")
+    parser.add_argument("--nikto-tuning", default="123b",
+                        help="Nikto -Tuning categories (default: 123b = files/misconfig/info/software; 'all' for full).")
     parser.add_argument("--nikto-workers", type=int, default=4,
                         help="Max concurrent Nikto workers (kept conservative for routers/embedded devices).")
+    parser.add_argument("--subnet-batch", type=int, default=1,
+                        help="Number of /24s pooled together for Phases 4-6 (default 1 = strict per-/24 freshness).")
 
     args = parser.parse_args()
 
@@ -1368,12 +1578,16 @@ def main():
         log.critical(f"Cannot read host list: {e}"); sys.exit(1)
 
     # --- Main Loop with Aggressive Garbage Collection ---
-    for i, target in enumerate(targets):
-        process_single_target(target, args, main_scan_output_dir, log, smb_creds)
-        
-        # Explicit garbage collection mitigates Python's delayed cleanup on long-running loops
-        # This acts as a firewall against memory creep when scanning 65,000+ subnets
-        gc.collect() 
+    batch_size = max(1, int(args.subnet_batch))
+    if batch_size == 1:
+        for i, target in enumerate(targets):
+            process_single_target(target, args, main_scan_output_dir, log, smb_creds)
+            gc.collect()
+    else:
+        for start_i in range(0, len(targets), batch_size):
+            chunk = targets[start_i:start_i + batch_size]
+            process_subnet_batch(chunk, args, main_scan_output_dir, log, smb_creds)
+            gc.collect() 
         
     print_green("\n--- ALL TASKS COMPLETE ---")
     log.info("Campaign Complete")

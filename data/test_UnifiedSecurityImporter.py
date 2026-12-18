@@ -241,6 +241,48 @@ class TestUnifiedImporter(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM nikto_results").fetchone()[0], 1)
             conn.close()
 
+    def test_legacy_db_migration_dedups_and_backfills_assets(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "legacy.db")
+            conn = sqlite3.connect(db_path)
+            # Simulate an old schema before our refactor (no assets table, duplicate rows)
+            conn.executescript(
+                """
+                CREATE TABLE scans (id INTEGER PRIMARY KEY AUTOINCREMENT, start_time INTEGER, elapsed_time REAL, total_open_ports INTEGER, total_hosts INTEGER, command_line TEXT, import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+                CREATE TABLE hosts (id INTEGER PRIMARY KEY AUTOINCREMENT, scan_id INTEGER, ip TEXT, ip_int INTEGER, hostname TEXT, os TEXT, start_time INTEGER, end_time INTEGER, ports_tested INTEGER, ports_open INTEGER, ports_closed INTEGER, ports_filtered INTEGER, status TEXT);
+                CREATE TABLE ports (id INTEGER PRIMARY KEY AUTOINCREMENT, host_id INTEGER, port TEXT, protocol TEXT, state TEXT, state_change TEXT, service_info TEXT, http_title TEXT, ssl_common_name TEXT, ssl_issuer TEXT);
+                CREATE TABLE script_results (id INTEGER PRIMARY KEY AUTOINCREMENT, port_id INTEGER, script_id TEXT, output TEXT);
+                CREATE TABLE nuclei_results (id INTEGER PRIMARY KEY AUTOINCREMENT, target TEXT, ip TEXT, template_id TEXT, template_name TEXT, severity TEXT, matched_at TEXT, description TEXT, import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+                CREATE TABLE nikto_results (id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, hostname TEXT, port TEXT, vulnerability TEXT, import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+                CREATE TABLE gowitness_results (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, ip TEXT, response_code INTEGER, title TEXT, screenshot_file TEXT, import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+                INSERT INTO scans (start_time, elapsed_time, total_open_ports, total_hosts, command_line) VALUES (1700000000, 5.0, 1, 1, 'nmap -A 192.168.99.5');
+                INSERT INTO hosts (scan_id, ip, ip_int, hostname, os, start_time, end_time, ports_tested, ports_open, ports_closed, ports_filtered, status) VALUES (1, '192.168.99.5', 3232260869, 'nas.local', 'Linux 5.x', 1700000000000, 1700000005000, 1000, 1, 999, 0, 'up');
+                INSERT INTO ports (host_id, port, protocol, state, state_change, service_info, http_title, ssl_common_name, ssl_issuer) VALUES (1, '80', 'tcp', 'open', 'new_host', 'http nginx', '', '', '');
+                INSERT INTO script_results (port_id, script_id, output) VALUES (1, 'http-title', 'NAS'), (1, 'http-title', 'NAS');
+                INSERT INTO nikto_results (ip, hostname, port, vulnerability) VALUES ('192.168.99.5', 'nas.local', '80', 'Missing header'), ('192.168.99.5', 'nas.local', '80', 'Missing header');
+                """
+            )
+            conn.commit()
+            conn.close()
+
+            # Migrating must succeed without IntegrityError, dedup rows, and backfill assets + subnet
+            imp.init_database(db_path)
+            conn = sqlite3.connect(db_path)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM script_results").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM nikto_results").fetchone()[0], 1)
+            asset = conn.execute("SELECT ip, subnet, hostname FROM assets WHERE ip = '192.168.99.5'").fetchone()
+            self.assertEqual(asset, ("192.168.99.5", "192.168.99.0/24", "nas.local"))
+            conn.close()
+
+    def test_import_directory_finds_nested_subdirectories(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            nested = Path(tmpdir) / "home_lab"
+            nested.mkdir()
+            (nested / "home_lab_phase4_HOST_192-168-99-10.xml").write_text(PHASE4_XML_SCAN1)
+            db_path = str(Path(tmpdir) / "nested.db")
+            counts = imp.import_directory(tmpdir, db_path=db_path)
+            self.assertEqual(counts["imported"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

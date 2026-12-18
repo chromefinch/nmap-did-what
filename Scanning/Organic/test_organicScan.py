@@ -335,6 +335,9 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
         self.assertIn("--aggression", captured[0])
         self.assertEqual(captured[1][0], "nikto")
         self.assertIn("2m", captured[1])
+        self.assertIn("-Tuning", captured[1])
+        self.assertIn("123b", captured[1])
+        self.assertIn("-timeout", captured[1])
 
     def test_progress_line_parsers_and_elapsed_formatting(self):
         self.assertEqual(VibeScan.format_elapsed(65), "01:05")
@@ -365,7 +368,10 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
                 prefix = cmd[cmd.index("-oA") + 1]
                 if "-sn" in cmd:
                     Path(f"{prefix}.gnmap").write_text("Host: 192.168.99.20 ()\tStatus: Up\n")
-                    Path(f"{prefix}.xml").write_text("<nmaprun></nmaprun>")
+                    Path(f"{prefix}.xml").write_text(
+                        '<nmaprun><host><status state="up" reason="echo-reply"/>'
+                        '<address addr="192.168.99.20" addrtype="ipv4"/></host></nmaprun>'
+                    )
                 else:
                     Path(f"{prefix}.gnmap").write_text(
                         "Host: 192.168.99.20 ()\tPorts: 22/open/tcp//ssh///\n"
@@ -403,11 +409,88 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
         self.assertIn("--max-rate", commands_seen[0])
         self.assertEqual(commands_seen[0][commands_seen[0].index("--max-rate") + 1], "500")
 
-        # Command 2: Phase 3 -p- with --max-hostgroup 4 and --max-rate 500 on live union only
+        # Command 2: Phase 3 -p- with --max-hostgroup 4, --max-rate 500, and LAN-tuned RTTs
         self.assertIn("-p-", commands_seen[1])
         self.assertEqual(commands_seen[1][commands_seen[1].index("--max-hostgroup") + 1], "4")
         self.assertEqual(commands_seen[1][commands_seen[1].index("--max-rate") + 1], "500")
+        self.assertIn("--initial-rtt-timeout", commands_seen[1])
+        self.assertIn("--max-rtt-timeout", commands_seen[1])
         self.assertEqual(res["phase3_target_ips"], ["192.168.99.1", "192.168.99.20"])
+
+    def test_process_subnet_batch_pools_phase4_across_batch(self):
+        import argparse
+        import logging
+
+        deep_calls = []
+
+        def fake_single(net, *args, defer_deep_phases=False, **kwargs):
+            self.assertTrue(defer_deep_phases)
+            prefix = net.rsplit(".", 1)[0]
+            return {"hosts_ports_map": {f"{prefix}.10": [22, 80]}}
+
+        def fake_deep(ip, *args, **kwargs):
+            deep_calls.append(ip)
+            return ip, "skipped_no_ports", "", None
+
+        cli = argparse.Namespace(
+            scan_title="batch_test",
+            parallel_scans=4,
+            force_overwrite=False,
+        )
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(VibeScan, "process_single_target", side_effect=fake_single), \
+             mock.patch.object(VibeScan, "run_deep_scan", side_effect=fake_deep):
+            VibeScan.process_subnet_batch(
+                ["192.168.1.0/24", "192.168.2.0/24", "192.168.3.0/24"],
+                cli, Path(tmpdir), logging.getLogger("test"), {},
+            )
+        self.assertEqual(sorted(deep_calls), ["192.168.1.10", "192.168.2.10", "192.168.3.10"])
+
+    def test_rst_storm_detection_filters_256_firewall_reject_ghosts(self):
+        # Simulate OPNsense Reject/Proxy-RST returning all 256 IPs as "up" on 10.2.12.0/24,
+        # where only .1 (echo-reply) and .15 (syn-ack) are actually real hosts.
+        hosts_xml = []
+        for i in range(256):
+            ip = f"10.2.12.{i}"
+            if i == 1:
+                reason = "echo-reply"
+            elif i == 15:
+                reason = "syn-ack"
+            else:
+                reason = "reset"
+            hosts_xml.append(
+                f'<host><status state="up" reason="{reason}" reason_ttl="64"/>'
+                f'<address addr="{ip}" addrtype="ipv4"/></host>'
+            )
+        xml_content = "<nmaprun>" + "".join(hosts_xml) + "</nmaprun>"
+        with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False) as tf:
+            tf.write(xml_content)
+            path = tf.name
+        try:
+            live, storm, stats = VibeScan.parse_xml_live_hosts_smart(path, "10.2.12.0/24")
+            self.assertTrue(storm)
+            self.assertEqual(live, {"10.2.12.1", "10.2.12.15"})
+            self.assertEqual(stats["strong"], 2)
+            self.assertEqual(stats["reset"], 252)  # 254 minus .0/.255 and .1/.15
+        finally:
+            Path(path).unlink(missing_ok=True)
+
+    def test_run_command_live_handles_non_utf8_and_cr_progress(self):
+        import sys
+        py_snippet = (
+            "import sys; "
+            "sys.stdout.buffer.write(b'rate: 1.50-kpps, 50.00% done, 0:00:10 remaining, found=3\\r\\xff\\xfe\\n'); "
+            "sys.stdout.buffer.flush()"
+        )
+        tail, rc = VibeScan.run_command_live([sys.executable, "-c", py_snippet], label="utf8-test")
+        self.assertEqual(rc, 0)
+        self.assertIn("50.00% done", tail)
+
+    def test_organic_cli_force_overwrite_flag(self):
+        args = organicScan.build_arg_parser().parse_args(["-L", "foo.txt", "-f", "--firewall-friendly", "--subnet-batch", "4"])
+        self.assertTrue(args.force_overwrite)
+        self.assertTrue(args.firewall_friendly)
+        self.assertEqual(args.subnet_batch, 4)
 
 
 if __name__ == "__main__":

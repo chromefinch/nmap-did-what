@@ -59,6 +59,7 @@ def is_rfc1918(net):
 try:
     from VibeScan import (
         process_single_target,
+        process_subnet_batch,
         run_command,
         run_command_live,
         PhaseHeartbeat,
@@ -491,7 +492,7 @@ def parse_nmap_discovery_gnmap(filepath):
     return live
 
 
-def masscan_discover_subnets(subnets, ports, rate=2000, wait=5, retries=2):
+def masscan_discover_subnets(subnets, ports, rate=2000, wait=5, retries=1):
     """Sweep all IPs across candidate subnets with masscan (TCP SYN + ICMP --ping).
     Returns {subnet_str: set(live_ips)}."""
     net_objs = []
@@ -565,7 +566,6 @@ def nmap_edge_discover(subnets, ports, rate=2000):
         ]
         if is_root():
             cmd.insert(2, "-PE")
-            cmd.insert(3, f"-PA{port_spec}")
         try:
             if log:
                 log.info(f"EXEC nmap edge discovery ({len(flat)} IPs)")
@@ -1014,23 +1014,47 @@ class RunStats:
 # Handoff to VibeScan's 5-phase pipeline
 # =============================================================================
 def run_vibescan(subnet_list, cli_args, discovered_hosts=None):
-    """Feed the refined subnet list into VibeScan's process_single_target pipeline."""
+    """Feed the refined subnet list into VibeScan.
+    When subnet_batch == 1 (default), processes one /24 end-to-end (Phases 1-6) for maximum
+    freshness on massive /8 campaigns. When subnet_batch > 1, runs bounded batches of N /24s
+    through Phases 1-3 and pools Phases 4-6 across those N /24s to eliminate idle workers."""
     import time
     out_dir = Path(cli_args.output_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     total = len(subnet_list)
+    batch_size = max(1, int(getattr(cli_args, "subnet_batch", 1)))
     campaign_start = time.monotonic()
-    print_blue(f"[*] Running VibeScan pipeline on {total} refined subnet(s) (output: {out_dir}) ...")
+    print_blue(
+        f"[*] Running VibeScan pipeline on {total} refined subnet(s) "
+        f"(batch={batch_size}, output={out_dir}) ..."
+    )
     discovered_hosts = discovered_hosts or {}
-    for idx, net in enumerate(subnet_list, 1):
-        elapsed = format_elapsed(time.monotonic() - campaign_start)
-        print_green(f"\n=== [Subnet {idx}/{total} | Campaign Elapsed {elapsed}] {net} ===")
-        pre_hosts = discovered_hosts.get(str(net))
-        process_single_target(
-            net, cli_args, out_dir,
-            log, {}, pre_discovered_hosts=pre_hosts,
-        )
-        gc_collect()
+
+    if batch_size == 1:
+        for idx, net in enumerate(subnet_list, 1):
+            elapsed = format_elapsed(time.monotonic() - campaign_start)
+            print_green(f"\n=== [Subnet {idx}/{total} | Campaign Elapsed {elapsed}] {net} ===")
+            pre_hosts = discovered_hosts.get(str(net))
+            process_single_target(
+                net, cli_args, out_dir,
+                log, {}, pre_discovered_hosts=pre_hosts,
+            )
+            gc_collect()
+    else:
+        for start_i in range(0, total, batch_size):
+            chunk = subnet_list[start_i:start_i + batch_size]
+            end_i = min(total, start_i + len(chunk))
+            elapsed = format_elapsed(time.monotonic() - campaign_start)
+            print_green(
+                f"\n=== [Batch {start_i + 1}-{end_i}/{total} | Campaign Elapsed {elapsed}] "
+                f"{', '.join(str(c) for c in chunk)} ==="
+            )
+            process_subnet_batch(
+                chunk, cli_args, out_dir,
+                log, {}, discovered_hosts=discovered_hosts,
+            )
+            gc_collect()
+
     print_green(f"\n[*] All {total} subnet(s) completed in {format_elapsed(time.monotonic() - campaign_start)}.")
 
 
@@ -1075,8 +1099,12 @@ def build_arg_parser():
                    help="Phase 6b: run Nikto against discovered HTTP/HTTPS services.")
     p.add_argument("--nikto-maxtime", default="3m",
                    help="Max duration per target for Nikto (default 3m).")
+    p.add_argument("--nikto-tuning", default="123b",
+                   help="Nikto -Tuning categories (default 123b; pass 'all' for every category).")
     p.add_argument("--nikto-workers", type=int, default=4,
                    help="Max concurrent Nikto workers (default 4).")
+    p.add_argument("--subnet-batch", type=int, default=1,
+                   help="Number of /24s pooled together for Phases 4-6 (default 1 = strict per-/24 freshness; 3-6 fills idle threads on sparse VLANs).")
     p.add_argument("--gw-ports", default="22,80,443,135,139,389,445,3389,8000,8080",
                    help="Comma list of gateway/edge ports to probe for TCP state.")
     p.add_argument("--gw-timeout", type=float, default=1.0,
@@ -1104,6 +1132,8 @@ def build_arg_parser():
                    help="Run discovery and classification only; do not launch VibeScan.")
     p.add_argument("--allow-public", action="store_true",
                    help="Allow non-RFC1918 (public) IPv4 ranges instead of skipping them.")
+    p.add_argument("-f", "--force-overwrite", action="store_true",
+                   help="Force VibeScan to re-run phases even if cached output files exist.")
     p.add_argument("-v", "--verbose", action="store_true", help="Verbose logging.")
     p.add_argument("--report-file", default=None,
                    help="Also write the final tracking report to this file (default: printed only).")
@@ -1229,10 +1259,12 @@ def main():
         whatweb=args.whatweb,
         nikto=args.nikto,
         nikto_maxtime=args.nikto_maxtime,
+        nikto_tuning=args.nikto_tuning,
         nikto_workers=args.nikto_workers,
+        subnet_batch=args.subnet_batch,
         parallel_scans=args.parallel_scans,
         output_dir=str(Path(args.output_dir).resolve()),
-        force_overwrite=False,
+        force_overwrite=args.force_overwrite,
         smb_user=None, smb_pass=None, smb_domain=None,
     )
 
