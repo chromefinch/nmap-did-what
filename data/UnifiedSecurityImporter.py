@@ -506,6 +506,45 @@ def init_database(db_path="nmap_results.db", conn=None):
             enriched_ts INTEGER DEFAULT 0,
             UNIQUE(ip, port, cpe23, cve_id)
         );
+
+        CREATE TABLE IF NOT EXISTS eol_cache_meta (
+            product TEXT PRIMARY KEY,
+            cycle_count INTEGER DEFAULT 0,
+            fetched_at INTEGER DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS eol_cycles (
+            product TEXT,
+            cycle TEXT,
+            release_date TEXT DEFAULT '',
+            eol_date TEXT DEFAULT '',
+            is_eol_flag INTEGER DEFAULT 0,
+            latest TEXT DEFAULT '',
+            lts INTEGER DEFAULT 0,
+            support_date TEXT DEFAULT '',
+            PRIMARY KEY(product, cycle)
+        );
+
+        CREATE TABLE IF NOT EXISTS asset_eol (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ip TEXT,
+            ip_int INTEGER DEFAULT 0,
+            subnet TEXT DEFAULT '',
+            hostname TEXT DEFAULT '',
+            port INTEGER DEFAULT 0,
+            source TEXT DEFAULT '',
+            product TEXT,
+            detected_version TEXT DEFAULT '',
+            matched_cycle TEXT DEFAULT '',
+            eol_status TEXT DEFAULT 'UNKNOWN',
+            eol_date TEXT DEFAULT '',
+            latest_version TEXT DEFAULT '',
+            days_to_eol INTEGER,
+            lts INTEGER DEFAULT 0,
+            service_info TEXT DEFAULT '',
+            enriched_ts INTEGER DEFAULT 0,
+            UNIQUE(ip, port, product, detected_version)
+        );
         """
     )
 
@@ -605,6 +644,11 @@ def init_database(db_path="nmap_results.db", conn=None):
         CREATE INDEX IF NOT EXISTS idx_asset_cves_cvss ON asset_cves(cvss_score);
         CREATE INDEX IF NOT EXISTS idx_asset_cves_cve ON asset_cves(cve_id);
         CREATE INDEX IF NOT EXISTS idx_cpe_map_cpe ON cpe_cve_map(cpe23);
+        CREATE INDEX IF NOT EXISTS idx_eol_cycles_product ON eol_cycles(product);
+        CREATE INDEX IF NOT EXISTS idx_asset_eol_ip ON asset_eol(ip);
+        CREATE INDEX IF NOT EXISTS idx_asset_eol_subnet ON asset_eol(subnet);
+        CREATE INDEX IF NOT EXISTS idx_asset_eol_status ON asset_eol(eol_status);
+        CREATE INDEX IF NOT EXISTS idx_asset_eol_product ON asset_eol(product);
         CREATE VIRTUAL TABLE IF NOT EXISTS v_search USING fts5(host_id UNINDEXED, content);
         """
     )

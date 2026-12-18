@@ -1,6 +1,6 @@
-# data/ — Importer & CVE Enrichment Quick Start
+# data/ — Importer, CVE/KEV & End-of-Life Quick Start
 
-This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatWeb & Nikto) into a single SQLite database (`nmap_results.db`) enriched with **NIST NVD CVEs** and **CISA Known Exploited Vulnerabilities (KEV)** for the 6-dashboard Grafana suite.
+This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatWeb & Nikto) into a single SQLite database (`nmap_results.db`) enriched with **NIST NVD CVEs**, **CISA Known Exploited Vulnerabilities (KEV)**, and **endoflife.date** End-of-Life (EOL) tracking for the 7-dashboard Grafana suite.
 
 ---
 
@@ -10,12 +10,13 @@ This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatW
 |---|---|
 | `UnifiedSecurityImporter.py` | Batch-imports Phase 4/5 Nmap XMLs (merging Phase 5 NSE onto Phase 4 hosts cleanly) + Phase 6 WhatWeb/Nikto JSONs + optional Nuclei JSONL into SQLite. |
 | `cve_enricher.py` | Zero-dependency Python script that converts Nmap CPE 2.2 tags (`ports.cpe`, `assets.os_cpe`) to CPE 2.3 and enriches them with **NIST NVD CVSS** + **CISA KEV** (cached locally in SQLite). |
+| `eol_enricher.py` | Zero-dependency Python script that maps detected OSes, Nmap CPEs/service banners, and WhatWeb stacks to **endoflife.date** lifecycle feeds (free, no API key, cached in SQLite + JSON) to flag `EOL` and `EOL_SOON` software. |
 | `xml_Import_Unified.sh` | Thin shell wrapper around `UnifiedSecurityImporter.py --dir`. |
-| `test_UnifiedSecurityImporter.py` / `test_cve_enricher.py` | Offline unit test suites. |
+| `test_*.py` | Offline unit test suites for importer, CVE/KEV enricher, and EOL enricher. |
 
 ---
 
-## 2. Fast Deployment Workflow (3 Commands)
+## 2. Fast Deployment Workflow (4 Commands)
 
 From `/path/to/nmap-did-what/data`:
 
@@ -27,11 +28,14 @@ python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organi
 #    Optional: export NVD_API_KEY="your-free-nist-key" for 10x faster first-time queries
 python3 cve_enricher.py --db nmap_results.db
 
-# 3. Start (or refresh) Grafana
+# 3. Enrich discovered OSes, services & WhatWeb stacks with endoflife.date EOL status (free, no API key)
+python3 eol_enricher.py --db nmap_results.db
+
+# 4. Start (or refresh) Grafana
 cd ../grafana-docker && docker compose up -d
 ```
 
-Open **`http://127.0.0.1:3000`** — you'll land directly on **1. Asset Inventory & Drift Overview**, with top-bar links to all 6 dashboards.
+Open **`http://127.0.0.1:3000`** — you'll land directly on **1. Asset Inventory & Drift Overview**, with top-bar links to all 7 dashboards.
 
 ---
 
@@ -89,6 +93,25 @@ python3 cve_enricher.py --db nmap_results.db --offline \
 python3 cve_enricher.py --db nmap_results.db --refresh-kev --refresh-cpes
 ```
 
+### End-of-Life (`endoflife.date`) Enrichment Options
+
+```bash
+# Standard online run (fetches 1 tiny JSON per unique detected product; free, no API key, 7-day cache)
+python3 eol_enricher.py --db nmap_results.db
+
+# Flag software expiring within 1 year (365 days) as EOL_SOON instead of default 180 days
+python3 eol_enricher.py --db nmap_results.db --soon-days 365
+
+# Pure offline re-run using cached SQLite/disk EOL feeds
+python3 eol_enricher.py --db nmap_results.db --offline
+
+# Air-gapped network using locally mirrored endoflife.date <product>.json files
+python3 eol_enricher.py --db nmap_results.db --offline --local-eol-dir /path/to/eol_jsons/
+
+# Force refresh of all cached product lifecycle feeds
+python3 eol_enricher.py --db nmap_results.db --refresh
+```
+
 ---
 
 ## 4. Quick CLI Sanity Checks (SQLite One-Liners)
@@ -107,6 +130,10 @@ sqlite3 -column -header nmap_results.db \
 # Recent port drift (newly opened or closed ports)
 sqlite3 -column -header nmap_results.db \
   "SELECT h.ip, p.port, p.service_info, p.state_change FROM ports p JOIN hosts h ON p.host_id = h.id WHERE p.state_change NOT IN ('unchanged', 'new_host') LIMIT 25;"
+
+# End-of-Life (EOL) OSes and services
+sqlite3 -column -header nmap_results.db \
+  "SELECT eol_status, ip, port, product, detected_version, eol_date, latest_version FROM asset_eol WHERE eol_status IN ('EOL', 'EOL_SOON') ORDER BY eol_status, days_to_eol LIMIT 25;"
 ```
 
 ---
@@ -114,8 +141,8 @@ sqlite3 -column -header nmap_results.db \
 ## 5. Automated Cron Pipeline Example (Linux)
 
 ```cron
-# Every night at 02:00: import any new XML/JSONs and refresh CVEs/CISA KEV
-0 2 * * * cd /home/user/nmap-did-what/data && /usr/bin/python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results && /usr/bin/python3 cve_enricher.py --db nmap_results.db >> /var/log/nmap_import.log 2>&1
+# Every night at 02:00: import any new XML/JSONs and refresh CVEs/CISA KEV + End-of-Life
+0 2 * * * cd /home/user/nmap-did-what/data && /usr/bin/python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results && /usr/bin/python3 cve_enricher.py --db nmap_results.db && /usr/bin/python3 eol_enricher.py --db nmap_results.db >> /var/log/nmap_import.log 2>&1
 ```
 
 ---
