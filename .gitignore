@@ -6,3 +6,8 @@ __pycache__/
 my_home_subnets.txt
 *.log
 results/
+cve_cache/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+grafana-docker/grafana-storage/

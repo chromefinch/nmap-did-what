@@ -2,17 +2,30 @@ services:
   grafana:
     image: grafana/grafana-oss
     container_name: grafana-nmap
+    restart: unless-stopped
     ports:
-      - "127.0.0.1:3000:3000"
+      - "${GRAFANA_BIND:-127.0.0.1:3000}:3000"
     volumes:
       - ../data:/data
       - ./grafana-storage:/var/lib/grafana
-      - ./datasources:/etc/grafana/provisioning/datasources
-      - ./dashboards:/etc/grafana/provisioning/dashboards
+      - ./datasources:/etc/grafana/provisioning/datasources:ro
+      - ./dashboards:/etc/grafana/provisioning/dashboards:ro
     environment:
       - GF_INSTALL_PLUGINS=frser-sqlite-datasource
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_DEFAULT_THEME=dark
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/provisioning/dashboards/UnifiedSecurityDashboard.json
       - GF_PATHS_DATA=/var/lib/grafana
       - GF_PATHS_LOGS=/var/log/grafana
       - GF_PATHS_PLUGINS=/var/lib/grafana/plugins
       - GF_PATHS_PROVISIONING=/etc/grafana/provisioning
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     user: "0:472"

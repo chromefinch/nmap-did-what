@@ -1,12 +1,12 @@
 apiVersion: 1
 
 providers:
-  - name: 'default'
+  - name: 'nmap-security-suite'
     orgId: 1
-    folder: ''
+    folder: 'Network Security & Inventory'
     type: file
     disableDeletion: false
-    editable: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
     options:
       path: /etc/grafana/provisioning/dashboards
-

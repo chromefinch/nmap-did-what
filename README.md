@@ -15,22 +15,24 @@ The toolkit consists of three integrated components:
 
 1. **Fast Organic Scanner (`Scanning/Organic/`)** — Rips through dead/inaccessible subnets across large RFC1918 networks (up to `/8`) or preset VLAN lists using zone-pruned reverse DNS + **Masscan** / **Nmap** active discovery (with RST-aware edge fallback), then prioritizes **accuracy over speed** on confirmed-live subnets using adaptive **Nmap** (`--max-retries 2`, with optional `masscan`/`rustscan` opt-in), deep service/OS fingerprinting, batched per-host NSE enumeration, optional Phase 6 **WhatWeb** + **Nikto** web checks (`--web-enum`), and live terminal progress bars/heartbeats across every stage.
 2. **SQLite Asset Importer (`data/UnifiedSecurityImporter.py`)** — Single-transaction batch importer (`--dir`) that loads Nmap Phase 4 & Phase 5 XMLs plus Phase 6 WhatWeb & Nikto JSONs into SQLite, maintaining a deduplicated `assets` inventory (IP, subnet, hostname, MAC, vendor, OS, CPEs, first/last seen), normalized web technology fingerprints, historical port-state drift (`newly_opened`, `open -> closed`), and full-text search (FTS5).
-3. **Auto-Provisioned 5-Dashboard Grafana Suite (`grafana-docker/`)** — Docker Compose stack pre-wired with the SQLite datasource (`uid: sqlite-nmap`) and 5 cross-linked, Security Onion / Wazuh-inspired dashboards:
+3. **Auto-Provisioned 6-Dashboard Grafana Suite (`grafana-docker/`)** — Docker Compose stack pre-wired with the SQLite datasource (`uid: sqlite-nmap`) and 6 cross-linked, Security Onion / Wazuh-inspired dashboards:
    - **1. Asset Inventory & Drift Overview** (`UnifiedSecurityDashboard.json`) — Live deduplicated device inventory, subnet/OS/MAC-OUI breakdowns, open services & CPEs, and port-state drift deltas.
    - **2. Security Posture & Quick-Win Remediations** (`QuickWinsSecurityPosture.json`) — Prioritized `CRITICAL`/`HIGH`/`MEDIUM`/`LOW` quick-win remediation queue (cleartext protocols, SMBv1/signing, weak TLS/self-signed certs, anonymous/open access, exposed DBs, SSH password/cipher hardening, Nikto findings), grouped highest-leverage fixes, riskiest hosts, and per-VLAN risk scorecard.
    - **3. Web Attack Surface & Hygiene** (`WebAttackSurfaceDashboard.json`) — HTTP vs. HTTPS exposure, WhatWeb technology stack breakdown, repeating Nikto findings ("fix once, fix many"), TLS certificates, and HTTP headers/methods.
-   - **4. Host Forensic Deep-Dive** (`HostDeepDiveDashboard.json`) — Single-host drill-down (reached by clicking any IP in Dashboards 1–3 & 5) showing identity/CPEs, host-specific quick-win remediations, full Phase 4/5 NSE outputs, WhatWeb/Nikto findings, and historical port-change timeline.
+   - **4. Host Forensic Deep-Dive** (`HostDeepDiveDashboard.json`) — Single-host drill-down (reached by clicking any IP in Dashboards 1–3, 5 & 6) showing identity/CPEs, host-specific quick-win remediations, CVEs & CISA KEV matches, full Phase 4/5 NSE outputs, WhatWeb/Nikto findings, and historical port-change timeline.
    - **5. Exposed Management, VoIP, Printers & RTSP** (`ExposedManagementDashboard.json`) — Surfaces out-of-band BMCs (`iLO`, `iDRAC`, `IPMI`, `Redfish`), hypervisors (`vSphere`, `ESXi`, `Proxmox`), `RTSP`/IP cameras/NVRs, printers/MFPs, VoIP phones/PBX (`Avaya`, `SIP`), network gear/firewalls, NAS/UPS, and admin UIs, with a configurable **`Allowed Mgmt Subnets`** filter that flags any non-management VLAN exposure as a red **`VIOLATION`**.
+   - **6. CVE & CISA KEV Vulnerability Management** (`CveKevDashboard.json`) — Offline-friendly CPE→CVE enrichment (`data/cve_enricher.py`) combining NIST NVD CVSS scores with CISA's Known Exploited Vulnerabilities (KEV) & ransomware flags—zero extra scan packets sent to your hosts.
 
 ### Repository Layout
 
 - **`Scanning/Organic/organicScan.py`** — Cross-platform (Linux & macOS) subnet discovery & pruning front-end (RFC1918 safety guard, `zone-prune` DNS, pluggable `masscan`/`nmap`/`socket` discovery, optional `--ttl` route inference, `--discover-only`).
 - **`Scanning/Organic/VibeScan.py`** — 5-phase inventory scanner defaulting to adaptive Nmap for zero dropped ports on live subnets (with opt-in `masscan`/`rustscan` Phase 3 acceleration, unprivileged fallbacks, and per-host batched Phase 5 NSE scanning).
 - **`Scanning/Organic/QuickStart.md`** & **`Theory.md`** — Usage guide and architecture reference.
-- **`data/UnifiedSecurityImporter.py`** — Batch XML-to-SQLite importer (`--dir`, `--nmap`, `--init`, plus `--nikto` / `--nuclei`).
+- **`data/UnifiedSecurityImporter.py`** — Batch XML-to-SQLite importer (`--dir`, `--nmap`, `--init`, plus `--whatweb` / `--nikto` / `--nuclei`).
+- **`data/cve_enricher.py`** — Offline-friendly CPE 2.2→2.3 enrichment against **NIST NVD API v2.0** (or local NVD JSON feeds) + **CISA KEV** catalog with SQLite caching.
 - **`data/xml_Import_Unified.sh`** — Thin shell wrapper around `UnifiedSecurityImporter.py --dir`.
 - **`grafana-docker/docker-compose.yml`** — Grafana OSS container with `frser-sqlite-datasource` plugin and auto-provisioned datasource/dashboard.
-- **`grafana-docker/dashboards/`** — Auto-provisioned 5-dashboard suite (`UnifiedSecurityDashboard.json`, `QuickWinsSecurityPosture.json`, `WebAttackSurfaceDashboard.json`, `HostDeepDiveDashboard.json`, `ExposedManagementDashboard.json`); legacy dashboards archived under `grafana-docker/dashboards-archive/`.
+- **`grafana-docker/dashboards/`** — Auto-provisioned 6-dashboard suite (`UnifiedSecurityDashboard.json`, `QuickWinsSecurityPosture.json`, `WebAttackSurfaceDashboard.json`, `HostDeepDiveDashboard.json`, `ExposedManagementDashboard.json`, `CveKevDashboard.json`); legacy dashboards archived under `grafana-docker/dashboards-archive/`.
 
 ---
 
@@ -69,14 +71,21 @@ Or run organic spread across a private supernet (e.g., `10.0.0.0/8`):
 sudo python3 organicScan.py -s 10.0.0.0/8 --dns-mode zone-prune --scan-rate 3000 --ttl --write-subnets -o ./results
 ```
 
-### 3. Batch-Import Nmap XML Results into SQLite
+### 3. Batch-Import Nmap XML Results & Enrich CVEs / CISA KEV
 
 ```bash
 cd data
 python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
+
+# Enrich discovered Nmap CPEs with NIST NVD CVEs + CISA KEV (cached locally in SQLite!)
+# Optional: export NVD_API_KEY="your-free-key" for 10x faster NVD lookups
+python3 cve_enricher.py --db nmap_results.db
+
+# Re-run completely offline using cached SQLite mappings + cached CISA KEV
+python3 cve_enricher.py --db nmap_results.db --offline
 ```
 
-*(Or run `./xml_Import_Unified.sh ../Scanning/Organic/results`.)*
+*(Or run `./xml_Import_Unified.sh ../Scanning/Organic/results` for the XML import step.)*
 
 Phase 4 deep scans are imported first, and Phase 5 NSE XMLs are merged directly onto their matching host/port records—preserving accurate OS detection, MAC/vendor details, and port-change deltas.
 
@@ -95,7 +104,7 @@ cd grafana-docker
 docker compose up -d
 ```
 
-Open **`http://127.0.0.1:3000`** (`admin` / `admin`)—all 5 dashboards load automatically and include a top navigation bar plus clickable IP drill-downs into **4. Host Forensic Deep-Dive**.
+Open **`http://127.0.0.1:3000`** (`admin` / `admin`)—all 6 dashboards load automatically and include a top navigation bar plus clickable IP drill-downs into **4. Host Forensic Deep-Dive**.
 
 ---
 

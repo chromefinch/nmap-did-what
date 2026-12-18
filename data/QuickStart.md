@@ -1,0 +1,127 @@
+# data/ — Importer & CVE Enrichment Quick Start
+
+This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatWeb & Nikto) into a single SQLite database (`nmap_results.db`) enriched with **NIST NVD CVEs** and **CISA Known Exploited Vulnerabilities (KEV)** for the 6-dashboard Grafana suite.
+
+---
+
+## 1. Files in This Directory
+
+| Script | Purpose |
+|---|---|
+| `UnifiedSecurityImporter.py` | Batch-imports Phase 4/5 Nmap XMLs (merging Phase 5 NSE onto Phase 4 hosts cleanly) + Phase 6 WhatWeb/Nikto JSONs + optional Nuclei JSONL into SQLite. |
+| `cve_enricher.py` | Zero-dependency Python script that converts Nmap CPE 2.2 tags (`ports.cpe`, `assets.os_cpe`) to CPE 2.3 and enriches them with **NIST NVD CVSS** + **CISA KEV** (cached locally in SQLite). |
+| `xml_Import_Unified.sh` | Thin shell wrapper around `UnifiedSecurityImporter.py --dir`. |
+| `test_UnifiedSecurityImporter.py` / `test_cve_enricher.py` | Offline unit test suites. |
+
+---
+
+## 2. Fast Deployment Workflow (3 Commands)
+
+From `/path/to/nmap-did-what/data`:
+
+```bash
+# 1. Batch-import all Phase 4/5 XMLs and Phase 6 WhatWeb/Nikto JSONs (recursively!)
+python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
+
+# 2. Enrich discovered Nmap CPEs with NIST NVD CVEs + CISA KEV (cached in SQLite)
+#    Optional: export NVD_API_KEY="your-free-nist-key" for 10x faster first-time queries
+python3 cve_enricher.py --db nmap_results.db
+
+# 3. Start (or refresh) Grafana
+cd ../grafana-docker && docker compose up -d
+```
+
+Open **`http://127.0.0.1:3000`** — you'll land directly on **1. Asset Inventory & Drift Overview**, with top-bar links to all 6 dashboards.
+
+---
+
+## 3. Common Command Recipes
+
+### Initialize an Empty Database (Before Your First Scan)
+Creates all tables, indexes, and FTS5 search index so Grafana starts cleanly even before scan data exists (also safe to run on older databases to migrate & backfill `assets`):
+
+```bash
+python3 UnifiedSecurityImporter.py --db nmap_results.db --init
+```
+
+### Batch-Import a Scan Results Directory
+Works whether files sit flat (`organicScan.py -o ./results`) or inside `<scan_title>/` subfolders (`VibeScan.py`). Re-running skips duplicate scans automatically:
+
+```bash
+python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
+
+# Or via the shell wrapper:
+./xml_Import_Unified.sh ../Scanning/Organic/results
+
+# Include non-phase-named Nmap XMLs (e.g., manual `nmap -oX` scans):
+python3 UnifiedSecurityImporter.py --db nmap_results.db --dir /path/to/manual_xmls --all-xml
+```
+
+### Import Individual Files (Nmap, WhatWeb, Nikto, Nuclei)
+
+```bash
+python3 UnifiedSecurityImporter.py --db nmap_results.db --nmap host_phase4.xml
+python3 UnifiedSecurityImporter.py --db nmap_results.db --whatweb host_whatweb.json
+python3 UnifiedSecurityImporter.py --db nmap_results.db --nikto host_nikto.json
+python3 UnifiedSecurityImporter.py --db nmap_results.db --nuclei findings.jsonl
+```
+
+### CVE & CISA KEV Enrichment Options
+
+```bash
+# Fast online run using a free NIST NVD API key (50 req/30s vs 5 req/30s)
+# Request free key: https://nvd.nist.gov/developers/request-an-api-key
+export NVD_API_KEY="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+python3 cve_enricher.py --db nmap_results.db
+
+# Pure offline re-run after importing new scans (reuses SQLite CPE cache + cached CISA KEV)
+python3 cve_enricher.py --db nmap_results.db --offline
+
+# Only store Medium+ vulnerabilities (CVSS >= 4.0) to reduce noise
+python3 cve_enricher.py --db nmap_results.db --min-cvss 4.0
+
+# Air-gapped network using locally downloaded NVD JSON 2.0 (.json / .json.gz) + KEV JSON
+python3 cve_enricher.py --db nmap_results.db --offline \
+  --kev-file /path/to/known_exploited_vulnerabilities.json \
+  --local-nvd-json /path/to/nvd_feeds_dir/
+
+# Force refresh of cached CISA KEV and all CPEs (default CPE cache TTL is 7 days)
+python3 cve_enricher.py --db nmap_results.db --refresh-kev --refresh-cpes
+```
+
+---
+
+## 4. Quick CLI Sanity Checks (SQLite One-Liners)
+
+Verify what landed in the database right from the terminal:
+
+```bash
+# Asset count by subnet
+sqlite3 -column -header nmap_results.db \
+  "SELECT subnet, COUNT(*) AS assets, SUM(ports_open) AS open_ports FROM assets GROUP BY subnet ORDER BY assets DESC;"
+
+# Top CISA KEV & Critical CVEs
+sqlite3 -column -header nmap_results.db \
+  "SELECT ip, port, cve_id, cvss_score, is_kev, service_info FROM asset_cves ORDER BY is_kev DESC, cvss_score DESC LIMIT 20;"
+
+# Recent port drift (newly opened or closed ports)
+sqlite3 -column -header nmap_results.db \
+  "SELECT h.ip, p.port, p.service_info, p.state_change FROM ports p JOIN hosts h ON p.host_id = h.id WHERE p.state_change NOT IN ('unchanged', 'new_host') LIMIT 25;"
+```
+
+---
+
+## 5. Automated Cron Pipeline Example (Linux)
+
+```cron
+# Every night at 02:00: import any new XML/JSONs and refresh CVEs/CISA KEV
+0 2 * * * cd /home/user/nmap-did-what/data && /usr/bin/python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results && /usr/bin/python3 cve_enricher.py --db nmap_results.db >> /var/log/nmap_import.log 2>&1
+```
+
+---
+
+## 6. Running Unit Tests
+
+```bash
+python3 -m unittest discover -s . -p 'test_*.py' -v
+```

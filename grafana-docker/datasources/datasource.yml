@@ -9,3 +9,4 @@ datasources:
     editable: true
     jsonData:
       path: /data/nmap_results.db
+      pathOptions: "_busy_timeout=5000"

@@ -446,6 +446,66 @@ def init_database(db_path="nmap_results.db", conn=None):
             import_ts INTEGER,
             import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS cisa_kev (
+            cve_id TEXT PRIMARY KEY,
+            vendor_project TEXT DEFAULT '',
+            product TEXT DEFAULT '',
+            vulnerability_name TEXT DEFAULT '',
+            date_added TEXT DEFAULT '',
+            due_date TEXT DEFAULT '',
+            known_ransomware_use TEXT DEFAULT '',
+            required_action TEXT DEFAULT '',
+            short_description TEXT DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS cve_catalog (
+            cve_id TEXT PRIMARY KEY,
+            cvss_score REAL DEFAULT 0.0,
+            cvss_version TEXT DEFAULT '',
+            severity TEXT DEFAULT 'UNKNOWN',
+            description TEXT DEFAULT '',
+            published_date TEXT DEFAULT '',
+            reference_url TEXT DEFAULT '',
+            is_kev INTEGER DEFAULT 0,
+            kev_ransomware TEXT DEFAULT '',
+            kev_due_date TEXT DEFAULT '',
+            kev_action TEXT DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS cpe_cache_meta (
+            cpe23 TEXT PRIMARY KEY,
+            cve_count INTEGER DEFAULT 0,
+            fetched_at INTEGER DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS cpe_cve_map (
+            cpe23 TEXT,
+            cve_id TEXT,
+            PRIMARY KEY(cpe23, cve_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS asset_cves (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ip TEXT,
+            ip_int INTEGER DEFAULT 0,
+            subnet TEXT DEFAULT '',
+            hostname TEXT DEFAULT '',
+            port INTEGER DEFAULT 0,
+            service_info TEXT DEFAULT '',
+            cpe22 TEXT DEFAULT '',
+            cpe23 TEXT DEFAULT '',
+            cve_id TEXT,
+            cvss_score REAL DEFAULT 0.0,
+            severity TEXT DEFAULT 'UNKNOWN',
+            is_kev INTEGER DEFAULT 0,
+            kev_ransomware TEXT DEFAULT '',
+            description TEXT DEFAULT '',
+            kev_action TEXT DEFAULT '',
+            reference_url TEXT DEFAULT '',
+            enriched_ts INTEGER DEFAULT 0,
+            UNIQUE(ip, port, cpe23, cve_id)
+        );
         """
     )
 
@@ -538,6 +598,13 @@ def init_database(db_path="nmap_results.db", conn=None):
         CREATE INDEX IF NOT EXISTS idx_wwtech_whatweb_id ON whatweb_technologies(whatweb_id);
         CREATE INDEX IF NOT EXISTS idx_wwtech_tech ON whatweb_technologies(technology);
         CREATE INDEX IF NOT EXISTS idx_wwtech_subnet ON whatweb_technologies(subnet);
+        CREATE INDEX IF NOT EXISTS idx_asset_cves_ip ON asset_cves(ip);
+        CREATE INDEX IF NOT EXISTS idx_asset_cves_subnet ON asset_cves(subnet);
+        CREATE INDEX IF NOT EXISTS idx_asset_cves_severity ON asset_cves(severity);
+        CREATE INDEX IF NOT EXISTS idx_asset_cves_kev ON asset_cves(is_kev);
+        CREATE INDEX IF NOT EXISTS idx_asset_cves_cvss ON asset_cves(cvss_score);
+        CREATE INDEX IF NOT EXISTS idx_asset_cves_cve ON asset_cves(cve_id);
+        CREATE INDEX IF NOT EXISTS idx_cpe_map_cpe ON cpe_cve_map(cpe23);
         CREATE VIRTUAL TABLE IF NOT EXISTS v_search USING fts5(host_id UNINDEXED, content);
         """
     )
