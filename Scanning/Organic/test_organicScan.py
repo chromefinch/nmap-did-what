@@ -353,6 +353,62 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
         self.assertIn("62.4%", nm)
         self.assertIn("0:00:32 remaining", nm)
 
+    def test_firewall_friendly_runs_host_discovery_first_and_paces_phase3(self):
+        import argparse
+        import logging
+
+        commands_seen = []
+
+        def fake_run(cmd, label="", cwd=None, **kwargs):
+            commands_seen.append(cmd)
+            if "-oA" in cmd:
+                prefix = cmd[cmd.index("-oA") + 1]
+                if "-sn" in cmd:
+                    Path(f"{prefix}.gnmap").write_text("Host: 192.168.99.20 ()\tStatus: Up\n")
+                    Path(f"{prefix}.xml").write_text("<nmaprun></nmaprun>")
+                else:
+                    Path(f"{prefix}.gnmap").write_text(
+                        "Host: 192.168.99.20 ()\tPorts: 22/open/tcp//ssh///\n"
+                    )
+                    Path(f"{prefix}.xml").write_text("<nmaprun></nmaprun>")
+            return "", 0
+
+        cli = argparse.Namespace(
+            scan_title="fw_test",
+            top_ports=1000,
+            ignore_port=None,
+            skip_ping_sweep=False,
+            phase3="-p-",
+            port_scanner="nmap",
+            scan_rate=1000,
+            fast_skip_p1=False,
+            firewall_friendly=True,
+            max_rate=None,
+            max_hostgroup=None,
+            parallel_scans=2,
+            force_overwrite=False,
+        )
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(VibeScan, "run_command_live", side_effect=fake_run), \
+             mock.patch.object(VibeScan, "run_deep_scan", return_value=("192.168.99.20", "skipped_no_ports", "", None)):
+            res = VibeScan.process_single_target(
+                "192.168.99.0/24", cli, Path(tmpdir), logging.getLogger("test"), {},
+                pre_discovered_hosts={"192.168.99.1"},
+            )
+
+        # Command 1: lightweight -sn host discovery with --max-rate 500 (NO blind -Pn --top-ports 1000!)
+        self.assertEqual(len(commands_seen), 2)
+        self.assertIn("-sn", commands_seen[0])
+        self.assertNotIn("--top-ports", commands_seen[0])
+        self.assertIn("--max-rate", commands_seen[0])
+        self.assertEqual(commands_seen[0][commands_seen[0].index("--max-rate") + 1], "500")
+
+        # Command 2: Phase 3 -p- with --max-hostgroup 4 and --max-rate 500 on live union only
+        self.assertIn("-p-", commands_seen[1])
+        self.assertEqual(commands_seen[1][commands_seen[1].index("--max-hostgroup") + 1], "4")
+        self.assertEqual(commands_seen[1][commands_seen[1].index("--max-rate") + 1], "500")
+        self.assertEqual(res["phase3_target_ips"], ["192.168.99.1", "192.168.99.20"])
+
 
 if __name__ == "__main__":
     unittest.main()

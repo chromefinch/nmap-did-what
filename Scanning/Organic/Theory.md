@@ -75,6 +75,9 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 | — | `--port-scanner` | `"nmap"` | Phase 3 engine: `nmap` (default, adaptive backoff for zero dropped ports), or opt-in `masscan`, `rustscan`, `auto`. |
 | — | `--scan-rate` | `2000` | Packet rate ceiling (pps) for opt-in `masscan` Phase 3 (auto-capped per live host). |
 | — | `--fast-skip-p1` | `False` | Opt-in: skip Phase 1 top-ports sweep when Masscan already found hosts (faster, may miss odd-port hosts). |
+| — | `--firewall-friendly` | `False` | Protect stateful firewalls (OPNsense/pfSense/etc.): run lightweight multi-probe host discovery (`-sn`) before port scanning (~75× fewer dead-IP states), default `--max-hostgroup 4` and `--max-rate 500`. |
+| — | `--max-rate` | `None` | Hard packet-rate ceiling (pps) passed to Nmap `--max-rate`. |
+| — | `--max-hostgroup` | `None` | Max hosts scanned simultaneously per Nmap Phase 1/3 batch (`--max-hostgroup`). |
 | `-j` | `--parallel-scans` | `20` | Concurrent worker threads for Phase 4 & Phase 5. |
 | `-o` | `--output-dir` | `"."` | Base output directory. |
 | `-v` | `--verbose` | `False` | DEBUG-level logging. |
@@ -88,11 +91,10 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 
 ### The 5 Phases (`process_single_target`)
 
-1. **Phase 1 — Top-ports discovery (accuracy-first on live `/24`s):**
-   - Runs `nmap -sS` (or `-sT` unprivileged) `-T4 --max-retries 2 --max-rtt-timeout 500ms --host-timeout 5m -n -Pn --top-ports <N>` on every confirmed-live `/24` and **unions** any `pre_discovered_hosts` from Masscan into the result—ensuring odd-port/ICMP-silent hosts inside a live `/24` are never missed. (Pass `--fast-skip-p1` only if you want to skip Phase 1 on Masscan-hit subnets.)
-2. **Phase 2 — Ping sweep (optional):**
-   - `nmap -sn -T4 -n <target>` unless `--skip-ping-sweep`. Merged with Phase 1 live IPs (`ips_for_phase3`).
-3. **Phase 3 — All-port discovery (`--port-scanner`):**
+1. **Phase 1 & Phase 2 — Host discovery (standard vs. `--firewall-friendly`):**
+   - **Standard mode:** Runs Phase 1 (`nmap -sS/-sT -T4 --max-retries 2 --max-rtt-timeout 500ms --host-timeout 5m -n -Pn --top-ports <N>`) and optional Phase 2 (`nmap -sn -T4 -n`) on every confirmed-live `/24`, **unioning** any `pre_discovered_hosts` from Masscan so odd-port/ICMP-silent hosts are never missed. (Pass `--fast-skip-p1` only to skip Phase 1 on Masscan-hit subnets.)
+   - **Firewall-friendly mode (`--firewall-friendly`):** Flips the order to protect stateful PF/enterprise firewalls—runs lightweight multi-probe host discovery first (`nmap -sn -PE -PP -PA80,443 -PS22,53,80,135,139,389,443,445,3389,5000,8080,8443,9100 --max-rate 500`), unions Masscan hits, and skips blind `-Pn --top-ports 1000` over dead IPs (~75× fewer half-open firewall states). Phase 3 then scans only confirmed-live hosts with `--max-hostgroup 4 --max-rate 500`.
+2. **Phase 3 — All-port discovery (`--port-scanner`):**
    - **`nmap` (default — accuracy over speed):** `nmap -sS/-sT -Pn -n -T4 --max-retries 2` with adaptive congestion control (no forced high `--min-rate`), automatically backing off on fragile IoT devices or inter-VLAN firewalls so open ports aren't dropped.
    - **`masscan` (opt-in, root):** automatically caps rate per live host (`min(scan_rate, max(200, hosts * 150))`) with `--retries 2 --wait 8`.
    - **`rustscan` (opt-in, unprivileged):** chunked batches of 64 IPs (`-b 1000 -t 2000 --tries 2 --scan-order random`), caching results to `.gnmap` for resume support.
@@ -128,7 +130,7 @@ Phase 4/5 XMLs and Phase 6 WhatWeb/Nikto JSONs are batch-imported together by `d
 
 ## 5. Verification & Unit Tests
 
-Run offline unit tests (20 scanner tests + 3 importer tests) covering all parsers (including `Timestamp:`-prefixed Masscan `-oG` output), privilege-aware engine resolution, RFC1918 guards, DNS zone pruning, Phase 1 unioning, batched Phase 5 NSE, Phase 6 WhatWeb/Nikto command generation, and live progress parsers:
+Run offline unit tests (21 scanner tests + 3 importer tests) covering all parsers (including `Timestamp:`-prefixed Masscan `-oG` output), privilege-aware engine resolution, RFC1918 guards, DNS zone pruning, Phase 1 unioning, `--firewall-friendly` host-discovery-first pacing, batched Phase 5 NSE, Phase 6 WhatWeb/Nikto command generation, and live progress parsers:
 
 ```bash
 python3 -m unittest discover -s Scanning/Organic -p 'test_*.py' -v

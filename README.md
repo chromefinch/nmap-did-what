@@ -51,8 +51,11 @@ cd Scanning/Organic
 # Optional dry-run: verify live subnets from a VLAN/CIDR list before deep scanning
 sudo python3 organicScan.py -L subnets.txt --discover-only --write-subnets --scan-rate 2000
 
-# Run full inventory scan (add --web-enum to include Phase 6 WhatWeb + Nikto on HTTP/HTTPS services)
-sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --scan-rate 2000 --web-enum
+# Run full inventory scan behind a stateful firewall (OPNsense/pfSense/corporate FW)
+sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --firewall-friendly --web-enum
+
+# Or run at full speed when scanning through a stateless rule / direct L2
+sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --scan-rate 5000 --web-enum
 ```
 
 Or run organic spread across a private supernet (e.g., `10.0.0.0/8`):

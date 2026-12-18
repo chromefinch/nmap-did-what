@@ -1061,6 +1061,12 @@ def build_arg_parser():
                    help="Packet rate (pps) for masscan discovery / nmap discovery --min-rate.")
     p.add_argument("--fast-skip-p1", action="store_true",
                    help="Skip VibeScan Phase 1 on subnets with Masscan hits (faster, may miss odd-port hosts).")
+    p.add_argument("--firewall-friendly", action="store_true",
+                   help="Stateful-firewall safe mode (OPNsense/pfSense/VPNs): caps discovery rate <=1000 pps, runs host-discovery-first (~75x fewer dead-IP states), and sets Nmap --max-hostgroup 4 --max-rate 500.")
+    p.add_argument("--max-rate", type=int, default=None,
+                   help="Hard packet-rate ceiling (pps) for Nmap --max-rate and discovery.")
+    p.add_argument("--max-hostgroup", type=int, default=None,
+                   help="Max concurrent hosts per Nmap Phase 1/3 batch (--max-hostgroup).")
     p.add_argument("--web-enum", action="store_true",
                    help="Phase 6: run both WhatWeb and Nikto against discovered HTTP/HTTPS services.")
     p.add_argument("--whatweb", action="store_true",
@@ -1195,6 +1201,17 @@ def main():
         sys.exit(1)
     print_blue(f"[*] Scope        : {scope}")
 
+    effective_discovery_rate = args.scan_rate
+    if args.firewall_friendly:
+        effective_discovery_rate = min(effective_discovery_rate, args.max_rate or 1000)
+        print_yellow(
+            f"[*] Firewall-friendly mode: discovery<={effective_discovery_rate} pps, "
+            f"host-discovery-first, Nmap max-hostgroup={args.max_hostgroup or 4}, "
+            f"max-rate={args.max_rate or 500} pps"
+        )
+    elif args.max_rate:
+        effective_discovery_rate = min(effective_discovery_rate, args.max_rate)
+
     # Build a VibeScan-compatible args namespace for the handoff.
     vibe_args = argparse.Namespace(
         scan_title=args.scan_title or f"organic_{subnet.network_address}",
@@ -1203,8 +1220,11 @@ def main():
         skip_ping_sweep=args.skip_ping_sweep,
         phase3=args.phase3,
         port_scanner=args.port_scanner,
-        scan_rate=args.scan_rate,
+        scan_rate=effective_discovery_rate,
         fast_skip_p1=args.fast_skip_p1,
+        firewall_friendly=args.firewall_friendly,
+        max_rate=args.max_rate,
+        max_hostgroup=args.max_hostgroup,
         web_enum=args.web_enum,
         whatweb=args.whatweb,
         nikto=args.nikto,
@@ -1233,7 +1253,7 @@ def main():
         ttl_max_hops=args.ttl_max_hops,
         stats=stats,
         discovery_engine=args.discovery_engine,
-        scan_rate=args.scan_rate,
+        scan_rate=effective_discovery_rate,
         dns_mode=args.dns_mode,
     )
     # 3. Write subnet lists (optional).

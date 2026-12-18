@@ -917,8 +917,24 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
     scan_rate = getattr(cli_args, "scan_rate", 2000)
     port_scanner_pref = getattr(cli_args, "port_scanner", "nmap")
     fast_skip_p1 = getattr(cli_args, "fast_skip_p1", False)
+    firewall_friendly = bool(getattr(cli_args, "firewall_friendly", False))
+    max_rate = getattr(cli_args, "max_rate", None)
+    max_hostgroup = getattr(cli_args, "max_hostgroup", None)
+    if firewall_friendly:
+        if max_rate is None:
+            max_rate = 500
+        if max_hostgroup is None:
+            max_hostgroup = 4
+
+    pacing_flags = []
+    if max_rate:
+        pacing_flags.extend(["--max-rate", str(int(max_rate))])
+    if max_hostgroup:
+        pacing_flags.extend(["--max-hostgroup", str(int(max_hostgroup))])
     
     print_blue(f"\n--- Starting Analysis of {target_subnet_or_ip} ---")
+    if firewall_friendly:
+        print_purple(f"[*] Firewall-friendly pacing: host-discovery-first, max-hostgroup={max_hostgroup}, max-rate={max_rate} pps")
     log.info(f"Target Start: {target_subnet_or_ip}")
 
     results_agg = {
@@ -929,66 +945,135 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
         "phase6_nikto_summary": {'success': 0, 'skipped_exists': 0, 'empty': 0, 'failed': 0},
     }
 
-    # --- Phase 1: Discovery ---
+    # --- Phase 1 & Phase 2: Host Discovery ---
     phase1_basename = f"{sanitized_scan_title}_{sanitized_target_name}_phase1_Top{cli_args.top_ports}Ports"
     phase1_xml = main_output_dir_path / f"{phase1_basename}.xml"
     phase1_gnmap = main_output_dir_path / f"{phase1_basename}.gnmap"
     phase1_gnmap_path = None
     phase1_filtered_ips = set()
-
-    if fast_skip_p1 and pre_discovered_hosts:
-        phase1_filtered_ips = set(pre_discovered_hosts)
-        print_purple(f"[*] Phase 1 Fast-Skip (--fast-skip-p1): using {len(phase1_filtered_ips)} pre-discovered host(s).")
-    elif not cli_args.force_overwrite and phase1_xml.exists():
-        print_purple(f"[*] Phase 1 Skipped: {phase1_xml.name} exists.")
-        phase1_gnmap_path = str(phase1_gnmap) if phase1_gnmap.exists() else None
-        phase1_filtered_ips = parse_gnmap_filter_no_open(phase1_gnmap_path, cli_args.ignore_port)
-        if pre_discovered_hosts:
-            phase1_filtered_ips.update(pre_discovered_hosts)
-        print_green(f"    Phase 1: {len(phase1_filtered_ips)} hosts active (filtered).")
-    else:
-        # Adaptive -T4 with --max-retries 2 (no forced --min-rate) so Nmap backs off cleanly on IoT/firewalls
-        p1_cmd = [
-            "nmap", scan_type_flag, "-T4", "--max-retries", "2",
-            "--max-rtt-timeout", "500ms", "--host-timeout", "5m",
-            "--stats-every", "5s",
-            "-n", "-Pn", target_subnet_or_ip,
-            "--top-ports", str(cli_args.top_ports),
-            "-oA", str(main_output_dir_path / phase1_basename),
-        ]
-        try:
-            run_command_live(p1_cmd, label=f"Phase 1 ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
-            if phase1_gnmap.exists(): phase1_gnmap_path = str(phase1_gnmap)
-            else:
-                print_red(f"[!] Phase 1 output missing for {target_subnet_or_ip}")
-                log.error("Phase 1 output missing")
-                return None
-        except Exception as e:
-            print_red(f"[!] Phase 1 failed for {target_subnet_or_ip}: {e}")
-            log.error(f"Phase 1 failed: {e}")
-            return None
-        phase1_filtered_ips = parse_gnmap_filter_no_open(phase1_gnmap_path, cli_args.ignore_port)
-        if pre_discovered_hosts:
-            phase1_filtered_ips.update(pre_discovered_hosts)
-        print_green(f"    Phase 1: {len(phase1_filtered_ips)} hosts active (filtered).")
-
-    # --- Phase 2: Ping Sweep (Optional) ---
     phase2_live_ips = set()
-    if not cli_args.skip_ping_sweep:
+
+    if firewall_friendly:
+        # Firewall-friendly path: run lightweight multi-probe host discovery FIRST (~14 probes/IP
+        # instead of 1,000 -Pn SYNs per dead IP) to cut stateful firewall table usage by ~75x.
         p2_basename = f"{sanitized_scan_title}_{sanitized_target_name}_phase2_PingSweep"
         p2_xml = main_output_dir_path / f"{p2_basename}.xml"
         p2_gnmap = main_output_dir_path / f"{p2_basename}.gnmap"
-        
+
         if not cli_args.force_overwrite and p2_xml.exists():
-            print_purple(f"[*] Phase 2 Skipped: {p2_xml.name} exists.")
-            if p2_gnmap.exists(): phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
+            print_purple(f"[*] Host Discovery Skipped: {p2_xml.name} exists.")
+            if p2_gnmap.exists():
+                phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
         else:
-            p2_cmd = ["nmap", "-sn", "-T4", "-n", "--stats-every", "5s", target_subnet_or_ip, "-oA", str(main_output_dir_path / p2_basename)]
+            fw_probes = ["-PS22,53,80,135,139,389,443,445,3389,5000,8080,8443,9100"]
+            if is_root():
+                fw_probes = ["-PE", "-PP", "-PA80,443"] + fw_probes
+            p2_cmd = (
+                ["nmap", "-sn", "-T4", "-n", "--max-retries", "2", "--stats-every", "5s"]
+                + fw_probes
+                + (["--max-rate", str(int(max_rate))] if max_rate else [])
+                + [target_subnet_or_ip, "-oA", str(main_output_dir_path / p2_basename)]
+            )
             try:
-                run_command_live(p2_cmd, label=f"Phase 2 ping ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
+                run_command_live(p2_cmd, label=f"Host discovery ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
+                if p2_gnmap.exists():
+                    phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
+            except Exception as e:
+                print_red(f"[!] Host discovery failed for {target_subnet_or_ip}: {e}")
+                log.error(f"Host discovery failed: {e}")
+
+        if pre_discovered_hosts:
+            phase1_filtered_ips.update(pre_discovered_hosts)
+        print_green(f"    Host discovery: {len(phase2_live_ips)} up (+ {len(phase1_filtered_ips)} from Masscan).")
+
+        # If Phase 3 is skipped, still run Phase 1 top-ports ONLY against the confirmed-live IPs
+        live_union = sorted(phase1_filtered_ips.union(phase2_live_ips))
+        if cli_args.phase3.lower() == "skip" and live_union:
+            if not cli_args.force_overwrite and phase1_xml.exists():
+                phase1_gnmap_path = str(phase1_gnmap) if phase1_gnmap.exists() else None
+            else:
+                p1_targets = main_output_dir_path / f"{phase1_basename}_targets.tmp"
+                p1_targets.write_text("\n".join(live_union) + "\n", encoding="utf-8")
+                p1_cmd = (
+                    ["nmap", scan_type_flag, "-T4", "--max-retries", "2", "--max-rtt-timeout", "500ms",
+                     "--host-timeout", "5m", "--stats-every", "5s", "-n", "-Pn"]
+                    + pacing_flags
+                    + ["-iL", str(p1_targets), "--top-ports", str(cli_args.top_ports),
+                       "-oA", str(main_output_dir_path / phase1_basename)]
+                )
+                try:
+                    run_command_live(p1_cmd, label=f"Phase 1 live-only ({len(live_union)} IPs)", cwd=str(main_output_dir_path))
+                    if phase1_gnmap.exists():
+                        phase1_gnmap_path = str(phase1_gnmap)
+                except Exception as e:
+                    print_red(f"[!] Phase 1 failed for {target_subnet_or_ip}: {e}")
+                    log.error(f"Phase 1 failed: {e}")
+                finally:
+                    if p1_targets.exists():
+                        p1_targets.unlink()
+    else:
+        if fast_skip_p1 and pre_discovered_hosts:
+            phase1_filtered_ips = set(pre_discovered_hosts)
+            print_purple(f"[*] Phase 1 Fast-Skip (--fast-skip-p1): using {len(phase1_filtered_ips)} pre-discovered host(s).")
+        elif not cli_args.force_overwrite and phase1_xml.exists():
+            print_purple(f"[*] Phase 1 Skipped: {phase1_xml.name} exists.")
+            phase1_gnmap_path = str(phase1_gnmap) if phase1_gnmap.exists() else None
+            phase1_filtered_ips = parse_gnmap_filter_no_open(phase1_gnmap_path, cli_args.ignore_port)
+            if pre_discovered_hosts:
+                phase1_filtered_ips.update(pre_discovered_hosts)
+            print_green(f"    Phase 1: {len(phase1_filtered_ips)} hosts active (filtered).")
+        else:
+            # Adaptive -T4 with --max-retries 2 so Nmap backs off cleanly on IoT/firewalls
+            p1_cmd = (
+                [
+                    "nmap", scan_type_flag, "-T4", "--max-retries", "2",
+                    "--max-rtt-timeout", "500ms", "--host-timeout", "5m",
+                    "--stats-every", "5s",
+                    "-n", "-Pn",
+                ]
+                + pacing_flags
+                + [
+                    target_subnet_or_ip,
+                    "--top-ports", str(cli_args.top_ports),
+                    "-oA", str(main_output_dir_path / phase1_basename),
+                ]
+            )
+            try:
+                run_command_live(p1_cmd, label=f"Phase 1 ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
+                if phase1_gnmap.exists(): phase1_gnmap_path = str(phase1_gnmap)
+                else:
+                    print_red(f"[!] Phase 1 output missing for {target_subnet_or_ip}")
+                    log.error("Phase 1 output missing")
+                    return None
+            except Exception as e:
+                print_red(f"[!] Phase 1 failed for {target_subnet_or_ip}: {e}")
+                log.error(f"Phase 1 failed: {e}")
+                return None
+            phase1_filtered_ips = parse_gnmap_filter_no_open(phase1_gnmap_path, cli_args.ignore_port)
+            if pre_discovered_hosts:
+                phase1_filtered_ips.update(pre_discovered_hosts)
+            print_green(f"    Phase 1: {len(phase1_filtered_ips)} hosts active (filtered).")
+
+        # --- Phase 2: Ping Sweep (Optional) ---
+        if not cli_args.skip_ping_sweep:
+            p2_basename = f"{sanitized_scan_title}_{sanitized_target_name}_phase2_PingSweep"
+            p2_xml = main_output_dir_path / f"{p2_basename}.xml"
+            p2_gnmap = main_output_dir_path / f"{p2_basename}.gnmap"
+            
+            if not cli_args.force_overwrite and p2_xml.exists():
+                print_purple(f"[*] Phase 2 Skipped: {p2_xml.name} exists.")
                 if p2_gnmap.exists(): phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
-            except Exception as e: log.error(f"Phase 2 failed: {e}")
-        print_green(f"    Phase 2: {len(phase2_live_ips)} hosts up.")
+            else:
+                p2_cmd = (
+                    ["nmap", "-sn", "-T4", "-n", "--stats-every", "5s"]
+                    + (["--max-rate", str(int(max_rate))] if max_rate else [])
+                    + [target_subnet_or_ip, "-oA", str(main_output_dir_path / p2_basename)]
+                )
+                try:
+                    run_command_live(p2_cmd, label=f"Phase 2 ping ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
+                    if p2_gnmap.exists(): phase2_live_ips = parse_gnmap_live_hosts(str(p2_gnmap))
+                except Exception as e: log.error(f"Phase 2 failed: {e}")
+            print_green(f"    Phase 2: {len(phase2_live_ips)} hosts up.")
 
     # --- Combine Targets for Phase 3 ---
     ips_for_phase3 = sorted(list(phase1_filtered_ips.union(phase2_live_ips)))
@@ -1023,13 +1108,18 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                 with open(p3_targets_file, 'w') as f: f.write("\n".join(ips_for_phase3))
                 
                 p3_args = shlex.split(cli_args.phase3) if cli_args.phase3 != "-p-" else ["-p-"]
-                # Accuracy-first Nmap Phase 3: adaptive -T4 congestion backoff + 2 retries (no forced high min-rate)
-                p3_cmd = [
-                    "nmap", scan_type_flag, "-Pn", "-n", "-T4",
-                    "--max-retries", "2",
-                    "--stats-every", "5s",
-                    "-iL", str(p3_targets_file),
-                ] + p3_args + ["-oA", str(main_output_dir_path / p3_basename)]
+                # Accuracy-first Nmap Phase 3: adaptive -T4 congestion backoff + 2 retries + optional firewall pacing
+                p3_cmd = (
+                    [
+                        "nmap", scan_type_flag, "-Pn", "-n", "-T4",
+                        "--max-retries", "2",
+                        "--stats-every", "5s",
+                    ]
+                    + pacing_flags
+                    + ["-iL", str(p3_targets_file)]
+                    + p3_args
+                    + ["-oA", str(main_output_dir_path / p3_basename)]
+                )
                 
                 try:
                     run_command_live(p3_cmd, label=f"Phase 3 ports ({len(ips_for_phase3)} IPs)", cwd=str(main_output_dir_path))
@@ -1216,6 +1306,12 @@ def main():
                         help="Packet rate ceiling (pps) for opt-in masscan Phase 3 (auto-capped per host).")
     parser.add_argument("--fast-skip-p1", action="store_true",
                         help="Skip Phase 1 top-ports discovery when pre-discovered hosts exist (faster, may miss odd-port hosts).")
+    parser.add_argument("--firewall-friendly", action="store_true",
+                        help="Protect stateful firewalls (OPNsense/pfSense/etc.): run lightweight host discovery before port scanning, default --max-hostgroup 4 and --max-rate 500.")
+    parser.add_argument("--max-rate", type=int, default=None,
+                        help="Hard packet-rate ceiling (pps) passed to Nmap --max-rate.")
+    parser.add_argument("--max-hostgroup", type=int, default=None,
+                        help="Max hosts scanned simultaneously per Nmap batch (--max-hostgroup).")
     parser.add_argument("-j", "--parallel-scans", type=int, default=20, help="Parallel threads for P4/P5.")
     parser.add_argument("-o", "--output-dir", default=".", help="Base output directory.")
     parser.add_argument("-v", "--verbose", action="store_true", help="Verbose logging.")
