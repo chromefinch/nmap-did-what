@@ -1,10 +1,26 @@
-import xml.etree.ElementTree as ET
-import json
-import sys
-import sqlite3
-import ipaddress
+#!/usr/bin/env python3
+"""
+UnifiedSecurityImporter.py — High-performance Nmap (+ Nuclei/Nikto) SQLite importer for Grafana.
+
+Key improvements:
+  - Asset inventory table (`assets`) with latest deduplicated state per IP, MAC, vendor, subnet, CPE, first/last seen.
+  - Proper Phase 4 + Phase 5 merging: Phase 5 NSE script outputs enrich the existing Phase 4 host/port
+    instead of creating duplicate `Unknown`-OS host rows or corrupting port-change deltas.
+  - Fast batch directory import (`--dir`) using a single SQLite connection & transaction.
+  - Safe schema migration for existing databases + proper indexes and deduplication.
+"""
+
 import argparse
+import ipaddress
+import json
 import os
+import sqlite3
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib.parse import urlparse
+
 
 # ==========================================
 # NMAP PARSING LOGIC
@@ -15,417 +31,1210 @@ def _parse_table_node(table_node):
     unkeyed_direct_elements = []
     nested_tables_list = []
 
-    for elem_node in table_node.findall('elem'):
-        key = elem_node.get('key')
+    for elem_node in table_node.findall("elem"):
+        key = elem_node.get("key")
         value = elem_node.text
-        if key: direct_elements[key] = value
-        elif value: unkeyed_direct_elements.append(value)
+        if key:
+            direct_elements[key] = value
+        elif value:
+            unkeyed_direct_elements.append(value)
 
-    for sub_table_node in table_node.findall('table'):
+    for sub_table_node in table_node.findall("table"):
         parsed_sub_table = _parse_table_node(sub_table_node)
-        if parsed_sub_table: nested_tables_list.append(parsed_sub_table)
+        if parsed_sub_table:
+            nested_tables_list.append(parsed_sub_table)
 
-    table_key = table_node.get('key')
+    table_key = table_node.get("key")
 
     if table_key:
-        current_table_data_under_key = {}
-        if direct_elements: current_table_data_under_key.update(direct_elements)
+        current = {}
+        if direct_elements:
+            current.update(direct_elements)
         if unkeyed_direct_elements:
-            if current_table_data_under_key: current_table_data_under_key['_unkeyed_values'] = unkeyed_direct_elements
-            else: current_table_data_under_key = {'_values': unkeyed_direct_elements}
-        if nested_tables_list: current_table_data_under_key['tables'] = nested_tables_list
-        table_content[table_key] = current_table_data_under_key
+            if current:
+                current["_unkeyed_values"] = unkeyed_direct_elements
+            else:
+                current = {"_values": unkeyed_direct_elements}
+        if nested_tables_list:
+            current["tables"] = nested_tables_list
+        table_content[table_key] = current
     else:
-        if direct_elements: table_content.update(direct_elements)
+        if direct_elements:
+            table_content.update(direct_elements)
         if unkeyed_direct_elements:
-            if table_content: table_content['_unkeyed_values'] = unkeyed_direct_elements
-            else: table_content['_values'] = unkeyed_direct_elements
-        if nested_tables_list: table_content['tables'] = nested_tables_list
-            
+            if table_content:
+                table_content["_unkeyed_values"] = unkeyed_direct_elements
+            else:
+                table_content["_values"] = unkeyed_direct_elements
+        if nested_tables_list:
+            table_content["tables"] = nested_tables_list
+
     return table_content
+
 
 def _parse_script_node(script_node):
     script_info = {
-        'id': script_node.get('id'),
-        'output': script_node.get('output')
+        "id": script_node.get("id"),
+        "output": script_node.get("output"),
     }
     direct_elements = {}
     unkeyed_direct_elements = []
-    
-    for elem_node in script_node.findall('elem'):
-        key = elem_node.get('key')
+
+    for elem_node in script_node.findall("elem"):
+        key = elem_node.get("key")
         value = elem_node.text
-        if key: direct_elements[key] = value
-        elif value: unkeyed_direct_elements.append(value)
-            
+        if key:
+            direct_elements[key] = value
+        elif value:
+            unkeyed_direct_elements.append(value)
+
     if direct_elements:
-        script_info['elements'] = direct_elements
-        if unkeyed_direct_elements: script_info['elements']['_unkeyed_values'] = unkeyed_direct_elements
-    elif unkeyed_direct_elements: script_info['elements'] = {'_values': unkeyed_direct_elements}
+        script_info["elements"] = direct_elements
+        if unkeyed_direct_elements:
+            script_info["elements"]["_unkeyed_values"] = unkeyed_direct_elements
+    elif unkeyed_direct_elements:
+        script_info["elements"] = {"_values": unkeyed_direct_elements}
 
     tables_data = []
-    for table_node in script_node.findall('table'):
+    for table_node in script_node.findall("table"):
         parsed_table = _parse_table_node(table_node)
-        if parsed_table: tables_data.append(parsed_table)
-    if tables_data: script_info['tables'] = tables_data
-        
+        if parsed_table:
+            tables_data.append(parsed_table)
+    if tables_data:
+        script_info["tables"] = tables_data
+
     return script_info
 
+
 def ip_to_int(ip_str):
-    try: return int(ipaddress.IPv4Address(ip_str))
-    except: return 0
+    try:
+        return int(ipaddress.IPv4Address(ip_str))
+    except Exception:
+        return 0
+
+
+def ip_to_subnet24(ip_str):
+    try:
+        return str(ipaddress.IPv4Network(f"{ip_str}/24", strict=False))
+    except Exception:
+        return "Unknown"
+
+
+def is_phase5_scan(xml_file=None, command_line=None):
+    """Detect whether an Nmap XML is a Phase 5 targeted NSE enrichment scan."""
+    name = os.path.basename(str(xml_file or "")).lower()
+    if "phase5" in name or "_nse_" in name:
+        return True
+    cmd = (command_line or "").lower()
+    if "--script" in cmd and " -a " not in f" {cmd} " and " -sv" not in f" {cmd} " and " -o " not in f" {cmd} ":
+        return True
+    return False
+
 
 def parse_nmap_xml(xml_file):
     try:
         tree = ET.parse(xml_file)
         root = tree.getroot()
     except Exception as e:
-        print(f"Error parsing Nmap XML: {e}")
+        print(f"Error parsing Nmap XML {xml_file}: {e}")
         return None
 
     scan_data = {
-        'start_time': root.get('start'),
-        'command_line': root.get('args'),
-        'hosts': []
+        "source_file": str(xml_file),
+        "start_time": root.get("start"),
+        "command_line": root.get("args"),
+        "hosts": [],
     }
     hosts_data = []
 
-    for host_node in root.findall('host'):
-        host_info = {}
-        host_info['starttime'] = host_node.get('starttime')
-        host_info['endtime'] = host_node.get('endtime')
+    for host_node in root.findall("host"):
+        host_info = {
+            "starttime": host_node.get("starttime"),
+            "endtime": host_node.get("endtime"),
+        }
 
-        status_node = host_node.find('status')
+        status_node = host_node.find("status")
         if status_node is not None:
-            host_info['status'] = {
-                'state': status_node.get('state'),
-                'reason': status_node.get('reason'),
-                'reason_ttl': status_node.get('reason_ttl')
+            host_info["status"] = {
+                "state": status_node.get("state"),
+                "reason": status_node.get("reason"),
+                "reason_ttl": status_node.get("reason_ttl"),
             }
 
         addresses = []
-        for addr_node in host_node.findall('address'):
-            addr_info = {'address': addr_node.get('addr'), 'type': addr_node.get('addrtype')}
-            if addr_node.get('vendor'): addr_info['vendor'] = addr_node.get('vendor')
+        mac_addr = ""
+        vendor = ""
+        for addr_node in host_node.findall("address"):
+            addr_type = addr_node.get("addrtype")
+            addr_val = addr_node.get("addr")
+            addr_vendor = addr_node.get("vendor") or ""
+            addr_info = {"address": addr_val, "type": addr_type}
+            if addr_vendor:
+                addr_info["vendor"] = addr_vendor
             addresses.append(addr_info)
+            if addr_type == "mac":
+                mac_addr = addr_val or ""
+                vendor = addr_vendor
         if addresses:
-            host_info['addresses'] = addresses
-            primary_ip = next((a['address'] for a in addresses if a['type'] in ['ipv4', 'ipv6']), None)
-            if primary_ip: host_info['ip_address'] = primary_ip
+            host_info["addresses"] = addresses
+            primary_ip = next((a["address"] for a in addresses if a["type"] in ("ipv4", "ipv6")), None)
+            if primary_ip:
+                host_info["ip_address"] = primary_ip
+        host_info["mac"] = mac_addr
+        host_info["vendor"] = vendor
 
-        hostnames_node = host_node.find('hostnames')
-        if hostnames_node is not None and hostnames_node.findall('hostname'):
-            host_info['hostnames'] = []
-            for hostname_entry in hostnames_node.findall('hostname'):
-                host_info['hostnames'].append({'name': hostname_entry.get('name'), 'type': hostname_entry.get('type')})
-        
-        os_node = host_node.find('os')
+        hostnames_node = host_node.find("hostnames")
+        if hostnames_node is not None and hostnames_node.findall("hostname"):
+            host_info["hostnames"] = [
+                {"name": hn.get("name"), "type": hn.get("type")}
+                for hn in hostnames_node.findall("hostname")
+            ]
+
+        os_node = host_node.find("os")
         if os_node is not None:
-            host_info['os_detection'] = {}
-            osmatch_nodes = os_node.findall('osmatch')
+            host_info["os_detection"] = {}
+            osmatch_nodes = os_node.findall("osmatch")
             if osmatch_nodes:
-                host_info['os_detection']['osmatches'] = []
-                for osmatch_node in osmatch_nodes:
-                    host_info['os_detection']['osmatches'].append({
-                        'name': osmatch_node.get('name'), 'accuracy': osmatch_node.get('accuracy')
-                    })
-            osfingerprint_node = os_node.find('osfingerprint')
-            if osfingerprint_node is not None and osfingerprint_node.get('fingerprint'):
-                 host_info['os_detection']['fingerprint'] = osfingerprint_node.get('fingerprint')
+                host_info["os_detection"]["osmatches"] = [
+                    {"name": om.get("name"), "accuracy": om.get("accuracy")}
+                    for om in osmatch_nodes
+                ]
+            os_cpes = []
+            for osclass in os_node.findall(".//osclass"):
+                for cpe_node in osclass.findall("cpe"):
+                    if cpe_node.text and cpe_node.text not in os_cpes:
+                        os_cpes.append(cpe_node.text)
+            if os_cpes:
+                host_info["os_detection"]["cpes"] = os_cpes
 
         ports_info = []
-        ports_node = host_node.find('ports')
+        ports_node = host_node.find("ports")
         if ports_node is not None:
-            for port_node in ports_node.findall('port'):
-                port_details = {'protocol': port_node.get('protocol'), 'portid': port_node.get('portid')}
-                state_node = port_node.find('state')
-                if state_node is not None: port_details['state'] = state_node.get('state')
+            for port_node in ports_node.findall("port"):
+                port_details = {
+                    "protocol": port_node.get("protocol"),
+                    "portid": port_node.get("portid"),
+                }
+                state_node = port_node.find("state")
+                if state_node is not None:
+                    port_details["state"] = state_node.get("state")
 
-                service_node = port_node.find('service')
+                service_node = port_node.find("service")
                 if service_node is not None:
-                    port_details['service'] = {
-                        'name': service_node.get('name'),
-                        'product': service_node.get('product'),
-                        'version': service_node.get('version'),
-                        'extrainfo': service_node.get('extrainfo')
+                    svc = {
+                        "name": service_node.get("name"),
+                        "product": service_node.get("product"),
+                        "version": service_node.get("version"),
+                        "extrainfo": service_node.get("extrainfo"),
                     }
-                    port_details['service'] = {k: v for k, v in port_details['service'].items() if v is not None}
+                    svc = {k: v for k, v in svc.items() if v is not None}
+                    svc_cpes = [c.text for c in service_node.findall("cpe") if c.text]
+                    if svc_cpes:
+                        svc["cpes"] = svc_cpes
+                    port_details["service"] = svc
 
                 port_scripts_data = []
-                for script_node in port_node.findall('script'):
+                for script_node in port_node.findall("script"):
                     parsed_script = _parse_script_node(script_node)
-                    if parsed_script: port_scripts_data.append(parsed_script)
+                    if parsed_script:
+                        port_scripts_data.append(parsed_script)
+                if port_scripts_data:
+                    port_details["scripts"] = port_scripts_data
+                ports_info.append(port_details)
 
-                if port_scripts_data: port_details['scripts'] = port_scripts_data
-                if port_details: ports_info.append(port_details)
+            host_info["ports_tested"] = 0
+            host_info["ports_open"] = 0
+            host_info["ports_closed"] = 0
+            host_info["ports_filtered"] = 0
 
-            host_info['ports_tested'] = 0
-            host_info['ports_open'] = 0
-            host_info['ports_closed'] = 0
-            host_info['ports_filtered'] = 0
-            
-            for extra in ports_node.findall('extraports'):
-                count = int(extra.get('count', 0))
-                state = extra.get('state', '')
-                if state == 'closed': host_info['ports_closed'] += count
-                elif state == 'filtered': host_info['ports_filtered'] += count
-                host_info['ports_tested'] += count
+            for extra in ports_node.findall("extraports"):
+                count = int(extra.get("count", 0))
+                state = extra.get("state", "")
+                if state == "closed":
+                    host_info["ports_closed"] += count
+                elif state == "filtered":
+                    host_info["ports_filtered"] += count
+                host_info["ports_tested"] += count
 
             for p in ports_info:
-                st = p.get('state', '')
-                if st == 'open': host_info['ports_open'] += 1
-                elif st == 'closed': host_info['ports_closed'] += 1
-                elif st == 'filtered': host_info['ports_filtered'] += 1
-                host_info['ports_tested'] += 1
+                st = p.get("state", "")
+                if st == "open":
+                    host_info["ports_open"] += 1
+                elif st == "closed":
+                    host_info["ports_closed"] += 1
+                elif st == "filtered":
+                    host_info["ports_filtered"] += 1
+                host_info["ports_tested"] += 1
 
-        if ports_info: host_info['ports'] = ports_info
-        if host_info: hosts_data.append(host_info)
+        if ports_info:
+            host_info["ports"] = ports_info
+        if host_info.get("ip_address"):
+            hosts_data.append(host_info)
 
-    runstats = root.find('runstats')
+    runstats = root.find("runstats")
     if runstats is not None:
-        finished = runstats.find('finished')
-        if finished is not None: scan_data['elapsed_time'] = float(finished.get('elapsed', 0))
-        hosts_stat = runstats.find('hosts')
-        if hosts_stat is not None: scan_data['total_hosts'] = int(hosts_stat.get('up', 0))
+        finished = runstats.find("finished")
+        if finished is not None:
+            scan_data["elapsed_time"] = float(finished.get("elapsed", 0))
+        hosts_stat = runstats.find("hosts")
+        if hosts_stat is not None:
+            scan_data["total_hosts"] = int(hosts_stat.get("up", 0))
 
-    scan_data['hosts'] = hosts_data
+    scan_data["hosts"] = hosts_data
     return scan_data
 
 
 # ==========================================
 # UNIFIED DATABASE LOGIC
 # ==========================================
-def init_database(db_path="nmap_results.db"):
-    """Initializes the SQLite database with advanced schema for ALL tools."""
-    conn = sqlite3.connect(db_path, timeout=15.0)
-    conn.execute('PRAGMA journal_mode=WAL;')
+def _ensure_column(cursor, table, column, col_def):
+    existing = {row[1] for row in cursor.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in existing:
+        cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_def}")
+
+
+def init_database(db_path="nmap_results.db", conn=None):
+    """Initialize and migrate the SQLite database schema + indexes."""
+    own_conn = conn is None
+    if own_conn:
+        conn = sqlite3.connect(db_path, timeout=30.0)
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA foreign_keys=ON;")
     cursor = conn.cursor()
-    
-    # NMAP Tables
-    cursor.executescript('''
+
+    cursor.executescript(
+        """
         CREATE TABLE IF NOT EXISTS scans (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, start_time INTEGER, elapsed_time REAL, total_open_ports INTEGER, total_hosts INTEGER, command_line TEXT, import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            start_time INTEGER,
+            elapsed_time REAL,
+            total_open_ports INTEGER,
+            total_hosts INTEGER,
+            command_line TEXT,
+            scan_phase TEXT DEFAULT 'phase4',
+            import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+
         CREATE TABLE IF NOT EXISTS hosts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, scan_id INTEGER, ip TEXT, ip_int INTEGER, hostname TEXT, os TEXT, start_time INTEGER, end_time INTEGER, ports_tested INTEGER, ports_open INTEGER, ports_closed INTEGER, ports_filtered INTEGER, status TEXT, FOREIGN KEY(scan_id) REFERENCES scans(id)
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            scan_id INTEGER,
+            ip TEXT,
+            ip_int INTEGER,
+            subnet TEXT,
+            hostname TEXT,
+            mac TEXT DEFAULT '',
+            vendor TEXT DEFAULT '',
+            os TEXT,
+            os_cpe TEXT DEFAULT '',
+            start_time INTEGER,
+            end_time INTEGER,
+            ports_tested INTEGER,
+            ports_open INTEGER,
+            ports_closed INTEGER,
+            ports_filtered INTEGER,
+            status TEXT,
+            FOREIGN KEY(scan_id) REFERENCES scans(id)
         );
+
+        CREATE TABLE IF NOT EXISTS assets (
+            ip TEXT PRIMARY KEY,
+            ip_int INTEGER,
+            subnet TEXT,
+            hostname TEXT DEFAULT '',
+            mac TEXT DEFAULT '',
+            vendor TEXT DEFAULT '',
+            os TEXT DEFAULT 'Unknown',
+            os_cpe TEXT DEFAULT '',
+            status TEXT DEFAULT 'up',
+            latest_host_id INTEGER,
+            latest_scan_id INTEGER,
+            ports_tested INTEGER DEFAULT 0,
+            ports_open INTEGER DEFAULT 0,
+            ports_closed INTEGER DEFAULT 0,
+            ports_filtered INTEGER DEFAULT 0,
+            first_seen INTEGER,
+            last_seen INTEGER,
+            FOREIGN KEY(latest_host_id) REFERENCES hosts(id),
+            FOREIGN KEY(latest_scan_id) REFERENCES scans(id)
+        );
+
         CREATE TABLE IF NOT EXISTS ports (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, host_id INTEGER, port TEXT, protocol TEXT, state TEXT, state_change TEXT, service_info TEXT, http_title TEXT, ssl_common_name TEXT, ssl_issuer TEXT, FOREIGN KEY(host_id) REFERENCES hosts(id)
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            host_id INTEGER,
+            port INTEGER,
+            protocol TEXT,
+            state TEXT,
+            state_change TEXT,
+            service_info TEXT,
+            cpe TEXT DEFAULT '',
+            http_title TEXT,
+            ssl_common_name TEXT,
+            ssl_issuer TEXT,
+            FOREIGN KEY(host_id) REFERENCES hosts(id)
         );
+
         CREATE TABLE IF NOT EXISTS script_results (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, port_id INTEGER, script_id TEXT, output TEXT, FOREIGN KEY(port_id) REFERENCES ports(id)
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            port_id INTEGER,
+            script_id TEXT,
+            output TEXT,
+            FOREIGN KEY(port_id) REFERENCES ports(id)
         );
-    ''')
-    
-    # NUCLEI Tables
-    cursor.executescript('''
+
         CREATE TABLE IF NOT EXISTS nuclei_results (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            target TEXT, ip TEXT, template_id TEXT, template_name TEXT, severity TEXT, matched_at TEXT, description TEXT, import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            target TEXT,
+            ip TEXT,
+            template_id TEXT,
+            template_name TEXT,
+            severity TEXT,
+            matched_at TEXT,
+            description TEXT,
+            import_ts INTEGER,
+            import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
-    ''')
 
-    # NIKTO Tables
-    cursor.executescript('''
         CREATE TABLE IF NOT EXISTS nikto_results (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ip TEXT, hostname TEXT, port TEXT, vulnerability TEXT, import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ip TEXT,
+            ip_int INTEGER DEFAULT 0,
+            subnet TEXT DEFAULT '',
+            hostname TEXT,
+            port INTEGER,
+            url TEXT DEFAULT '',
+            finding_id TEXT DEFAULT '',
+            method TEXT DEFAULT '',
+            uri TEXT DEFAULT '',
+            vulnerability TEXT,
+            import_ts INTEGER,
+            import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
-    ''')
-    
-    # GOWITNESS Tables
-    cursor.executescript('''
+
+        CREATE TABLE IF NOT EXISTS whatweb_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ip TEXT,
+            ip_int INTEGER DEFAULT 0,
+            subnet TEXT DEFAULT '',
+            port INTEGER,
+            url TEXT UNIQUE,
+            http_status INTEGER DEFAULT 0,
+            title TEXT DEFAULT '',
+            technologies TEXT DEFAULT '',
+            plugins_json TEXT DEFAULT '{}',
+            import_ts INTEGER,
+            import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS whatweb_technologies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            whatweb_id INTEGER,
+            ip TEXT,
+            subnet TEXT DEFAULT '',
+            technology TEXT,
+            version TEXT DEFAULT '',
+            FOREIGN KEY(whatweb_id) REFERENCES whatweb_results(id) ON DELETE CASCADE
+        );
+
         CREATE TABLE IF NOT EXISTS gowitness_results (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            url TEXT, ip TEXT, response_code INTEGER, title TEXT, screenshot_file TEXT, import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            url TEXT,
+            ip TEXT,
+            response_code INTEGER,
+            title TEXT,
+            screenshot_file TEXT,
+            import_ts INTEGER,
+            import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
-    ''')
+        """
+    )
 
-    # Performance Indexes & FTS5
-    cursor.executescript('''
+    # Safe migrations for pre-existing databases
+    _ensure_column(cursor, "scans", "scan_phase", "TEXT DEFAULT 'phase4'")
+    _ensure_column(cursor, "hosts", "subnet", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "hosts", "mac", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "hosts", "vendor", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "hosts", "os_cpe", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "ports", "cpe", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nuclei_results", "import_ts", "INTEGER")
+    _ensure_column(cursor, "nikto_results", "ip_int", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "nikto_results", "subnet", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nikto_results", "url", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nikto_results", "finding_id", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nikto_results", "method", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nikto_results", "uri", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nikto_results", "import_ts", "INTEGER")
+    _ensure_column(cursor, "gowitness_results", "import_ts", "INTEGER")
+
+    # Indexes & FTS5 search table
+    cursor.executescript(
+        """
+        CREATE INDEX IF NOT EXISTS idx_scans_dedup ON scans(start_time, command_line);
         CREATE INDEX IF NOT EXISTS idx_hosts_ip ON hosts(ip);
+        CREATE INDEX IF NOT EXISTS idx_hosts_ip_int ON hosts(ip_int);
+        CREATE INDEX IF NOT EXISTS idx_hosts_scan_id ON hosts(scan_id);
+        CREATE INDEX IF NOT EXISTS idx_hosts_time ON hosts(start_time, end_time);
+        CREATE INDEX IF NOT EXISTS idx_hosts_subnet ON hosts(subnet);
+        CREATE INDEX IF NOT EXISTS idx_assets_subnet ON assets(subnet);
+        CREATE INDEX IF NOT EXISTS idx_assets_last_seen ON assets(last_seen);
+        CREATE INDEX IF NOT EXISTS idx_assets_ip_int ON assets(ip_int);
+        CREATE INDEX IF NOT EXISTS idx_ports_host_id ON ports(host_id);
+        CREATE INDEX IF NOT EXISTS idx_ports_state ON ports(state);
+        CREATE INDEX IF NOT EXISTS idx_ports_port ON ports(port);
+        CREATE INDEX IF NOT EXISTS idx_scripts_port_id ON script_results(port_id);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_scripts_unique ON script_results(port_id, script_id);
         CREATE INDEX IF NOT EXISTS idx_nuclei_ip ON nuclei_results(ip);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_nuclei_dedup ON nuclei_results(target, template_id, matched_at);
         CREATE INDEX IF NOT EXISTS idx_nikto_ip ON nikto_results(ip);
+        CREATE INDEX IF NOT EXISTS idx_nikto_subnet ON nikto_results(subnet);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_nikto_dedup ON nikto_results(ip, port, uri, vulnerability);
+        CREATE INDEX IF NOT EXISTS idx_whatweb_ip ON whatweb_results(ip);
+        CREATE INDEX IF NOT EXISTS idx_whatweb_subnet ON whatweb_results(subnet);
+        CREATE INDEX IF NOT EXISTS idx_whatweb_last ON whatweb_results(import_ts);
+        CREATE INDEX IF NOT EXISTS idx_wwtech_whatweb_id ON whatweb_technologies(whatweb_id);
+        CREATE INDEX IF NOT EXISTS idx_wwtech_tech ON whatweb_technologies(technology);
+        CREATE INDEX IF NOT EXISTS idx_wwtech_subnet ON whatweb_technologies(subnet);
         CREATE VIRTUAL TABLE IF NOT EXISTS v_search USING fts5(host_id UNINDEXED, content);
-    ''')
-    conn.commit()
-    conn.close()
+        """
+    )
 
-def import_nmap(parsed_data, db_path="nmap_results.db"):
-    if not parsed_data: return
-    start_time = parsed_data.get('start_time')
-    command_line = parsed_data.get('command_line')
-
-    conn = sqlite3.connect(db_path, timeout=15.0)
-    cursor = conn.cursor()
-    cursor.execute("SELECT id FROM scans WHERE start_time = ? AND command_line = ?", (start_time, command_line))
-    if cursor.fetchone():
-        print(f"[SKIP] Duplicate Nmap scan detected.")
+    if own_conn:
+        conn.commit()
         conn.close()
-        return
 
-    print(f"[IMPORT] Processing new Nmap scan into database...")
-    try: scan_start_time = int(start_time)
-    except: scan_start_time = 0
-        
+
+def _extract_script_metadata(scripts):
+    """Extract (http_title, ssl_common_name, ssl_issuer, [(sid, out), ...]) from parsed scripts."""
+    http_title = ""
+    ssl_common_name = ""
+    ssl_issuer = ""
+    rows = []
+    for script in scripts or []:
+        sid = script.get("id") or ""
+        out = script.get("output") or ""
+        if sid and out:
+            rows.append((sid, out))
+        if sid == "http-title":
+            elems = script.get("elements", {})
+            http_title = elems["title"] if isinstance(elems, dict) and "title" in elems else out
+        elif sid == "ssl-cert":
+            for t in script.get("tables", []) if isinstance(script.get("tables"), list) else []:
+                if "subject" in t and isinstance(t["subject"], dict):
+                    ssl_common_name = t["subject"].get("commonName", "") or ssl_common_name
+                if "issuer" in t and isinstance(t["issuer"], dict):
+                    ssl_issuer = t["issuer"].get("commonName", "") or ssl_issuer
+    return http_title, ssl_common_name, ssl_issuer, rows
+
+
+def _upsert_asset(cursor, host_row):
+    """Upsert deduplicated current asset inventory row, preserving first_seen & non-empty fields."""
+    existing = cursor.execute(
+        "SELECT hostname, mac, vendor, os, os_cpe, first_seen, last_seen FROM assets WHERE ip = ?",
+        (host_row["ip"],),
+    ).fetchone()
+
+    hostname = host_row["hostname"]
+    mac = host_row["mac"]
+    vendor = host_row["vendor"]
+    os_name = host_row["os"]
+    os_cpe = host_row["os_cpe"]
+    first_seen = host_row["start_time"]
+    last_seen = host_row["end_time"]
+
+    if existing:
+        ex_host, ex_mac, ex_vendor, ex_os, ex_cpe, ex_first, ex_last = existing
+        hostname = hostname or ex_host or ""
+        mac = mac or ex_mac or ""
+        vendor = vendor or ex_vendor or ""
+        if (not os_name or os_name == "Unknown") and ex_os and ex_os != "Unknown":
+            os_name = ex_os
+        os_cpe = os_cpe or ex_cpe or ""
+        if ex_first and (not first_seen or ex_first < first_seen):
+            first_seen = ex_first
+        if ex_last and (not last_seen or ex_last > last_seen):
+            last_seen = ex_last
+
     cursor.execute(
-        "INSERT INTO scans (start_time, elapsed_time, total_open_ports, total_hosts, command_line) VALUES (?, ?, ?, ?, ?)", 
-        (scan_start_time, parsed_data.get('elapsed_time', 0), sum(h.get('ports_open', 0) for h in parsed_data.get('hosts', [])), parsed_data.get('total_hosts', 0), command_line)
+        """
+        INSERT INTO assets (
+            ip, ip_int, subnet, hostname, mac, vendor, os, os_cpe, status,
+            latest_host_id, latest_scan_id, ports_tested, ports_open, ports_closed, ports_filtered,
+            first_seen, last_seen
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(ip) DO UPDATE SET
+            ip_int = excluded.ip_int,
+            subnet = excluded.subnet,
+            hostname = excluded.hostname,
+            mac = excluded.mac,
+            vendor = excluded.vendor,
+            os = excluded.os,
+            os_cpe = excluded.os_cpe,
+            status = excluded.status,
+            latest_host_id = excluded.latest_host_id,
+            latest_scan_id = excluded.latest_scan_id,
+            ports_tested = excluded.ports_tested,
+            ports_open = excluded.ports_open,
+            ports_closed = excluded.ports_closed,
+            ports_filtered = excluded.ports_filtered,
+            first_seen = excluded.first_seen,
+            last_seen = excluded.last_seen
+        """,
+        (
+            host_row["ip"],
+            host_row["ip_int"],
+            host_row["subnet"],
+            hostname,
+            mac,
+            vendor,
+            os_name or "Unknown",
+            os_cpe,
+            host_row["status"],
+            host_row["host_id"],
+            host_row["scan_id"],
+            host_row["ports_tested"],
+            host_row["ports_open"],
+            host_row["ports_closed"],
+            host_row["ports_filtered"],
+            first_seen,
+            last_seen,
+        ),
+    )
+
+
+def _merge_phase5_host(cursor, host, scan_start_time):
+    """Attach Phase 5 NSE script results onto the host's latest Phase 4 record without duplicating the host."""
+    ip = host.get("ip_address")
+    if not ip:
+        return False
+
+    row = cursor.execute("SELECT latest_host_id FROM assets WHERE ip = ?", (ip,)).fetchone()
+    host_id = row[0] if row and row[0] else None
+    if host_id is None:
+        hrow = cursor.execute(
+            "SELECT id FROM hosts WHERE ip = ? ORDER BY scan_id DESC, id DESC LIMIT 1",
+            (ip,),
+        ).fetchone()
+        host_id = hrow[0] if hrow else None
+
+    if host_id is None:
+        return False
+
+    fts_tokens = []
+    for port in host.get("ports", []):
+        try:
+            port_num = int(port.get("portid"))
+        except Exception:
+            continue
+        proto = port.get("protocol") or "tcp"
+        http_title, ssl_cn, ssl_issuer, scripts_rows = _extract_script_metadata(port.get("scripts"))
+
+        prow = cursor.execute(
+            "SELECT id, http_title, ssl_common_name, ssl_issuer FROM ports WHERE host_id = ? AND CAST(port AS INTEGER) = ? AND protocol = ? LIMIT 1",
+            (host_id, port_num, proto),
+        ).fetchone()
+
+        if prow:
+            port_id, old_title, old_cn, old_issuer = prow
+            new_title = http_title or old_title or ""
+            new_cn = ssl_cn or old_cn or ""
+            new_issuer = ssl_issuer or old_issuer or ""
+            if (new_title, new_cn, new_issuer) != (old_title, old_cn, old_issuer):
+                cursor.execute(
+                    "UPDATE ports SET http_title = ?, ssl_common_name = ?, ssl_issuer = ? WHERE id = ?",
+                    (new_title, new_cn, new_issuer, port_id),
+                )
+        else:
+            srv = port.get("service", {})
+            service_info = (
+                " ".join(p for p in (srv.get("name", ""), srv.get("product", ""), srv.get("version", "")) if p).strip()
+                or "Unknown"
+            )
+            cpe = ", ".join(srv.get("cpes", []))
+            cursor.execute(
+                """
+                INSERT INTO ports (host_id, port, protocol, state, state_change, service_info, cpe, http_title, ssl_common_name, ssl_issuer)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (host_id, port_num, proto, port.get("state", "open"), "unchanged", service_info, cpe, http_title, ssl_cn, ssl_issuer),
+            )
+            port_id = cursor.lastrowid
+
+        for sid, out in scripts_rows:
+            cursor.execute(
+                """
+                INSERT INTO script_results (port_id, script_id, output) VALUES (?, ?, ?)
+                ON CONFLICT(port_id, script_id) DO UPDATE SET output = excluded.output
+                """,
+                (port_id, sid, out),
+            )
+            fts_tokens.append(f"{sid} {out}")
+        fts_tokens.extend([http_title, ssl_cn, ssl_issuer])
+
+    content = " ".join(filter(None, fts_tokens))
+    if content:
+        cursor.execute("INSERT INTO v_search (host_id, content) VALUES (?, ?)", (host_id, content))
+    return True
+
+
+def import_nmap(parsed_data, db_path="nmap_results.db", conn=None, force_phase5=False):
+    if not parsed_data:
+        return "invalid"
+    start_time = parsed_data.get("start_time")
+    command_line = parsed_data.get("command_line")
+    source_file = parsed_data.get("source_file", "")
+    phase5 = force_phase5 or is_phase5_scan(source_file, command_line)
+
+    own_conn = conn is None
+    if own_conn:
+        conn = sqlite3.connect(db_path, timeout=30.0)
+    cursor = conn.cursor()
+
+    try:
+        scan_start_time = int(start_time)
+    except Exception:
+        scan_start_time = int(time.time())
+
+    cursor.execute(
+        "SELECT id FROM scans WHERE start_time = ? AND command_line = ?",
+        (scan_start_time, command_line),
+    )
+    if cursor.fetchone():
+        if own_conn:
+            conn.close()
+        return "duplicate"
+
+    cursor.execute(
+        "INSERT INTO scans (start_time, elapsed_time, total_open_ports, total_hosts, command_line, scan_phase) VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            scan_start_time,
+            parsed_data.get("elapsed_time", 0.0),
+            sum(h.get("ports_open", 0) for h in parsed_data.get("hosts", [])),
+            parsed_data.get("total_hosts", len(parsed_data.get("hosts", []))),
+            command_line,
+            "phase5" if phase5 else "phase4",
+        ),
     )
     scan_id = cursor.lastrowid
 
-    for host in parsed_data.get('hosts', []):
-        ip = host.get('ip_address', 'Unknown')
-        ip_int = ip_to_int(ip)
-        hostname = host.get('hostnames')[0].get('name', '') if host.get('hostnames') else ""
-        os_name = host['os_detection']['osmatches'][0].get('name', 'Unknown') if host.get('os_detection') and host['os_detection'].get('osmatches') else "Unknown"
-        try: h_start = int(host.get('starttime', 0)) * 1000
-        except: h_start = scan_start_time * 1000
-        try: h_end = int(host.get('endtime', 0)) * 1000
-        except: h_end = h_start
+    for host in parsed_data.get("hosts", []):
+        if phase5 and _merge_phase5_host(cursor, host, scan_start_time):
+            continue
 
-        cursor.execute('''SELECT p.port, p.state FROM hosts h JOIN ports p ON h.id = p.host_id WHERE h.ip = ? AND h.scan_id = (SELECT MAX(scan_id) FROM hosts WHERE ip = ? AND scan_id < ?)''', (ip, ip, scan_id))
-        prev_ports = {row[0]: row[1] for row in cursor.fetchall()}
-        
-        cursor.execute("INSERT INTO hosts (scan_id, ip, ip_int, hostname, os, start_time, end_time, ports_tested, ports_open, ports_closed, ports_filtered, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", 
-            (scan_id, ip, ip_int, hostname, os_name, h_start, h_end, host.get('ports_tested', 0), host.get('ports_open', 0), host.get('ports_closed', 0), host.get('ports_filtered', 0), host.get('status', {}).get('state', 'Unknown')))
+        ip = host.get("ip_address", "Unknown")
+        ip_int = ip_to_int(ip)
+        subnet = ip_to_subnet24(ip)
+        hostname = host["hostnames"][0].get("name", "") if host.get("hostnames") else ""
+        mac = host.get("mac", "")
+        vendor = host.get("vendor", "")
+        os_det = host.get("os_detection") or {}
+        os_name = os_det["osmatches"][0].get("name", "Unknown") if os_det.get("osmatches") else "Unknown"
+        os_cpe = ", ".join(os_det.get("cpes", []))
+
+        try:
+            h_start = int(host.get("starttime") or scan_start_time) * 1000
+        except Exception:
+            h_start = scan_start_time * 1000
+        try:
+            h_end = int(host.get("endtime") or (h_start // 1000)) * 1000
+        except Exception:
+            h_end = h_start
+
+        # Fetch previous scan's port states for delta tracking
+        cursor.execute(
+            """
+            SELECT CAST(p.port AS INTEGER), p.state
+            FROM hosts h
+            JOIN ports p ON h.id = p.host_id
+            WHERE h.ip = ?
+              AND h.scan_id = (
+                  SELECT MAX(h2.scan_id) FROM hosts h2
+                  JOIN scans s2 ON s2.id = h2.scan_id
+                  WHERE h2.ip = ? AND h2.scan_id < ? AND COALESCE(s2.scan_phase, 'phase4') != 'phase5'
+              )
+            """,
+            (ip, ip, scan_id),
+        )
+        prev_ports = {int(row[0]): row[1] for row in cursor.fetchall() if row[0] is not None}
+
+        status_state = host.get("status", {}).get("state", "Unknown")
+        cursor.execute(
+            """
+            INSERT INTO hosts (
+                scan_id, ip, ip_int, subnet, hostname, mac, vendor, os, os_cpe,
+                start_time, end_time, ports_tested, ports_open, ports_closed, ports_filtered, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                scan_id,
+                ip,
+                ip_int,
+                subnet,
+                hostname,
+                mac,
+                vendor,
+                os_name,
+                os_cpe,
+                h_start,
+                h_end,
+                host.get("ports_tested", 0),
+                host.get("ports_open", 0),
+                host.get("ports_closed", 0),
+                host.get("ports_filtered", 0),
+                status_state,
+            ),
+        )
         host_id = cursor.lastrowid
 
-        for port in host.get('ports', []):
-            portid = port.get('portid')
-            state_change = 'new_host'
-            if prev_ports:
-                if portid in prev_ports: state_change = 'unchanged' if prev_ports[portid] == port.get('state') else f"{prev_ports[portid]} -> {port.get('state')}"
-                else: state_change = 'newly_opened'
-            
-            srv = port.get('service', {})
-            service_info = " ".join([p for p in [srv.get('name', ''), srv.get('product', ''), srv.get('version', '')] if p]).strip() or 'Unknown'
-            http_title, ssl_common_name, ssl_issuer = "", "", ""
-            fts_content_list = [ip, hostname, os_name, portid, service_info]
-            scripts_to_insert = []
-            
-            for script in port.get('scripts', []):
-                sid, out = script.get('id', ''), script.get('output', '')
-                if sid and out:
-                    scripts_to_insert.append((sid, out))
-                    fts_content_list.append(out)
-                if sid == 'http-title':
-                    elems = script.get('elements', {})
-                    http_title = elems['title'] if isinstance(elems, dict) and 'title' in elems else out
-                elif sid == 'ssl-cert':
-                    for t in script.get('tables', []) if isinstance(script.get('tables'), list) else []:
-                        if 'subject' in t and isinstance(t['subject'], dict): ssl_common_name = t['subject'].get('commonName', '')
-                        if 'issuer' in t and isinstance(t['issuer'], dict): ssl_issuer = t['issuer'].get('commonName', '')
-            fts_content_list.extend([http_title, ssl_common_name, ssl_issuer])
+        current_ports_seen = set()
+        for port in host.get("ports", []):
+            try:
+                port_num = int(port.get("portid"))
+            except Exception:
+                continue
+            current_ports_seen.add(port_num)
+            p_state = port.get("state", "")
 
-            cursor.execute("INSERT INTO ports (host_id, port, protocol, state, state_change, service_info, http_title, ssl_common_name, ssl_issuer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", 
-                (host_id, portid, port.get('protocol'), port.get('state'), state_change, service_info, http_title, ssl_common_name, ssl_issuer))
+            if not prev_ports:
+                state_change = "new_host"
+            elif port_num in prev_ports:
+                state_change = "unchanged" if prev_ports[port_num] == p_state else f"{prev_ports[port_num]} -> {p_state}"
+            else:
+                state_change = "newly_opened"
+
+            srv = port.get("service", {})
+            service_info = (
+                " ".join(p for p in (srv.get("name", ""), srv.get("product", ""), srv.get("version", "")) if p).strip()
+                or "Unknown"
+            )
+            cpe = ", ".join(srv.get("cpes", []))
+            http_title, ssl_cn, ssl_issuer, scripts_rows = _extract_script_metadata(port.get("scripts"))
+
+            cursor.execute(
+                """
+                INSERT INTO ports (
+                    host_id, port, protocol, state, state_change, service_info, cpe,
+                    http_title, ssl_common_name, ssl_issuer
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    host_id,
+                    port_num,
+                    port.get("protocol", "tcp"),
+                    p_state,
+                    state_change,
+                    service_info,
+                    cpe,
+                    http_title,
+                    ssl_cn,
+                    ssl_issuer,
+                ),
+            )
             port_id = cursor.lastrowid
-            
-            for sid, out in scripts_to_insert:
-                cursor.execute("INSERT INTO script_results (port_id, script_id, output) VALUES (?, ?, ?)", (port_id, sid, out))
-            
-            cursor.execute("INSERT INTO v_search (host_id, content) VALUES (?, ?)", (host_id, " ".join(filter(None, fts_content_list))))
 
-    conn.commit()
-    conn.close()
-    print("[SUCCESS] Nmap import complete.")
+            fts_content_list = [ip, subnet, hostname, mac, vendor, os_name, str(port_num), service_info, cpe]
+            for sid, out in scripts_rows:
+                cursor.execute(
+                    """
+                    INSERT INTO script_results (port_id, script_id, output) VALUES (?, ?, ?)
+                    ON CONFLICT(port_id, script_id) DO UPDATE SET output = excluded.output
+                    """,
+                    (port_id, sid, out),
+                )
+                fts_content_list.append(out)
+            fts_content_list.extend([http_title, ssl_cn, ssl_issuer])
+
+            cursor.execute(
+                "INSERT INTO v_search (host_id, content) VALUES (?, ?)",
+                (host_id, " ".join(filter(None, fts_content_list))),
+            )
+
+        # Record ports that were open previously but disappeared in this scan
+        if prev_ports:
+            for old_port, old_state in prev_ports.items():
+                if old_state == "open" and old_port not in current_ports_seen:
+                    cursor.execute(
+                        """
+                        INSERT INTO ports (
+                            host_id, port, protocol, state, state_change, service_info, cpe,
+                            http_title, ssl_common_name, ssl_issuer
+                        ) VALUES (?, ?, 'tcp', 'closed', 'open -> closed', '', '', '', '', '')
+                        """,
+                        (host_id, old_port),
+                    )
+
+        _upsert_asset(
+            cursor,
+            {
+                "ip": ip,
+                "ip_int": ip_int,
+                "subnet": subnet,
+                "hostname": hostname,
+                "mac": mac,
+                "vendor": vendor,
+                "os": os_name,
+                "os_cpe": os_cpe,
+                "status": status_state,
+                "host_id": host_id,
+                "scan_id": scan_id,
+                "ports_tested": host.get("ports_tested", 0),
+                "ports_open": host.get("ports_open", 0),
+                "ports_closed": host.get("ports_closed", 0),
+                "ports_filtered": host.get("ports_filtered", 0),
+                "start_time": h_start,
+                "end_time": h_end,
+            },
+        )
+
+    if own_conn:
+        conn.commit()
+        conn.close()
+    return "merged_phase5" if phase5 else "imported"
+
+
+def import_directory(folder, db_path="nmap_results.db", include_all_xml=False):
+    """Batch-import all Nmap XML files in `folder` inside a single SQLite connection.
+    Phase 4 files are imported before Phase 5 files so NSE results attach cleanly."""
+    folder_path = Path(folder)
+    if not folder_path.is_dir():
+        raise FileNotFoundError(f"Directory not found: {folder}")
+
+    xml_files = sorted(folder_path.glob("*.xml"))
+    if not include_all_xml:
+        xml_files = [
+            f for f in xml_files
+            if ("phase4" in f.name.lower() or "phase5" in f.name.lower())
+        ]
+
+    phase4_files = [f for f in xml_files if not is_phase5_scan(f)]
+    phase5_files = [f for f in xml_files if is_phase5_scan(f)]
+    ordered = phase4_files + phase5_files
+
+    whatweb_files = sorted(f for f in folder_path.glob("*.json") if "whatweb" in f.name.lower())
+    nikto_files = sorted(f for f in folder_path.glob("*.json") if "nikto" in f.name.lower())
+
+    counts = {
+        "imported": 0,
+        "merged_phase5": 0,
+        "duplicate": 0,
+        "invalid": 0,
+        "whatweb": 0,
+        "nikto": 0,
+    }
+    conn = sqlite3.connect(db_path, timeout=30.0)
+    try:
+        init_database(db_path, conn=conn)
+        for idx, xml_file in enumerate(ordered, 1):
+            parsed = parse_nmap_xml(str(xml_file))
+            status = import_nmap(parsed, db_path=db_path, conn=conn)
+            counts[status] = counts.get(status, 0) + 1
+            if idx % 50 == 0:
+                conn.commit()
+        for ww_file in whatweb_files:
+            counts["whatweb"] += import_whatweb(str(ww_file), db_path=db_path, conn=conn)
+        for nk_file in nikto_files:
+            counts["nikto"] += import_nikto(str(nk_file), db_path=db_path, conn=conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    print(
+        f"[SUCCESS] Batch import from {folder}: "
+        f"{counts['imported']} Phase 4 imported, "
+        f"{counts['merged_phase5']} Phase 5 merged, "
+        f"{counts['whatweb']} WhatWeb target(s), "
+        f"{counts['nikto']} Nikto finding(s), "
+        f"{counts['duplicate']} duplicates skipped, "
+        f"{counts['invalid']} invalid."
+    )
+    return counts
+
 
 def import_nuclei(jsonl_file, db_path="nmap_results.db"):
-    """Parses Nuclei JSONL output and imports into SQLite."""
+    """Parses Nuclei JSONL output and imports into SQLite with deduplication."""
     print(f"[*] Importing Nuclei scan from {jsonl_file}...")
-    conn = sqlite3.connect(db_path, timeout=15.0)
+    conn = sqlite3.connect(db_path, timeout=30.0)
     cursor = conn.cursor()
+    now_ms = int(time.time() * 1000)
     count = 0
     try:
-        with open(jsonl_file, 'r', encoding='utf-8') as f:
+        with open(jsonl_file, "r", encoding="utf-8") as f:
             for line in f:
-                if not line.strip(): continue
+                if not line.strip():
+                    continue
                 try:
                     data = json.loads(line)
-                    target = data.get('host', '')
-                    ip = data.get('ip', '')
-                    info = data.get('info', {})
-                    template_id = data.get('template-id', '')
-                    template_name = info.get('name', '')
-                    severity = info.get('severity', 'info')
-                    desc = info.get('description', '')
-                    matched_at = data.get('matched-at', '')
-                    
+                    target = data.get("host", "")
+                    ip = data.get("ip", "")
+                    info = data.get("info", {})
+                    template_id = data.get("template-id", "")
+                    template_name = info.get("name", "")
+                    severity = info.get("severity", "info")
+                    desc = info.get("description", "")
+                    matched_at = data.get("matched-at", "")
                     cursor.execute(
-                        "INSERT INTO nuclei_results (target, ip, template_id, template_name, severity, matched_at, description) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (target, ip, template_id, template_name, severity, matched_at, desc)
+                        """
+                        INSERT OR IGNORE INTO nuclei_results
+                            (target, ip, template_id, template_name, severity, matched_at, description, import_ts)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (target, ip, template_id, template_name, severity, matched_at, desc, now_ms),
                     )
-                    count += 1
+                    if cursor.rowcount:
+                        count += 1
                 except Exception as e:
                     print(f"  [!] Skipped invalid JSON line: {e}")
         conn.commit()
-        print(f"[SUCCESS] Imported {count} Nuclei findings.")
+        print(f"[SUCCESS] Imported {count} new Nuclei findings.")
     except Exception as e:
         print(f"[ERROR] Failed to process Nuclei file: {e}")
     finally:
         conn.close()
 
-def import_nikto(json_file, db_path="nmap_results.db"):
-    """Parses Nikto JSON output and imports into SQLite."""
-    print(f"[*] Importing Nikto scan from {json_file}...")
-    conn = sqlite3.connect(db_path, timeout=15.0)
+
+_WHATWEB_IGNORED_PLUGINS = {
+    "IP",
+    "Country",
+    "Title",
+    "RedirectLocation",
+    "Meta-Refresh-Redirect",
+}
+
+
+def _load_json_records(filepath):
+    """Load JSON array, single JSON object, or NDJSON lines cleanly."""
+    raw = Path(filepath).read_text(encoding="utf-8", errors="ignore").strip()
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+        if isinstance(data, list):
+            return [x for x in data if isinstance(x, dict)]
+        if isinstance(data, dict):
+            return [data]
+        return []
+    except json.JSONDecodeError:
+        records = []
+        for line in raw.splitlines():
+            line = line.strip().rstrip(",")
+            if not line or line in ("[", "]"):
+                continue
+            try:
+                obj = json.loads(line)
+                if isinstance(obj, dict):
+                    records.append(obj)
+            except Exception:
+                continue
+        return records
+
+
+def import_whatweb(json_file, db_path="nmap_results.db", conn=None):
+    """Parse WhatWeb --log-json output (JSON array or NDJSON) and upsert into SQLite."""
+    own_conn = conn is None
+    if own_conn:
+        conn = sqlite3.connect(db_path, timeout=30.0)
     cursor = conn.cursor()
+    now_ms = int(time.time() * 1000)
     count = 0
     try:
-        with open(json_file, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-            # Nikto JSON structure varies slightly depending on version, 
-            # usually it's {"vulnerabilities": [ { "ip": ..., "port": ..., "msg": ... } ]}
-            vulns = data.get('vulnerabilities', [])
-            for v in vulns:
-                ip = v.get('ip', '')
-                hostname = v.get('hostname', '')
-                port = v.get('port', '')
-                msg = v.get('msg', '')
-                
+        records = _load_json_records(json_file)
+        for rec in records:
+            target = (rec.get("target") or "").strip()
+            if not target:
+                continue
+            parsed_url = urlparse(target)
+            scheme = (parsed_url.scheme or "http").lower()
+            host = parsed_url.hostname or ""
+            port = parsed_url.port or (443 if scheme == "https" else 80)
+            http_status = int(rec.get("http_status") or 0)
+            plugins = rec.get("plugins") or {}
+
+            ip = ""
+            if isinstance(plugins.get("IP"), dict):
+                ip_vals = plugins["IP"].get("string") or []
+                if ip_vals:
+                    ip = str(ip_vals[0])
+            if not ip:
+                try:
+                    ipaddress.IPv4Address(host)
+                    ip = host
+                except Exception:
+                    ip = host
+
+            title = ""
+            if isinstance(plugins.get("Title"), dict):
+                t_vals = plugins["Title"].get("string") or []
+                if t_vals:
+                    title = str(t_vals[0]).strip()
+
+            tech_pairs = []
+            tech_labels = []
+            for pname, pdata in sorted(plugins.items()):
+                if pname in _WHATWEB_IGNORED_PLUGINS:
+                    continue
+                ver = ""
+                if isinstance(pdata, dict):
+                    versions = pdata.get("version") or []
+                    strings = pdata.get("string") or []
+                    if versions:
+                        ver = str(versions[0]).strip()
+                    elif pname == "HTTPServer" and strings:
+                        ver = str(strings[0]).strip()
+                label = f"{pname} {ver}".strip() if ver else pname
+                tech_pairs.append((pname, ver))
+                tech_labels.append(label)
+
+            tech_str = ", ".join(tech_labels)
+            ip_int = ip_to_int(ip)
+            subnet = ip_to_subnet24(ip)
+
+            cursor.execute(
+                """
+                INSERT INTO whatweb_results (
+                    ip, ip_int, subnet, port, url, http_status, title, technologies, plugins_json, import_ts
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(url) DO UPDATE SET
+                    ip = excluded.ip,
+                    ip_int = excluded.ip_int,
+                    subnet = excluded.subnet,
+                    port = excluded.port,
+                    http_status = excluded.http_status,
+                    title = excluded.title,
+                    technologies = excluded.technologies,
+                    plugins_json = excluded.plugins_json,
+                    import_ts = excluded.import_ts,
+                    import_date = CURRENT_TIMESTAMP
+                """,
+                (ip, ip_int, subnet, port, target, http_status, title, tech_str, json.dumps(plugins), now_ms),
+            )
+            ww_row = cursor.execute("SELECT id FROM whatweb_results WHERE url = ?", (target,)).fetchone()
+            if ww_row:
+                ww_id = ww_row[0]
+                cursor.execute("DELETE FROM whatweb_technologies WHERE whatweb_id = ?", (ww_id,))
+                for pname, ver in tech_pairs:
+                    cursor.execute(
+                        "INSERT INTO whatweb_technologies (whatweb_id, ip, subnet, technology, version) VALUES (?, ?, ?, ?, ?)",
+                        (ww_id, ip, subnet, pname, ver),
+                    )
+            # Also enrich FTS5 v_search for the matching asset if present
+            asset_row = cursor.execute("SELECT latest_host_id FROM assets WHERE ip = ?", (ip,)).fetchone()
+            if asset_row and asset_row[0] and (tech_str or title):
                 cursor.execute(
-                    "INSERT INTO nikto_results (ip, hostname, port, vulnerability) VALUES (?, ?, ?, ?)",
-                    (ip, hostname, port, msg)
+                    "INSERT INTO v_search (host_id, content) VALUES (?, ?)",
+                    (asset_row[0], f"{target} {title} {tech_str}"),
                 )
-                count += 1
-        conn.commit()
-        print(f"[SUCCESS] Imported {count} Nikto findings.")
+            count += 1
+        if own_conn:
+            conn.commit()
+            print(f"[SUCCESS] Imported {count} WhatWeb target(s) from {json_file}.")
     except Exception as e:
-        print(f"[ERROR] Failed to process Nikto file: {e}")
+        print(f"[ERROR] Failed to process WhatWeb file {json_file}: {e}")
     finally:
-        conn.close()
+        if own_conn:
+            conn.close()
+    return count
+
+
+def import_nikto(json_file, db_path="nmap_results.db", conn=None):
+    """Parse Nikto JSON output (Nikto 2.1.x & 2.5.x array/object/NDJSON) into SQLite."""
+    own_conn = conn is None
+    if own_conn:
+        conn = sqlite3.connect(db_path, timeout=30.0)
+    cursor = conn.cursor()
+    now_ms = int(time.time() * 1000)
+    count = 0
+    try:
+        host_records = _load_json_records(json_file)
+        for host_obj in host_records:
+            outer_ip = str(host_obj.get("ip") or "")
+            outer_host = str(host_obj.get("host") or "")
+            outer_port = host_obj.get("port")
+            vulns = host_obj.get("vulnerabilities")
+            if vulns is None and "msg" in host_obj:
+                vulns = [host_obj]
+            for v in vulns or []:
+                ip = str(v.get("ip") or outer_ip or outer_host or "").strip()
+                hostname = str(v.get("hostname") or outer_host or "").strip()
+                raw_port = v.get("port") if v.get("port") not in (None, "") else outer_port
+                try:
+                    port_int = int(raw_port)
+                except Exception:
+                    port_int = 0
+                uri = str(v.get("url") or v.get("uri") or "").strip()
+                method = str(v.get("method") or "").strip()
+                finding_id = str(v.get("id") or v.get("OSVDB") or "").strip()
+                msg = str(v.get("msg") or "").strip()
+                if not msg:
+                    continue
+                scheme = "https" if port_int in (443, 8443, 4443, 9443) else "http"
+                base_url = f"{scheme}://{ip}:{port_int}" if ip and port_int else (ip or hostname)
+                ip_int = ip_to_int(ip)
+                subnet = ip_to_subnet24(ip)
+
+                cursor.execute(
+                    """
+                    INSERT OR IGNORE INTO nikto_results (
+                        ip, ip_int, subnet, hostname, port, url, finding_id, method, uri, vulnerability, import_ts
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (ip, ip_int, subnet, hostname, port_int, base_url, finding_id, method, uri, msg, now_ms),
+                )
+                if cursor.rowcount:
+                    count += 1
+                    asset_row = cursor.execute("SELECT latest_host_id FROM assets WHERE ip = ?", (ip,)).fetchone()
+                    if asset_row and asset_row[0]:
+                        cursor.execute(
+                            "INSERT INTO v_search (host_id, content) VALUES (?, ?)",
+                            (asset_row[0], f"nikto {uri} {msg}"),
+                        )
+        if own_conn:
+            conn.commit()
+            print(f"[SUCCESS] Imported {count} new Nikto finding(s) from {json_file}.")
+    except Exception as e:
+        print(f"[ERROR] Failed to process Nikto file {json_file}: {e}")
+    finally:
+        if own_conn:
+            conn.close()
+    return count
+
 
 # ==========================================
 # MAIN EXECUTION ROUTER
 # ==========================================
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Unified Security Importer to SQLite for Grafana")
-    parser.add_argument('--init', action='store_true', help="Initialize the database tables")
-    parser.add_argument('--nmap', type=str, metavar="FILE.xml", help="Path to Nmap XML output")
-    parser.add_argument('--nuclei', type=str, metavar="FILE.jsonl", help="Path to Nuclei JSONL output")
-    parser.add_argument('--nikto', type=str, metavar="FILE.json", help="Path to Nikto JSON output")
-    
-    args = parser.parse_args()
-    db_filename = "nmap_results.db"
+    parser.add_argument("--db", default="nmap_results.db", help="Path to SQLite database file.")
+    parser.add_argument("--init", action="store_true", help="Initialize/migrate the database tables.")
+    parser.add_argument("--nmap", type=str, metavar="FILE.xml", help="Path to a single Nmap XML output.")
+    parser.add_argument("--dir", type=str, metavar="FOLDER", help="Batch-import all Phase 4 & Phase 5 XMLs in a folder.")
+    parser.add_argument("--all-xml", action="store_true", help="With --dir, import all *.xml files (not just phase4/phase5).")
+    parser.add_argument("--nuclei", type=str, metavar="FILE.jsonl", help="Path to Nuclei JSONL output.")
+    parser.add_argument("--whatweb", type=str, metavar="FILE.json", help="Path to WhatWeb --log-json output.")
+    parser.add_argument("--nikto", type=str, metavar="FILE.json", help="Path to Nikto JSON output.")
 
+    args = parser.parse_args()
     if len(sys.argv) == 1:
         parser.print_help()
         sys.exit(1)
 
-    # Always initialize to ensure new tables exist
-    init_database(db_filename)
+    init_database(args.db)
 
     if args.init:
-        print("[*] Database explicitly initialized.")
+        print(f"[*] Database initialized/migrated: {args.db}")
         sys.exit(0)
+
+    if args.dir:
+        import_directory(args.dir, db_path=args.db, include_all_xml=args.all_xml)
 
     if args.nmap:
         parsed_nmap = parse_nmap_xml(args.nmap)
-        import_nmap(parsed_nmap, db_filename)
-        
+        status = import_nmap(parsed_nmap, db_path=args.db)
+        print(f"[{status.upper()}] {args.nmap}")
+
     if args.nuclei:
-        import_nuclei(args.nuclei, db_filename)
-        
+        import_nuclei(args.nuclei, args.db)
+
+    if args.whatweb:
+        import_whatweb(args.whatweb, args.db)
+
     if args.nikto:
-        import_nikto(args.nikto, db_filename)
+        import_nikto(args.nikto, args.db)

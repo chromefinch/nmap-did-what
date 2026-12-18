@@ -1,188 +1,136 @@
-# VibeScan.py — Architecture & Theory
+# Organic Discovery & VibeScan — Architecture & Theory
 
-`VibeScan.py` is a 5-phase reconnaissance pipeline backed entirely by `nmap`. It reads a
-host-list file (individual IPs, subnets, or CIDR blocks, one per line) and runs the **same**
-5-phase pipeline once per line. Nothing is shared between targets — each target is a
-self-contained run, and the loop in `main()` (`process_single_target`, line 370) drives them
-sequentially, calling `gc.collect()` after each (line 622).
+This directory implements a two-layer, open-source network inventory pipeline:
+
+1. **`organicScan.py`** — fast, cross-platform (Linux & macOS) subnet discovery and pruning front-end. It narrows large RFC1918 supernets (up to `/8`) or preset subnet lists down to confirmed live `/24`s before handing them off.
+2. **`VibeScan.py`** — a 5-phase, memory-bounded reconnaissance and inventory pipeline backed by `nmap`, with optional `masscan` or `rustscan` acceleration for Phase 3 all-port discovery and per-host batched Phase 5 NSE enumeration.
 
 ```
-Phase 1            Phase 2            Phase 3            Phase 4            Phase 5
-top-ports SYN   →  ping sweep    →   port scan     →   deep -A scan  →   targeted NSE
-(gnmap)            (gnmap)            (gnmap)            (per-host xml)   (per-service xml)
-   │                 │                 │                   │                 │
-   └──── live/filtered hosts ─────────┴────────────────────► shared set ─────┘
+organicScan.py (Prune dead space first)
+  Local context (Linux ip / macOS route+ifconfig+scutil)
+     │
+     ├─► DNS discovery (optional, organic mode)
+     │      └─ zone-prune SOA check skips NXDOMAIN /24s (up to 254x fewer queries)
+     │
+     ├─► Active subnet discovery (--discovery-engine auto|masscan|nmap|socket)
+     │      ├─ masscan full-scope SYN + ICMP (--ping) on collapsed CIDRs (when root)
+     │      └─ RST-aware nmap -sn edge sweep on remaining Cold /24s (catches silent/RST edges)
+     │
+     └─► Optional TTL / route-inference leftover check (--ttl)
+            │
+            ▼ Hot + Warm /24s (plus pre-discovered hosts unioned into Phase 1)
+VibeScan.py (Per-subnet inventory pipeline — accuracy over speed on live /24s)
+  Phase 1              Phase 2        Phase 3                         Phase 4          Phase 5          Phase 6 (opt-in)
+  top-ports discovery → ping sweep →  all-port scan                →  deep scan    →   batched NSE  →   WhatWeb & Nikto
+  (nmap -T4, union)    (nmap -sn)     (nmap default; masscan/rs opt)  (-A / -sV -sC)   (1 nmap/host)    (HTTP/HTTPS only)
 ```
-
-Everything below is derived from the current source. The dominant cost is Nmap invocations;
-`organicScan.py` (the companion front-end) exists to prune the *target list* before Phase 1,
-so empty subnets never reach the expensive phases.
 
 ---
 
-## 1. Command-line interface (`main`, line 561)
+## 1. `organicScan.py` — Discovery Front-End
 
-`main()` is the entry point. It uses argparse with
-`argparse.ArgumentDefaultsHelpFormatter`, so every default shows in `--help`.
+### RFC1918 Safety Guard
+By default, `organicScan.py` enforces private-address safety (`is_rfc1918`) across both scope mode and list mode, automatically skipping public IPv4 blocks outside `10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16` unless `--allow-public` is explicitly supplied.
+
+### Reverse-DNS Zone Pruning (`--dns-mode`)
+A naive `/8` reverse-DNS sweep issues ~16.6M PTR queries (nearly a day at 200 queries/sec). `organicScan.py` rate-limits all DNS traffic through a shared thread-safe token bucket (`RateLimiter`) and defaults to `--dns-mode zone-prune`:
+- Queries `SOA` on `<c>.<b>.<a>.in-addr.arpa` once per `/24`.
+- If the resolver returns `NXDOMAIN`, the entire `/24` subtree is confirmed empty and skipped immediately (1 query instead of 254).
+- If `NOERROR` (including `NoAnswer` empty non-terminals for `/16`-delegated zones), the `/24` is PTR-swept normally.
+- Alternative modes: `edge-only` (6 edge IPs per `/24`), `full` (all 254 hosts), or `off`.
+
+### Active Subnet Discovery (`--discovery-engine`)
+`resolve_discovery_engine()` selects the fastest reliable backend given installed binaries and privileges:
+
+| Engine | Selection in `auto` | How It Works | Strengths |
+|---|---|---|---|
+| `masscan` | 1st (requires `masscan` + root) | Collapses candidate `/24`s via `ipaddress.collapse_addresses()`, sweeps **all** IPs on `--gw-ports` + ICMP `--ping` at `--scan-rate` (`--retries 2 --wait 5`), then runs an RST-aware `nmap -sn` edge fallback on remaining Cold `/24`s. | Rips through dead `/24`s fast and finds active `/24`s even when `.1` is silent (e.g., only `.42` responds). |
+| `nmap` | 2nd (when unprivileged or no `masscan`) | Runs `nmap -sn -n --max-retries 1 --min-rate <rate>` with `-PS<ports>` (plus `-PE -PA<ports>` when root) against `/24` edge IPs (`.1–.4`, `.253–.254`). | Catches SYN-ACK, TCP `RST`, and ICMP in a single sweep; works cleanly without root. |
+| `socket` | Fallback | Multi-threaded Python `connect_ex` probe against edge IPs checking `0` (SYN-ACK) and `errno.ECONNREFUSED` (cross-platform Linux/macOS/Windows `RST`). | Zero external binary dependencies. |
+
+### Classification & TTL Leftover Sweep
+Every candidate `/24` is classified into:
+- **Hot** — confirmed by both DNS and active discovery.
+- **Warm** — confirmed by one signal (or revived by `--ttl`).
+- **Cold** — neither signal responded; parked to `cold_subnets.txt` (with `--write-subnets`).
+
+With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced toward `.1` using a dynamic hop budget (`H + 1` hops from a known-live host, capped by `--ttl-max-hops`). Any `/24` returning hops beyond the local gateway is promoted to **Warm**.
+
+---
+
+## 2. `VibeScan.py` — 5-Phase Inventory Pipeline
+
+`VibeScan.py` processes each refined subnet sequentially with explicit `gc.collect()` between targets to prevent memory creep over large scopes. Every phase checks for existing outputs and skips on re-run unless `-f/--force-overwrite` is set, making long runs resumable.
+
+### Command-line Interface (`VibeScan.py`)
 
 | Flag | Long form | Default | Meaning |
-|------|-----------|---------|---------|
-| Scan title | `-s`, `--scan-title` | `None` → prompt | Name of the scan; also the output folder. |
-| Host list | `-L`, `--host-list` | `None` → prompt | File of hosts/subnets (one per line). |
-| Top ports | `-t`, `--top-ports` | `1000` | Number of common ports for Phase 1. |
-| Ignore port | `-i`, `--ignore-port` | `None` | Drop a host from P1 if its only open port is this. |
-| Skip ping | `--skip-ping-sweep` | `False` | Skip Phase 2 liveness sweep. |
-| Phase 3 ports | `--phase3` | `"-p-"` | Phase 3 port spec (`-p-` = top ports); or `skip`. |
-| Parallel | `-j`, `--parallel-scans` | `20` | Concurrent worker threads for Phase 4 & 5. |
-| Output dir | `-o`, `--output-dir` | `"."` | Root directory for results. |
-| Verbose | `-v`, `--verbose` | `False` | DEBUG-level logging. |
-| Force | `-f`, `--force-overwrite` | `False` | Re-run phases even if output exists. |
-| SMB creds | `--smb-user` / `--smb-pass` / `--smb-domain` | — | Credentials threaded into Phase 5 SMB/MSSQL NSE. |
+|---|---|---|---|
+| `-s` | `--scan-title` | prompt | Scan name and output folder prefix. |
+| `-L` | `--host-list` | prompt | File of target hosts/subnets (one per line). |
+| `-t` | `--top-ports` | `1000` | Common ports for Phase 1. |
+| `-i` | `--ignore-port` | `None` | Drop a host from Phase 1 if only this single port is open. |
+| — | `--skip-ping-sweep` | `False` | Skip Phase 2 (`nmap -sn`). |
+| — | `--phase3` | `"-p-"` | Phase 3 port spec (default: all 65,535 TCP ports) or `skip`. |
+| — | `--port-scanner` | `"nmap"` | Phase 3 engine: `nmap` (default, adaptive backoff for zero dropped ports), or opt-in `masscan`, `rustscan`, `auto`. |
+| — | `--scan-rate` | `2000` | Packet rate ceiling (pps) for opt-in `masscan` Phase 3 (auto-capped per live host). |
+| — | `--fast-skip-p1` | `False` | Opt-in: skip Phase 1 top-ports sweep when Masscan already found hosts (faster, may miss odd-port hosts). |
+| `-j` | `--parallel-scans` | `20` | Concurrent worker threads for Phase 4 & Phase 5. |
+| `-o` | `--output-dir` | `"."` | Base output directory. |
+| `-v` | `--verbose` | `False` | DEBUG-level logging. |
+| `-f` | `--force-overwrite` | `False` | Re-run phases even if output exists. |
+| — | `--smb-user` / `--smb-pass` / `--smb-domain` | `None` | Optional credentials for Phase 5 SMB/MSSQL NSE scripts. |
+| — | `--web-enum` | `False` | Opt-in Phase 6: run both WhatWeb and Nikto against discovered HTTP/HTTPS services. |
+| — | `--whatweb` | `False` | Opt-in Phase 6a: run WhatWeb (`--aggression 1`) on HTTP/HTTPS services. |
+| — | `--nikto` | `False` | Opt-in Phase 6b: run Nikto (`-Format json`) on HTTP/HTTPS services. |
+| — | `--nikto-maxtime` | `"3m"` | Max Nikto duration per target URL. |
+| — | `--nikto-workers` | `4` | Max concurrent Nikto workers (kept conservative for routers/embedded devices). |
 
-If `-s` or `-L` are not supplied, `main()` prompts interactively
-(`prompt_user`, line 43, with `is_not_empty` / `is_valid_path` validation).
+### The 5 Phases (`process_single_target`)
 
-Output root: `Path(output_dir).resolve() / scan_title` (line 591). The scan title and target
-names are sanitised with `re.sub(r'[^\w\-.]', '_', …)` (lines 374-375) so they are safe as
-filenames.
+1. **Phase 1 — Top-ports discovery (accuracy-first on live `/24`s):**
+   - Runs `nmap -sS` (or `-sT` unprivileged) `-T4 --max-retries 2 --max-rtt-timeout 500ms --host-timeout 5m -n -Pn --top-ports <N>` on every confirmed-live `/24` and **unions** any `pre_discovered_hosts` from Masscan into the result—ensuring odd-port/ICMP-silent hosts inside a live `/24` are never missed. (Pass `--fast-skip-p1` only if you want to skip Phase 1 on Masscan-hit subnets.)
+2. **Phase 2 — Ping sweep (optional):**
+   - `nmap -sn -T4 -n <target>` unless `--skip-ping-sweep`. Merged with Phase 1 live IPs (`ips_for_phase3`).
+3. **Phase 3 — All-port discovery (`--port-scanner`):**
+   - **`nmap` (default — accuracy over speed):** `nmap -sS/-sT -Pn -n -T4 --max-retries 2` with adaptive congestion control (no forced high `--min-rate`), automatically backing off on fragile IoT devices or inter-VLAN firewalls so open ports aren't dropped.
+   - **`masscan` (opt-in, root):** automatically caps rate per live host (`min(scan_rate, max(200, hosts * 150))`) with `--retries 2 --wait 8`.
+   - **`rustscan` (opt-in, unprivileged):** chunked batches of 64 IPs (`-b 1000 -t 2000 --tries 2 --scan-order random`), caching results to `.gnmap` for resume support.
+4. **Phase 4 — Deep service & OS scan (thread pool, `-j` workers):**
+   - Runs per live IP on **only** its discovered open ports: `nmap -A` (when root) or `nmap -sV -sC` (when unprivileged) `-T4 --max-retries 3 --max-rtt-timeout 300ms --host-timeout 15m -Pn -p <ports>`.
+   - Produces `{title}_phase4_DeepScan_HOST_{ip}.xml` with OS, MAC/vendor, service versions, and CPE tags.
+5. **Phase 5 — Batched targeted NSE (thread pool, `-j` workers):**
+   - Streams Phase 4 XMLs with `ET.iterparse` (`elem.clear()` per host) and groups matched services **by IP**.
+   - Runs **one** `nmap` invocation per host across all matched ports and deduplicated NSE scripts (`{title}_phase5_NSE_HOST_{ip}.xml`) rather than spawning a separate process per port.
+6. **Phase 6 — Web Fingerprinting & Checks (opt-in via `--web-enum`, `--whatweb`, or `--nikto`):**
+   - `extract_web_targets()` filters Phase 4 services strictly to HTTP/HTTPS services (skipping non-web TLS ports like `ssl/ldap`, `ssl/imap`, `ssl/smtp`).
+   - **Phase 6a (WhatWeb):** `--aggression 1 --open-timeout 10 --read-timeout 15 --no-errors --log-json=<file>` -> `{title}_phase6_whatweb_HOST_{ip}_Port{port}.json`.
+   - **Phase 6b (Nikto):** `-h <url> -Format json -output <file> -maxtime <3m> -nointeractive` with capped concurrency (`--nikto-workers 4`) -> `{title}_phase6_nikto_HOST_{ip}_Port{port}.json`.
+
+## 3. Live Progress & Terminal Visualization
+
+Long-running scans stream real-time progress and elapsed heartbeats so large scopes never appear stalled:
+- **`run_command_live()`** (`VibeScan.py`, shared with `organicScan.py`) parses live Masscan progress (`rate`, `% done`, `ETA`, `found=`) and Nmap `--stats-every 5s` timing updates (`About X% done`, remaining time) into a single updating terminal progress bar with an elapsed clock and 5-second heartbeat.
+- **`PhaseHeartbeat`** updates the terminal on every completed host/URL and every 5 seconds while worker threads run (showing completed count, percentage, elapsed time, and active in-flight IPs/URLs across DNS sweeps, TTL checks, Phase 4 DeepScan, Phase 5 NSE, and Phase 6 WhatWeb/Nikto).
+- **Campaign progress banner** in `organicScan.py`'s `run_vibescan()` prints `[Subnet X/N | Campaign Elapsed MM:SS]` before each subnet and auto-creates `-o/--output-dir`.
+- **Zero-dependency colors:** falls back cleanly to native terminal ANSI escape codes if `colorama` is not installed.
 
 ---
 
-## 2. Global state
+## 4. Downstream Handoff to SQLite & Grafana
 
-```python
-log = None   # module-global logger, assigned per target in process_single_target (line 372)
+Phase 4/5 XMLs and Phase 6 WhatWeb/Nikto JSONs are batch-imported together by `data/UnifiedSecurityImporter.py --dir <folder>`:
+- Phase 4 files are imported first, updating both historical `hosts` snapshots (for port drift/delta tracking) and the deduplicated `assets` table (`ip`, `subnet`, `mac`, `vendor`, `os`, `os_cpe`, `first_seen`, `last_seen`).
+- Phase 5 NSE XMLs are **merged** directly onto the matching Phase 4 host/port records (enriching `script_results`, `http_title`, `ssl_common_name`, `ssl_issuer`, and the FTS5 `v_search` index) without creating duplicate `Unknown`-OS host entries.
+- Phase 6 WhatWeb JSONs populate `whatweb_results` and normalized `whatweb_technologies`; Nikto JSONs populate `nikto_results` (supporting both Nikto 2.1 array and 2.5 dict JSON formats) with deduplication and FTS5 enrichment.
+
+---
+
+## 5. Verification & Unit Tests
+
+Run offline unit tests (20 scanner tests + 3 importer tests) covering all parsers (including `Timestamp:`-prefixed Masscan `-oG` output), privilege-aware engine resolution, RFC1918 guards, DNS zone pruning, Phase 1 unioning, batched Phase 5 NSE, Phase 6 WhatWeb/Nikto command generation, and live progress parsers:
+
+```bash
+python3 -m unittest discover -s Scanning/Organic -p 'test_*.py' -v
+python3 -m unittest discover -s data -p 'test_*.py' -v
 ```
-
-`log` is set at the top of `process_single_target` (`log = current_log_instance`) and read by
-`run_command`, the parse helpers, and the phase runners. This avoids threading the logger
-through every call. Color console output (`print_green`/`print_yellow`/`print_red`/`print_blue`/
-`print_purple`, lines 37-41) goes straight to stdout, not the logger.
-
----
-
-## 3. Output & logging
-
-- **Console** (human-facing): `print_color` (line 34) + the `print_*` shorthands, using
-  `colorama` (`Fore`/`Style`) with an inline `DummyColor` fallback if colorama is missing
-  (lines 19-29). Progress bars use `\r` carriage returns (lines 501, 546).
-- **Logger** (record of events): `logging` to `"{scan_title}_main_scan.log"` inside the output
-  dir (lines 597-603). `run_command` (line 68) logs every `nmap` invocation (`EXEC:`), and caps
-  captured stdout to 2000 chars to avoid memory bloat (line 94).
-
----
-
-## 4. Helper layer (lines 68-223)
-
-### Command execution — `run_command` (line 68)
-`subprocess.Popen` wrapper. `capture_output=False` routes Nmap's massive stdout to
-`DEVNULL` for bulk sweeps (prevents RAM filling); `True` keeps output for single-host scans.
-Raises `subprocess.CalledProcessError` when `check=True` and the process fails.
-
-### GNMAP parsers (lines 110-177) — all stream the file line-by-line
-`nmap -oG` (grepable) output is the intermediate representation. A `Host: <ip>` line is matched
-with `^Host:\s+([\d.:a-fA-F]+)`; ports are matched with
-`(\d+)/(?:open|open\|filtered)`.
-
-- `parse_gnmap_live_hosts` — IPs whose status is `Up`.
-- `parse_gnmap_all_hosts_ports` — `{ip: sorted[ports]}` dict (built once; feeds Phase 4).
-- `parse_gnmap_filter_no_open(host, ignore_port)` — IPs with open ports, minus the
-  `ignore_port` single-port case. **This is the working set after Phase 1.**
-- `parse_gnmap_all_open_ports` — aggregated sorted open ports across the whole file.
-
-### XML parser — `parse_xml_services` (line 179)
-`ET.iterparse` over Phase 4 XML, `elem.clear()` after each `host` (line 217) to hold memory
-down on huge trees. Yields `{ip, port, service}` for every **open** port, prefixing `ssl/` when
-`service tunnel="ssl"`.
-
----
-
-## 5. The 5 phases — `process_single_target` (line 370)
-
-Runs once per target. All phase outputs live under the scan output dir, named
-`{scan_title}_{target}_phase{N}_…`. Each phase checks for existing output and skips on
-re-run unless `--force-overwrite` (this is what makes long campaigns resumable).
-
-### Phase 1 — Top-ports SYN discovery (line 397)
-`nmap -sS -T4 --max-retries 1 --max-rtt-timeout 300ms --host-timeout 3m -Pn -n <target>
---top-ports <N> -oA …`. `-Pn` skips host discovery (treats everything as up), so this is a
-fast port surface scan of the whole target. Result: `phase1_filtered_ips` = hosts with open
-ports (via `parse_gnmap_filter_no_open`, with `--ignore-port`).
-
-### Phase 2 — Ping sweep (line 420, optional)
-`nmap -sn -T4 -n <target> -oA …`. Only runs unless `--skip-ping-sweep`. Result:
-`phase2_live_ips` (hosts marked `Up`). Skipped / cached the same way as Phase 1.
-
-### Merge for Phase 3 (line 428)
-`ips_for_phase3 = sorted(phase1_filtered_ips ∪ phase2_live_ips)`. If empty, the run stops here
-("No live IPs found").
-
-### Phase 3 — Port scan (line 450)
-Builds a temp `-iL` targets file of `ips_for_phase3`, then
-`nmap -sS -Pn -n -T4 --min-rate 800 -iL <file> <phase3 args> -oA …` (default `phase3` = `-p-`,
-i.e. the top ports). Temp file is unlinked in a `finally`. Result: `phase3_gnmap` (falls back to
-`phase1_gnmap` if Phase 3 is `skip`).
-
-### Phase 4 — Deep service scan (line 484)
-Uses `all_hosts_ports_dict` to pick only IPs that actually have open ports (`ips_for_p4`), then
-fans out `run_deep_scan` across a `ThreadPoolExecutor(max_workers=parallel_scans)`.
-
-`run_deep_scan` (line 225): `nmap -A -T4 --max-retries 3 --max-rtt-timeout 300ms
---host-timeout 15m -Pn -p <exact ports> <ip> -oA …`. `-A` gives OS/version/script/aggressive
-detection on the *specific* open ports. Skips if output already exists. Returns
-`(ip, status, msg, xml_path)`; statuses: `success` / `skipped_exists` / `skipped_no_ports` /
-`warning_down` / `failed`.
-
-### Phase 5 — Targeted NSE (line 513)
-Parses each Phase 4 XML (`parse_xml_services`) → a list of `{ip, port, service}` targets.
-`run_targeted_nse` (line 254) picks an NSE script bundle by service name
-(http/https, ssh, rdp, smb, ftp, smtp, dns, snmp, mysql, mssql, redis, vnc, …) and runs
-`nmap -Pn -n -p <port> --script <bundle> --script-timeout 2m --host-timeout 5m <ip> -oA …`,
-again via a thread pool. SMB/MSSQL bundles accept `--smb-user`/`--pass`/`--domain` script args.
-
----
-
-## 6. Parallelism & orchestration
-
-- Phases 4 and 5 use a `ThreadPoolExecutor` of `-j` (default 20) workers — each worker is a
-  separate blocking `nmap` process, so threads (not `multiprocessing`) are the right tool for
-  I/O-bound subprocess launches.
-- Phases 1-3 are **sequential** Nmap invocations over the whole target (Nmap itself parallelises
-  internally via rate/timeout flags), so they don't use the thread pool.
-- Strict ordering: 1 → 2 → (merge) → 3 → 4 → 5, each consuming the previous phase's set.
-- The top-level loop in `main` (line 617) is **sequential per target** with an explicit
-  `gc.collect()` between targets (line 622) to counter memory creep over 65k+ subnets.
-
----
-
-## 7. Design observations (relevant to `organicScan.py`)
-
-- **Reuse surface** (stable helpers worth importing / mirroring):
-  - `run_command(...)` — Nmap invocation wrapper (output-capture semantics).
-  - `parse_gnmap_*` — the GNMAP parsing helpers and `{ip: ports}` builder.
-  - `parse_xml_services(...)` — streaming service extraction.
-  - `process_single_target(...)` — the full 5-phase run.
-  - `main()` / `prompt_user()` — argparse + interactive prompts.
-
-- **Cost profile**: the pipeline treats every target identically. On a `/8` the target list is
-  ~16.7M addresses, almost all empty — so the bottleneck is *scanning dead space*, not the
-  scan logic. Nmap cost scales with `#targets × #phases × #concurrent-ports`. An upstream
-  filter that removes empty subnets is the single biggest win.
-
-- **What `organicScan.py` adds**: a DNS/topology discovery front-end that runs *before* Phase 1.
-  It starts at the current subnet, finds DNS servers, dumps their zones for hostnames and other
-  subnets, probes gateways/edge IPs, and builds a **refined subnet list** — only then handing
-  that list to the VibeScan 5-phase pipeline. Empty subnets are never scanned.
-
-- **Safety boundary**: VibeScan never rate-limits DNS and trusts Nmap's output. A DNS-driven
-  front-end must add rate-limiting (a /8 PTR sweep can crush a DNS server — see the companion
-  doc) and throttle concurrency.
-
-- **Final tracking report** (`organicScan.py`): every run stamps a `RunStats` container —
-  `load_subnet_list(..., stats=…)` records the input-file status (lines read / valid / IPv6 /
-  malformed / `/24`s expanded, list mode), and `organic_spread(..., stats=…)` records the
-  discovery activity (DNS servers, inferred domain, reverse-swept `/24`s, PTR hits,
-  gateway-routed, and the optional TTL probed + hop budget + revived counts) plus a
-  `finalize()` of the Hot/Warm/Cold classification and how many subnets were handed to VibeScan.
-  `RunStats.render()` prints the report at the end of `main()` (always to console; `--report-file`
-  also writes it), giving an auditable trail of what the run found and what it scanned.

@@ -1,3 +1,8 @@
 
 *.sh~
 .DS_Store
+__pycache__/
+*.pyc
+my_home_subnets.txt
+*.log
+results/

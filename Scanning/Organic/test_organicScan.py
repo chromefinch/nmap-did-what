@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""Offline unit tests for organicScan.py."""
+
+import ipaddress
+import socket
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import organicScan
+import VibeScan
+
+
+class TestPortAndEdgeHelpers(unittest.TestCase):
+    def test_shlex_ports_returns_ints(self):
+        self.assertEqual(organicScan.shlex_ports("22, 80,443, 8080"), [22, 80, 443, 8080])
+        self.assertTrue(all(isinstance(p, int) for p in organicScan.shlex_ports("22,80")))
+
+    def test_shlex_ports_rejects_invalid(self):
+        with self.assertRaises(ValueError):
+            organicScan.shlex_ports("0")
+        with self.assertRaises(ValueError):
+            organicScan.shlex_ports("70000")
+        with self.assertRaises(ValueError):
+            organicScan.shlex_ports("abc")
+
+    def test_edge_ips_returns_strings_without_network_or_broadcast(self):
+        edges = organicScan._edge_ips(ipaddress.IPv4Network("192.168.99.0/24"))
+        self.assertEqual(
+            edges,
+            [
+                "192.168.99.1",
+                "192.168.99.2",
+                "192.168.99.3",
+                "192.168.99.4",
+                "192.168.99.253",
+                "192.168.99.254",
+            ],
+        )
+        self.assertTrue(all(isinstance(ip, str) for ip in edges))
+
+    def test_edge_ips_accepts_string_input(self):
+        edges = organicScan._edge_ips("10.2.12.1/24")
+        self.assertIn("10.2.12.1", edges)
+        self.assertIn("10.2.12.254", edges)
+        self.assertNotIn("10.2.12.0", edges)
+        self.assertNotIn("10.2.12.255", edges)
+
+
+class TestTcpScan(unittest.TestCase):
+    def _mock_socket(self, return_code):
+        recorded = []
+
+        class FakeSocket:
+            def __init__(self, *args, **kwargs):
+                pass
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def settimeout(self, t):
+                pass
+            def connect_ex(self, addr):
+                # Enforce exact (str, int) contract just like real socket.connect_ex
+                ip, port = addr
+                if not isinstance(ip, str):
+                    raise TypeError(f"ip must be str, got {type(ip)}")
+                if not isinstance(port, int):
+                    raise TypeError(f"port must be int, got {type(port)}")
+                recorded.append(addr)
+                return return_code
+
+        return FakeSocket, recorded
+
+    def test_tcp_scan_detects_open_port(self):
+        fake_cls, recorded = self._mock_socket(0)
+        with mock.patch.object(organicScan.socket, "socket", fake_cls):
+            hits = organicScan._tcp_scan(["192.168.99.1"], [22, 80], timeout=0.5)
+        self.assertEqual(hits, ["192.168.99.1"])
+        self.assertEqual(recorded, [("192.168.99.1", 22)])
+
+    def test_tcp_scan_detects_closed_port_rst_macos_and_linux(self):
+        for rst_code in (organicScan.errno.ECONNREFUSED, 61, 111):
+            fake_cls, _ = self._mock_socket(rst_code)
+            with mock.patch.object(organicScan.socket, "socket", fake_cls):
+                hits = organicScan._tcp_scan(["192.168.99.1"], [22], timeout=0.5)
+            self.assertEqual(hits, ["192.168.99.1"])
+
+    def test_tcp_scan_ignores_timeouts_and_coerces_str_ports(self):
+        fake_cls, recorded = self._mock_socket(organicScan.errno.ETIMEDOUT)
+        with mock.patch.object(organicScan.socket, "socket", fake_cls):
+            hits = organicScan._tcp_scan(["192.168.99.1"], ["22", "80"], timeout=0.1)
+        self.assertEqual(hits, [])
+        self.assertEqual(recorded, [("192.168.99.1", 22), ("192.168.99.1", 80)])
+
+
+class TestSubnetLoadingAndRFC1918(unittest.TestCase):
+    def test_is_rfc1918(self):
+        self.assertTrue(organicScan.is_rfc1918(ipaddress.IPv4Network("10.0.0.0/8")))
+        self.assertTrue(organicScan.is_rfc1918(ipaddress.IPv4Network("172.16.8.0/24")))
+        self.assertTrue(organicScan.is_rfc1918(ipaddress.IPv4Network("192.168.99.0/24")))
+        self.assertFalse(organicScan.is_rfc1918(ipaddress.IPv4Network("198.51.100.0/24")))
+        self.assertFalse(organicScan.is_rfc1918(ipaddress.IPv4Network("8.8.8.0/24")))
+
+    def test_load_subnet_list_filters_public_dedups_and_expands(self):
+        sample = "\n".join([
+            "# Home lab networks",
+            "management",
+            "192.168.99.1/24",
+            "192.168.99.50/32",
+            "public_range",
+            "198.51.100.0/24",
+            "large_private",
+            "10.138.128.14/22",
+        ])
+        with tempfile.NamedTemporaryFile("w", delete=False) as tf:
+            tf.write(sample)
+            path = tf.name
+        try:
+            stats = organicScan.RunStats(mode="list")
+            nets = organicScan.load_subnet_list(path, stats=stats, allow_public=False)
+            # 192.168.99.0/24 (deduped) + 4 /24s from /22 = 5 distinct /24s
+            self.assertEqual(len(nets), 5)
+            self.assertIn("192.168.99.0/24", nets)
+            self.assertNotIn("198.51.100.0/24", nets)
+            self.assertEqual(stats.lines_public_skipped, 1)
+            self.assertEqual(stats.lines_malformed, 3)  # label lines
+            self.assertEqual(stats.distinct_24s, 5)
+        finally:
+            Path(path).unlink(missing_ok=True)
+
+
+class TestMacOSDiscovery(unittest.TestCase):
+    def test_discover_macos_context_parses_route_ifconfig_scutil(self):
+        def fake_run(cmd, timeout=5):
+            if cmd[:2] == ["scutil", "--dns"]:
+                return "  nameserver[0] : 192.168.99.1\n  nameserver[1] : 127.0.0.1\n"
+            if cmd[:3] == ["route", "-n", "get"]:
+                return "   gateway: 192.168.99.1\n interface: en0\n"
+            if cmd[:2] == ["ifconfig", "en0"]:
+                return "\tinet 192.168.99.42 netmask 0xffffff00 broadcast 192.168.99.255\n"
+            return ""
+
+        info = {"local_ip": None, "gateway": None, "subnet": None, "dns_servers": []}
+        with mock.patch.object(organicScan.shutil, "which", return_value="/usr/sbin/fake"), \
+             mock.patch.object(organicScan, "_run", side_effect=fake_run):
+            organicScan._discover_macos_context(info)
+
+        self.assertEqual(info["local_ip"], "192.168.99.42")
+        self.assertEqual(info["gateway"], "192.168.99.1")
+        self.assertEqual(info["subnet"], ipaddress.IPv4Network("192.168.99.0/24"))
+        self.assertEqual(info["dns_servers"], ["192.168.99.1"])
+
+
+class TestPhase2ParsersAndEngines(unittest.TestCase):
+    def test_parse_masscan_discovery_gnmap_tcp_and_icmp(self):
+        sample = "\n".join([
+            "# Masscan 1.3.2 scan initiated",
+            "Timestamp: 1700000001\tHost: 192.168.99.1 ()\tPorts: 22/open/tcp//ssh//",
+            "Timestamp: 1700000002\tHost: 192.168.99.42 ()\tStatus: Up",
+            "Timestamp: 1700000003\tHost: 192.168.99.43 ()\tPorts: 0/open/icmp//echo//",
+            "Host: 10.2.12.5 ()\tPorts: 80/open/tcp//http//, 443/open/tcp//https//",
+            "# end",
+        ])
+        with tempfile.NamedTemporaryFile("w", delete=False) as tf:
+            tf.write(sample)
+            path = tf.name
+        try:
+            by_net = organicScan.parse_masscan_discovery_gnmap(path)
+            self.assertEqual(by_net["192.168.99.0/24"], {"192.168.99.1", "192.168.99.42", "192.168.99.43"})
+            self.assertEqual(by_net["10.2.12.0/24"], {"10.2.12.5"})
+
+            host_ports = VibeScan.parse_masscan_gnmap(path)
+            self.assertEqual(host_ports["192.168.99.1"], [22])
+            self.assertEqual(host_ports["10.2.12.5"], [80, 443])
+        finally:
+            Path(path).unlink(missing_ok=True)
+
+    def test_parse_rustscan_greppable(self):
+        out = "\n".join([
+            "192.168.99.1 -> [443,22,80]",
+            "10.2.12.5 -> [8080, 22]",
+            "noise line ignored",
+        ])
+        parsed = VibeScan.parse_rustscan_greppable(out)
+        self.assertEqual(parsed, {"192.168.99.1": [22, 80, 443], "10.2.12.5": [22, 8080]})
+
+    def test_resolve_engines_respects_privileges(self):
+        with mock.patch.object(organicScan.shutil, "which", side_effect=lambda x: f"/usr/bin/{x}"), \
+             mock.patch.object(organicScan, "is_root", return_value=True):
+            self.assertEqual(organicScan.resolve_discovery_engine("auto"), "masscan")
+        with mock.patch.object(organicScan.shutil, "which", side_effect=lambda x: f"/usr/bin/{x}"), \
+             mock.patch.object(organicScan, "is_root", return_value=False):
+            self.assertEqual(organicScan.resolve_discovery_engine("auto"), "nmap")
+
+        with mock.patch.object(VibeScan.shutil, "which", side_effect=lambda x: f"/usr/bin/{x}"), \
+             mock.patch.object(VibeScan, "is_root", return_value=False):
+            self.assertEqual(VibeScan.resolve_port_scanner(), "nmap")
+            self.assertEqual(VibeScan.resolve_port_scanner("auto"), "rustscan")
+        with mock.patch.object(VibeScan.shutil, "which", side_effect=lambda x: f"/usr/bin/{x}"), \
+             mock.patch.object(VibeScan, "is_root", return_value=True):
+            self.assertEqual(VibeScan.resolve_port_scanner(), "nmap")
+            self.assertEqual(VibeScan.resolve_port_scanner("auto"), "masscan")
+
+    def test_calc_safe_masscan_rate_caps_small_host_batches(self):
+        # 2 hosts @ requested 5000 pps -> capped at 300 pps (2 * 150)
+        self.assertEqual(VibeScan.calc_safe_masscan_rate(2, 5000), 300)
+        # 1 host -> 200 pps floor
+        self.assertEqual(VibeScan.calc_safe_masscan_rate(1, 5000), 200)
+        # 50 hosts @ requested 2000 pps -> stays at requested 2000 pps
+        self.assertEqual(VibeScan.calc_safe_masscan_rate(50, 2000), 2000)
+
+    def test_phase1_runs_and_unions_prediscovered_hosts_by_default(self):
+        import argparse
+        import logging
+
+        commands_seen = []
+
+        def fake_run(cmd, label="", cwd=None, **kwargs):
+            commands_seen.append(cmd)
+            # Simulate Phase 1 writing a gnmap with an odd-port host (.42) that Masscan didn't see
+            if "-oA" in cmd:
+                prefix = cmd[cmd.index("-oA") + 1]
+                Path(f"{prefix}.gnmap").write_text(
+                    "Host: 192.168.99.42 ()\tPorts: 9100/open/tcp//jetdirect///\n"
+                )
+                Path(f"{prefix}.xml").write_text("<nmaprun></nmaprun>")
+            return "", 0
+
+        cli = argparse.Namespace(
+            scan_title="acc_test",
+            top_ports=1000,
+            ignore_port=None,
+            skip_ping_sweep=True,
+            phase3="skip",
+            port_scanner="nmap",
+            scan_rate=2000,
+            fast_skip_p1=False,
+            parallel_scans=2,
+            force_overwrite=False,
+        )
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(VibeScan, "run_command_live", side_effect=fake_run), \
+             mock.patch.object(VibeScan, "run_deep_scan", return_value=("192.168.99.42", "skipped_no_ports", "", None)):
+            res = VibeScan.process_single_target(
+                "192.168.99.0/24", cli, Path(tmpdir), logging.getLogger("test"), {},
+                pre_discovered_hosts={"192.168.99.1"},
+            )
+        # Phase 1 MUST have run even though pre_discovered_hosts was provided
+        self.assertEqual(len(commands_seen), 1)
+        self.assertIn("--top-ports", commands_seen[0])
+        # Both Masscan's .1 AND Phase 1's odd-port .42 are preserved in Phase 3 targets!
+        self.assertEqual(res["phase3_target_ips"], ["192.168.99.1", "192.168.99.42"])
+
+    def test_reverse_sweep_zone_prune_skips_empty_zone(self):
+        fake_resolver = mock.MagicMock()
+        fake_resolver.reverse_zone_status.return_value = "empty"
+        hits, pruned = organicScan._reverse_sweep(
+            ipaddress.IPv4Network("10.99.99.0/24"), fake_resolver, dns_mode="zone-prune"
+        )
+        self.assertEqual(hits, {})
+        self.assertTrue(pruned)
+        fake_resolver.reverse.assert_not_called()
+
+    def test_batched_phase5_selects_deduped_scripts(self):
+        services = [
+            {"ip": "192.168.99.10", "port": "80", "service": "http"},
+            {"ip": "192.168.99.10", "port": "443", "service": "ssl/https"},
+            {"ip": "192.168.99.10", "port": "22", "service": "ssh"},
+        ]
+        captured_cmds = []
+
+        def fake_run(cmd, **kwargs):
+            captured_cmds.append(cmd)
+            return "", ""
+
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(VibeScan, "run_command", side_effect=fake_run):
+            ip, status, msg = VibeScan.run_host_targeted_nse(
+                "192.168.99.10", services, Path(tmpdir), "test", {}
+            )
+        self.assertEqual(ip, "192.168.99.10")
+        self.assertEqual(status, "success")
+        self.assertEqual(len(captured_cmds), 1)
+        cmd = captured_cmds[0]
+        self.assertIn("22,80,443", cmd)
+        script_arg = cmd[cmd.index("--script") + 1]
+        self.assertIn("http-title", script_arg)
+        self.assertIn("ssl-cert", script_arg)
+        self.assertIn("ssh-hostkey", script_arg)
+
+    def test_extract_web_targets_filters_non_http_ssl(self):
+        services = [
+            {"ip": "192.168.99.10", "port": "80", "service": "http"},
+            {"ip": "192.168.99.10", "port": "443", "service": "ssl/http"},
+            {"ip": "192.168.99.10", "port": "8443", "service": "https-alt"},
+            {"ip": "192.168.99.10", "port": "636", "service": "ssl/ldap"},
+            {"ip": "192.168.99.10", "port": "993", "service": "ssl/imap"},
+            {"ip": "192.168.99.10", "port": "22", "service": "ssh"},
+            {"ip": "192.168.99.10", "port": "8080", "service": "http-proxy"},
+        ]
+        targets = VibeScan.extract_web_targets(services)
+        urls = [t["url"] for t in targets]
+        self.assertEqual(
+            urls,
+            [
+                "http://192.168.99.10",
+                "https://192.168.99.10",
+                "http://192.168.99.10:8080",
+                "https://192.168.99.10:8443",
+            ],
+        )
+
+    def test_phase6_whatweb_and_nikto_command_construction(self):
+        captured = []
+
+        def fake_run(cmd, **kwargs):
+            captured.append(cmd)
+            for i, tok in enumerate(cmd):
+                if tok.startswith("--log-json="):
+                    Path(tok.split("=", 1)[1]).write_text("[]")
+                elif tok == "-output" and i + 1 < len(cmd):
+                    Path(cmd[i + 1]).write_text("{}")
+            return "", ""
+
+        wt = {"ip": "192.168.99.10", "port": 8443, "scheme": "https", "url": "https://192.168.99.10:8443"}
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(VibeScan, "run_command", side_effect=fake_run):
+            _, ww_status, _ = VibeScan.run_whatweb(wt, Path(tmpdir), "lab")
+            _, nk_status, _ = VibeScan.run_nikto(wt, Path(tmpdir), "lab", maxtime="2m")
+        self.assertEqual(ww_status, "success")
+        self.assertEqual(nk_status, "success")
+        self.assertEqual(captured[0][0], "whatweb")
+        self.assertIn("--aggression", captured[0])
+        self.assertEqual(captured[1][0], "nikto")
+        self.assertIn("2m", captured[1])
+
+    def test_progress_line_parsers_and_elapsed_formatting(self):
+        self.assertEqual(VibeScan.format_elapsed(65), "01:05")
+        self.assertEqual(VibeScan.format_elapsed(3661), "01:01:01")
+
+        ms = VibeScan.parse_progress_line("rate:  2.00-kpps, 34.50% done,  0:02:15 remaining, found=12")
+        self.assertIn("34.5%", ms)
+        self.assertIn("2.00-kpps", ms)
+        self.assertIn("ETA 0:02:15", ms)
+        self.assertIn("found=12", ms)
+
+        ms_wait = VibeScan.parse_progress_line("rate:  0.00-kpps, 100.00% done, waiting 4-secs, found=14")
+        self.assertIn("found=14", ms_wait)
+
+        nm = VibeScan.parse_progress_line("SYN Stealth Scan Timing: About 62.40% done; ETC: 10:44 (0:00:32 remaining)")
+        self.assertIn("62.4%", nm)
+        self.assertIn("0:00:32 remaining", nm)
+
+
+if __name__ == "__main__":
+    unittest.main()

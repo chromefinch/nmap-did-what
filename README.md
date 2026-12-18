@@ -1,96 +1,105 @@
 # nmap-did-what
 
-**nmap-did-what** is a Grafana docker container and a Python script to parse Nmap XML output to an SQLite database. The SQLite database is used as a datasource within Grafana to view the Nmap scan details in a dashboard.
-
-Full Tutorial is available here - [Nmap Dashboard using Grafana](https://hackertarget.com/nmap-dashboard-with-grafana/)
+**nmap-did-what** is an open-source network discovery, device inventory, and drift-tracking toolkit built on **Nmap** (with optional **Masscan** / **RustScan** acceleration), **SQLite**, and **Grafana**.
 
 ![Grafana Dashboard](https://hackertarget.com/images/nmap-grafana-dashboard.webp)
 ![ScanDemo](https://github.com/chromefinch/nmap-did-what/blob/master/Scanning/ScanDemo.png)
 ![MultiDemo](https://github.com/chromefinch/nmap-did-what/blob/master/Scanning/Multi.png)
 ![SummaryDemo](https://github.com/chromefinch/nmap-did-what/blob/master/Scanning/Summary.png)
 
+---
 
 ## Overview
 
-The project consists of two main components:
+The toolkit consists of three integrated components:
 
-1. A Python script that parses Nmap XML output and stores the data in an SQLite database.
-2. A Grafana Docker container with a pre-configured dashboard for visualizing the Nmap scan data.
+1. **Fast Organic Scanner (`Scanning/Organic/`)** — Rips through dead/inaccessible subnets across large RFC1918 networks (up to `/8`) or preset VLAN lists using zone-pruned reverse DNS + **Masscan** / **Nmap** active discovery (with RST-aware edge fallback), then prioritizes **accuracy over speed** on confirmed-live subnets using adaptive **Nmap** (`--max-retries 2`, with optional `masscan`/`rustscan` opt-in), deep service/OS fingerprinting, batched per-host NSE enumeration, optional Phase 6 **WhatWeb** + **Nikto** web checks (`--web-enum`), and live terminal progress bars/heartbeats across every stage.
+2. **SQLite Asset Importer (`data/UnifiedSecurityImporter.py`)** — Single-transaction batch importer (`--dir`) that loads Nmap Phase 4 & Phase 5 XMLs plus Phase 6 WhatWeb & Nikto JSONs into SQLite, maintaining a deduplicated `assets` inventory (IP, subnet, hostname, MAC, vendor, OS, CPEs, first/last seen), normalized web technology fingerprints, historical port-state drift (`newly_opened`, `open -> closed`), and full-text search (FTS5).
+3. **Auto-Provisioned Grafana Stack (`grafana-docker/`)** — Docker Compose stack pre-wired with the SQLite datasource (`uid: sqlite-nmap`) and the **Network Asset Inventory & Web Stack (Nmap + WhatWeb + Nikto)** dashboard featuring subnet filtering, vendor/OS breakdowns, latest-state device/service tables, WhatWeb technology stack charts, Nikto findings, SSL/HTTP views, and port drift tracking.
 
-### File Structure
+### Repository Layout
 
-- **Scanning**: A bash/Python script to aid in bulk scanning. Emphasis on scanning efficiency followed by speed, go from scans taking days to hours. 
-- **parse.sh**: A bash script to search hostnames for keywords, then prints the /24 they're found in. Think looking for endpoint or server subnets.  
-- **nmap-to-sqlite.py**: A Python script that parses Nmap XML output and stores the data in an SQLite database.
-- **Dockerfile**: Creates a Docker container based on the official Grafana image, including the necessary configurations for the SQLite data source and dashboard.
-- **docker-compose.yml**: A Docker Compose file that sets up the Grafana container, configuring it to use the SQLite database and including volumes for persistent storage and configuration.
-- **dashboard.yml**: A configuration file that specifies the dashboard provider settings for Grafana.
-- **datasource.yml**: Configures Grafana to use the SQLite database containing the Nmap scan data as the data source.
-- **/data/nmap_results.db**: location in container for the SQLite DB.
+- **`Scanning/Organic/organicScan.py`** — Cross-platform (Linux & macOS) subnet discovery & pruning front-end (RFC1918 safety guard, `zone-prune` DNS, pluggable `masscan`/`nmap`/`socket` discovery, optional `--ttl` route inference, `--discover-only`).
+- **`Scanning/Organic/VibeScan.py`** — 5-phase inventory scanner defaulting to adaptive Nmap for zero dropped ports on live subnets (with opt-in `masscan`/`rustscan` Phase 3 acceleration, unprivileged fallbacks, and per-host batched Phase 5 NSE scanning).
+- **`Scanning/Organic/QuickStart.md`** & **`Theory.md`** — Usage guide and architecture reference.
+- **`data/UnifiedSecurityImporter.py`** — Batch XML-to-SQLite importer (`--dir`, `--nmap`, `--init`, plus `--nikto` / `--nuclei`).
+- **`data/xml_Import_Unified.sh`** — Thin shell wrapper around `UnifiedSecurityImporter.py --dir`.
+- **`grafana-docker/docker-compose.yml`** — Grafana OSS container with `frser-sqlite-datasource` plugin and auto-provisioned datasource/dashboard.
+- **`grafana-docker/dashboards/UnifiedSecurityDashboard.json`** — Main Grafana inventory & drift dashboard (legacy dashboards archived under `grafana-docker/dashboards-archive/`).
 
+---
 
-## Usage
+## Quick Start
 
-To get started with nmap-did-what, ensure you have Docker and Docker Compose installed on your system.
+### 1. Prerequisites
 
-Follow these steps to deploy the environment:
+- **Python 3** and **Nmap** (`brew install nmap` on macOS, `apt install nmap` on Debian/Ubuntu)
+- **Docker** & **Docker Compose** (for Grafana)
+- **Optional speed accelerators (recommended):**
+  - **Masscan** (fastest `/8`–`/16` discovery & all-port sweeps with `sudo`): `brew install masscan` / `sudo apt install masscan`
+  - **RustScan** (fast unprivileged all-port sweeps): `brew install rustscan`
+  - **WhatWeb & Nikto** (optional Phase 6 web checks via `--web-enum`): `brew install nikto` on macOS (missing `whatweb` is skipped gracefully while Nikto still runs) / `sudo apt install whatweb nikto` on Debian/Ubuntu
+  - **dnspython** (faster zone-pruned DNS): `pip install dnspython`
 
-1. **Clone the repository**
+### 2. Discover & Scan Private Subnets
 
-```
-git clone https://github.com/chromefinch/nmap-did-what.git
-```
+See [Scanning/Organic/QuickStart.md](Scanning/Organic/QuickStart.md) for all flags and tuning options.
 
-2. **Run a bulk scan**
-Run the `bulkScan.py` script which expects an input list of IP's or ranges:
+```bash
+cd Scanning/Organic
 
-```
-cd nmap-did-what/Scanning
-sudo python bulkScan.py
-```
+# Optional dry-run: verify live subnets from a VLAN/CIDR list before deep scanning
+sudo python3 organicScan.py -L subnets.txt --discover-only --write-subnets --scan-rate 2000
 
-3. **Parse Nmap XML output**
-
-Run the `nmap-to-sqlite.py` script to parse your Nmap XML output and store the data in an SQLite database:
-
-```
-cd nmap-did-what/data/
-python nmap-to-sqlite.py nmap_output.xml
-```
-Or run the `xml_Import.sh` script to parse multiple Nmap XML's output and store the data in an SQLite database:
-
-```
-cd nmap-did-what/data/
-xml_Import.sh /folder/containing/nmap_output/
-```
-4. **Start the Grafana Container**
-
-Use Docker Compose to start the Grafana container:
-
-```
-cd nmap-did-what
-docker-compose up -d
+# Run full inventory scan (add --web-enum to include Phase 6 WhatWeb + Nikto on HTTP/HTTPS services)
+sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --scan-rate 2000 --web-enum
 ```
 
-5. **Access Grafana**
+Or run organic spread across a private supernet (e.g., `10.0.0.0/8`):
 
-Once the container is up and running, access the Grafana dashboard through your web browser:
-
-```
-http://localhost:3000
+```bash
+sudo python3 organicScan.py -s 10.0.0.0/8 --dns-mode zone-prune --scan-rate 3000 --ttl --write-subnets -o ./results
 ```
 
-Use the default Grafana credentials (admin/admin) unless changed in the configuration. The Nmap dashboard should be loaded with the data from your Nmap scans.
+### 3. Batch-Import Nmap XML Results into SQLite
 
-Multiple scans can be reviewed within the DB and the Nmap Dashboard time filters can be used to the view the scan information based on the time stamps from the scans.
+```bash
+cd data
+python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
+```
 
-## Customization
+*(Or run `./xml_Import_Unified.sh ../Scanning/Organic/results`.)*
 
-- Modify the `nmap-to-sqlite.py` script to extract additional information from the Nmap XML output or to change the structure of the SQLite database.
-- Custom Dashboard are easy to implement, simply adjust the Grafana dashboard to your requirements. Export the JSON of the Dashboard and replace the default Dashboard or create additional dashboard. The ability to spin up a Grafana Docker container with a prebuilt Dashboard is a nice feature.
-- Automation is possible, as you can simply run **nmap** with a cron job, parse the XML with **nmap-to-sqlite.py** and the updated DB will have the newly acquired scan information.
+Phase 4 deep scans are imported first, and Phase 5 NSE XMLs are merged directly onto their matching host/port records—preserving accurate OS detection, MAC/vendor details, and port-change deltas.
+
+### 4. Launch Grafana
+
+If starting Grafana before your first scan, initialize an empty database first:
+
+```bash
+python3 data/UnifiedSecurityImporter.py --db data/nmap_results.db --init
+```
+
+Start the container:
+
+```bash
+cd grafana-docker
+docker compose up -d
+```
+
+Open **`http://127.0.0.1:3000`** (default login `admin` / `admin`) and open the **Network Asset Inventory & Drift (Nmap)** dashboard.
+
+---
+
+## Running Unit Tests
+
+```bash
+python3 -m unittest discover -s Scanning/Organic -p 'test_*.py' -v
+python3 -m unittest discover -s data -p 'test_*.py' -v
+```
+
+---
 
 ## Credits
 
-Thanks to the Nmap and Grafana projects for providing powerful open-source tools for network scanning and data visualization. 
-I also received assistance form Gogole's Gemini AI, especially for the python. 
+Originally forked from HackerTarget's [Nmap Dashboard using Grafana](https://hackertarget.com/nmap-dashboard-with-grafana/) tutorial. Built on the open-source **Nmap**, **Masscan**, **RustScan**, **SQLite**, and **Grafana** projects.

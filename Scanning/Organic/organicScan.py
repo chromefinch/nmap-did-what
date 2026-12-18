@@ -24,21 +24,46 @@ Handoff to VibeScan is done by importing process_single_target (VibeScan.py is N
 """
 
 import argparse
+import errno
 import ipaddress
 import logging
+import os
+import platform
 import re
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+
+RFC1918_NETWORKS = (
+    ipaddress.IPv4Network("10.0.0.0/8"),
+    ipaddress.IPv4Network("172.16.0.0/12"),
+    ipaddress.IPv4Network("192.168.0.0/16"),
+)
+
+_RST_ERRNOS = {errno.ECONNREFUSED, 61, 111, 10061}
+
+
+def is_rfc1918(net):
+    """Return True if IPv4 network lies completely within RFC1918 private space."""
+    if not isinstance(net, ipaddress.IPv4Network):
+        return False
+    return any(net.subnet_of(priv) for priv in RFC1918_NETWORKS)
 
 # --- VibeScan handoff (unmodified import) ---------------------------------------
 try:
     from VibeScan import (
         process_single_target,
         run_command,
+        run_command_live,
+        PhaseHeartbeat,
+        format_elapsed,
+        is_root,
         print_blue,
         print_green,
         print_yellow,
@@ -147,6 +172,35 @@ class DNSResolver:
         except Exception:
             return None
 
+    def reverse_zone_status(self, network):
+        """Check if a /24 reverse zone (<c>.<b>.<a>.in-addr.arpa) exists.
+        Returns 'empty' on NXDOMAIN (whole /24 subtree empty), 'active' on NOERROR/NODATA,
+        or 'unknown' on error/fallback."""
+        if not self.servers:
+            return "unknown"
+        if isinstance(network, str):
+            network = ipaddress.IPv4Network(network, strict=False)
+        octets = str(network.network_address).split(".")
+        zone = f"{octets[2]}.{octets[1]}.{octets[0]}.in-addr.arpa"
+        self.limiter.acquire()
+        if self.use_dnspython:
+            try:
+                self._resolver.resolve(zone, "SOA")
+                return "active"
+            except dns.resolver.NXDOMAIN:
+                return "empty"
+            except dns.resolver.NoAnswer:
+                # Empty non-terminal (e.g. delegated at /16): PTRs may still exist inside
+                return "active"
+            except Exception:
+                return "unknown"
+        out = _run(["dig", "+noall", "+comments", "@%s" % self.servers[0], zone, "SOA"], self.timeout)
+        if "status: NXDOMAIN" in out:
+            return "empty"
+        if "status: NOERROR" in out:
+            return "active"
+        return "unknown"
+
 
 def _run(cmd, timeout):
     """Run a small CLI helper (dig/host), return stdout or ''. Never raises."""
@@ -166,8 +220,40 @@ def _is_ipv4(s):
 
 
 # =============================================================================
-# Local context discovery
+# Local context discovery (Linux + macOS)
 # =============================================================================
+def _discover_macos_context(info):
+    """Populate local_ip, gateway, subnet, dns_servers on macOS."""
+    # DNS servers via scutil --dns (macOS often leaves /etc/resolv.conf incomplete)
+    if shutil.which("scutil"):
+        out = _run(["scutil", "--dns"], timeout=5)
+        for line in out.splitlines():
+            m = re.search(r"nameserver\[\d+\]\s*:\s*(\d+\.\d+\.\d+\.\d+)", line)
+            if m:
+                ip = m.group(1)
+                if ip != "127.0.0.1" and _is_ipv4(ip) and ip not in info["dns_servers"]:
+                    info["dns_servers"].append(ip)
+
+    # Default route via `route -n get default`
+    if shutil.which("route"):
+        out = _run(["route", "-n", "get", "default"], timeout=5)
+        gw = re.search(r"gateway:\s+(\d+\.\d+\.\d+\.\d+)", out)
+        iface = re.search(r"interface:\s+(\S+)", out)
+        if gw and not info["gateway"]:
+            info["gateway"] = gw.group(1)
+        if iface and shutil.which("ifconfig"):
+            if_out = _run(["ifconfig", iface.group(1)], timeout=5)
+            am = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)\s+netmask\s+(0x[0-9a-fA-F]+)", if_out)
+            if am:
+                ip_str, hex_mask = am.group(1), am.group(2)
+                info["local_ip"] = ip_str
+                try:
+                    mask_ip = str(ipaddress.IPv4Address(int(hex_mask, 16)))
+                    info["subnet"] = ipaddress.IPv4Network(f"{ip_str}/{mask_ip}", strict=False)
+                except Exception:
+                    pass
+
+
 def discover_local_context():
     """Return dict: local_ip, gateway, subnet (IPv4Network), dns_servers (list)."""
     info = {"local_ip": None, "gateway": None, "subnet": None, "dns_servers": []}
@@ -179,34 +265,38 @@ def discover_local_context():
                 parts = line.split()
                 if parts and parts[0] in ("nameserver", "server"):
                     ip = parts[1] if len(parts) > 1 else None
-                    if ip and ip != "127.0.0.1" and _is_ipv4(ip):
+                    if ip and ip != "127.0.0.1" and _is_ipv4(ip) and ip not in info["dns_servers"]:
                         info["dns_servers"].append(ip)
     except Exception:
         pass
 
-    # `ip route` gives the default route: our subnet, gateway (.1 usually), our IP.
-    try:
-        out = subprocess.run(["ip", "-o", "route", "show", "default"],
-                             capture_output=True, text=True, timeout=10).stdout
-        m = re.search(r"dev\s+(\S+)", out)
-        gw = re.search(r"via\s+(\d+\.\d+\.\d+\.\d+)", out)
-        src = re.search(r"src\s+(\d+\.\d+\.\d+\.\d+)", out)
-        if m:
-            # Pull the subnet for this interface.
-            src_ip = src.group(1) if src else None
-            if src_ip:
-                info["local_ip"] = src_ip
+    # Linux: `ip route` gives the default route, gateway, interface, and local IP.
+    if shutil.which("ip"):
+        try:
+            out = subprocess.run(["ip", "-o", "route", "show", "default"],
+                                 capture_output=True, text=True, timeout=10).stdout
+            m = re.search(r"dev\s+(\S+)", out)
+            gw = re.search(r"via\s+(\d+\.\d+\.\d+\.\d+)", out)
+            src = re.search(r"src\s+(\d+\.\d+\.\d+\.\d+)", out)
+            if m:
+                src_ip = src.group(1) if src else None
+                if src_ip:
+                    info["local_ip"] = src_ip
                 for line in subprocess.run(["ip", "-o", "addr", "show", "dev", m.group(1)],
                                            capture_output=True, text=True, timeout=10).stdout.splitlines():
                     am = re.search(r"inet (\d+\.\d+\.\d+\.\d+)/(\d+)", line)
                     if am:
+                        if not info["local_ip"]:
+                            info["local_ip"] = am.group(1)
                         info["subnet"] = ipaddress.IPv4Network(
                             f"{am.group(1)}/{am.group(2)}", strict=False)
                         break
-        if gw:
-            info["gateway"] = gw.group(1)
-    except Exception:
-        pass
+            if gw:
+                info["gateway"] = gw.group(1)
+        except Exception:
+            pass
+    elif platform.system() == "Darwin":
+        _discover_macos_context(info)
 
     # Fallback: if we couldn't get a subnet, use the local IP's /24.
     if info["subnet"] is None and info["local_ip"]:
@@ -225,17 +315,18 @@ def find_dns_servers(ctx):
         candidates.add(ctx["gateway"])
 
     # Probe local-subnet edges for an open / DNS-responding port 53.
-    edges = _edge_ips(ctx["subnet"])
-    open_ = _tcp_scan(edges, ports=[53], timeout=1.0)
-    for ip in open_:
-        candidates.add(ip)
+    if ctx.get("subnet") is not None:
+        edges = _edge_ips(ctx["subnet"])
+        open_ = _tcp_scan(edges, ports=[53], timeout=1.0)
+        for ip in open_:
+            candidates.add(ip)
 
     # A server that answers a SOA query for the local domain is real.
     local_dom = infer_domain(ctx, None)
     confirmed = set()
     for srv in candidates:
         probe = DNSResolver([srv], rate=1000)
-        if _soa_ok(probe, local_dom) or _soa_ok(probe, "local"):
+        if (local_dom and _soa_ok(probe, local_dom)) or _soa_ok(probe, "local"):
             confirmed.add(srv)
     return sorted(confirmed) if confirmed else sorted(candidates)
 
@@ -276,45 +367,50 @@ def _soa_ok(probe, domain):
 # Gateway / edge probing (fast socket TCP state check)
 # =============================================================================
 def _edge_ips(network):
-    """First 4 + last 2 usable IPs of a /24: the doc's boundary-edge sweep set.
-    (.1, .2, .3 gateways/HSRP-VRRP, .253/.254 edge, plus .0/.255 broadcast.)"""
+    """First 4 + last 2 usable host IPs of a /24 (.1-.4, .253-.254) as strings."""
+    if isinstance(network, str):
+        network = ipaddress.IPv4Network(network, strict=False)
     if network.prefixlen != 24:
-        network = ipaddress.IPv4Network(f"{list(network.hosts())[0] if network.num_addresses > 2 else network.network_address}/24", strict=False)
+        first_ip = next(network.hosts(), network.network_address)
+        network = ipaddress.IPv4Network(f"{first_ip}/24", strict=False)
     hosts = list(network.hosts())
     if not hosts:
         return []
-    first4 = hosts[:4]
-    last2 = hosts[-2:]
-    # include network + broadcast for the doc's directed-broadcast probe intent
-    return list(dict.fromkeys([str(network.network_address)] + first4 + last2 + [str(network.broadcast_address)]))
+    first4 = [str(ip) for ip in hosts[:4]]
+    last2 = [str(ip) for ip in hosts[-2:]]
+    return list(dict.fromkeys(first4 + last2))
 
 
-def _tcp_scan(ips, ports, timeout=1.0):
-    """Return list of ips where *any* of `ports` responded (RST or SYN-ACK)."""
+def _tcp_scan(ips, ports, timeout=1.0, max_workers=100):
+    """Return list of IP strings where *any* of `ports` responded (RST or SYN-ACK)."""
+    int_ports = [int(p) for p in ports]
+    if not ips or not int_ports:
+        return []
     hits = []
     lock = threading.Lock()
 
     def probe(ip):
-        for port in ports:
+        ip_str = str(ip)
+        for port in int_ports:
             try:
-                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                s.settimeout(timeout)
-                result = s.connect_ex((ip, port))
-                s.close()
-                # 0 = SYN-ACK (open); ECONNREFUSED(111) = RST (closed); both prove the host is UP.
-                if result == 0 or result in (111, 10061):
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                    s.settimeout(timeout)
+                    result = s.connect_ex((ip_str, port))
+                # 0 = SYN-ACK (open); ECONNREFUSED = RST (closed); both prove the host is UP.
+                if result == 0 or result in _RST_ERRNOS:
                     with lock:
-                        hits.append(ip)
+                        hits.append(ip_str)
                     return
-            except Exception:
-                pass
+            except OSError as exc:
+                if log:
+                    log.debug(f"TCP probe error {ip_str}:{port}: {exc}")
 
-    with ThreadPoolExecutor(max_workers=min(100, len(ips) or 1)) as ex:
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(ips) or 1)) as ex:
         list(ex.map(probe, ips))
     return hits
 
 
-def _gateway_probe(subnets, ports, timeout):
+def _gateway_probe(subnets, ports, timeout, max_workers=200):
     """Return {subnet_str: gateway_ip} for /24s whose edge responded (routed)."""
     result = {}
     tasks = {}
@@ -326,10 +422,200 @@ def _gateway_probe(subnets, ports, timeout):
                 continue
         tasks[str(net)] = _edge_ips(net)
     flat = {ip: net for net, ips in tasks.items() for ip in ips}
-    hits = set(_tcp_scan(list(flat.keys()), ports, timeout))
+    hits = set(_tcp_scan(list(flat.keys()), ports, timeout, max_workers=max_workers))
     for ip in hits:
         result.setdefault(flat[ip], ip)
     return result
+
+
+# =============================================================================
+# Fast Pluggable Discovery Engines (masscan / nmap / socket)
+# =============================================================================
+def resolve_discovery_engine(preferred="auto"):
+    """Select the fastest usable discovery engine given installed binaries & privileges."""
+    pref = (preferred or "auto").lower()
+    has_masscan = bool(shutil.which("masscan"))
+    has_nmap = bool(shutil.which("nmap"))
+    root = is_root()
+
+    if pref == "masscan":
+        if has_masscan and root:
+            return "masscan"
+        print_yellow("[!] --discovery-engine masscan requires masscan on PATH and root privileges; falling back.")
+        return "nmap" if has_nmap else "socket"
+    if pref == "nmap":
+        return "nmap" if has_nmap else "socket"
+    if pref == "socket":
+        return "socket"
+    # auto
+    if has_masscan and root:
+        return "masscan"
+    if has_nmap:
+        return "nmap"
+    return "socket"
+
+
+def parse_masscan_discovery_gnmap(filepath):
+    """Parse masscan -oG output (which prefixes lines with 'Timestamp: <ts>\\tHost: ...'),
+    including --ping ICMP and open TCP ports. Returns {subnet_24_str: set(live_ip_strs)}."""
+    by_subnet = defaultdict(set)
+    if not filepath or not os.path.exists(filepath):
+        return {}
+    host_re = re.compile(r"\bHost:\s+(\d+\.\d+\.\d+\.\d+)")
+    with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            if line.startswith("#"):
+                continue
+            m = host_re.search(line)
+            if not m:
+                continue
+            if "Status: Up" in line or "/open/" in line:
+                ip = m.group(1)
+                net = str(ipaddress.IPv4Network(f"{ip}/24", strict=False))
+                by_subnet[net].add(ip)
+    return dict(by_subnet)
+
+
+def parse_nmap_discovery_gnmap(filepath):
+    """Parse nmap -sn -oG output into set of live IP strings."""
+    live = set()
+    if not filepath or not os.path.exists(filepath):
+        return live
+    host_re = re.compile(r"^Host:\s+(\d+\.\d+\.\d+\.\d+)")
+    with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            if "Status: Up" in line:
+                m = host_re.search(line)
+                if m:
+                    live.add(m.group(1))
+    return live
+
+
+def masscan_discover_subnets(subnets, ports, rate=2000, wait=5, retries=2):
+    """Sweep all IPs across candidate subnets with masscan (TCP SYN + ICMP --ping).
+    Returns {subnet_str: set(live_ips)}."""
+    net_objs = []
+    allowed_24s = set()
+    for net in subnets:
+        try:
+            n = net if isinstance(net, ipaddress.IPv4Network) else ipaddress.IPv4Network(net, strict=False)
+            net_objs.append(n)
+            allowed_24s.add(str(n))
+        except Exception:
+            continue
+    if not net_objs:
+        return {}
+
+    collapsed = list(ipaddress.collapse_addresses(net_objs))
+    port_spec = ",".join(str(int(p)) for p in ports)
+    with tempfile.TemporaryDirectory(prefix="organic_masscan_") as tmpdir:
+        targets_file = Path(tmpdir) / "targets.txt"
+        out_gnmap = Path(tmpdir) / "masscan.gnmap"
+        targets_file.write_text("\n".join(str(c) for c in collapsed) + "\n", encoding="utf-8")
+        cmd = [
+            "masscan",
+            "-iL", str(targets_file),
+            "-p", port_spec,
+            "--ping",
+            "--rate", str(max(100, int(rate))),
+            "--retries", str(max(0, int(retries))),
+            "--wait", str(max(1, int(wait))),
+            "-oG", str(out_gnmap),
+        ]
+        try:
+            if log:
+                log.info(f"EXEC masscan discovery: {' '.join(cmd)}")
+            run_command_live(cmd, label=f"Masscan discovery ({len(net_objs)} /24s @ {rate} pps)", check=False)
+            found = parse_masscan_discovery_gnmap(str(out_gnmap))
+            return {net: ips for net, ips in found.items() if net in allowed_24s}
+        except Exception as exc:
+            if log:
+                log.warning(f"masscan discovery failed: {exc}")
+            return {}
+
+
+def nmap_edge_discover(subnets, ports, rate=2000):
+    """Fast RST/SYN-ACK/ICMP discovery against /24 edge IPs via `nmap -sn`.
+    Returns {subnet_str: responding_edge_ip}."""
+    tasks = {}
+    for net in subnets:
+        try:
+            n = net if isinstance(net, ipaddress.IPv4Network) else ipaddress.IPv4Network(net, strict=False)
+            tasks[str(n)] = _edge_ips(n)
+        except Exception:
+            continue
+    flat = {ip: net for net, ips in tasks.items() for ip in ips}
+    if not flat:
+        return {}
+
+    port_spec = ",".join(str(int(p)) for p in ports[:8])  # keep probe list lean for speed
+    with tempfile.TemporaryDirectory(prefix="organic_nmap_") as tmpdir:
+        targets_file = Path(tmpdir) / "edges.txt"
+        out_gnmap = Path(tmpdir) / "edges.gnmap"
+        targets_file.write_text("\n".join(flat.keys()) + "\n", encoding="utf-8")
+        cmd = [
+            "nmap", "-sn", "-n", "-T4",
+            "--max-retries", "1",
+            "--max-rtt-timeout", "300ms",
+            "--min-rate", str(max(500, int(rate))),
+            "--stats-every", "5s",
+            f"-PS{port_spec}",
+            "-iL", str(targets_file),
+            "-oG", str(out_gnmap),
+        ]
+        if is_root():
+            cmd.insert(2, "-PE")
+            cmd.insert(3, f"-PA{port_spec}")
+        try:
+            if log:
+                log.info(f"EXEC nmap edge discovery ({len(flat)} IPs)")
+            run_command_live(cmd, label=f"Nmap edge check ({len(flat)} IPs)", check=False)
+            live = parse_nmap_discovery_gnmap(str(out_gnmap))
+        except Exception as exc:
+            if log:
+                log.warning(f"nmap edge discovery failed ({exc}); falling back to socket probe.")
+            return _gateway_probe(subnets, ports, timeout=0.5)
+
+    result = {}
+    for ip in live:
+        if ip in flat:
+            result.setdefault(flat[ip], ip)
+    return result
+
+
+def discover_routed_subnets(subnets, ports, timeout, engine="auto", rate=2000):
+    """Run active subnet discovery using the selected engine.
+    Returns (routed_map, full_discovered_hosts_by_subnet, actual_engine)."""
+    actual = resolve_discovery_engine(engine)
+    routed = {}
+    discovered_hosts = {}
+
+    if actual == "masscan":
+        print_blue(f"[*] Active discovery (masscan full-scope @ {rate} pps) over {len(subnets)} /24(s) ...")
+        discovered_hosts = masscan_discover_subnets(subnets, ports, rate=rate)
+        for net_str, ips in discovered_hosts.items():
+            routed[net_str] = sorted(ips)[0]
+        # RST-aware fallback on remaining Cold /24s so silent/RST-only edges aren't missed
+        remaining = [n for n in subnets if str(n) not in routed]
+        if remaining:
+            fallback = "nmap" if shutil.which("nmap") else "socket"
+            print_blue(f"[*] RST-aware edge check ({fallback}) on {len(remaining)} remaining /24(s) ...")
+            extra = (
+                nmap_edge_discover(remaining, ports, rate=rate)
+                if fallback == "nmap"
+                else _gateway_probe(remaining, ports, timeout)
+            )
+            routed.update(extra)
+        return routed, discovered_hosts, "masscan+rst-edge"
+
+    if actual == "nmap":
+        print_blue(f"[*] Active edge discovery (nmap -sn @ min-rate {rate}) over {len(subnets)} /24(s) ...")
+        routed = nmap_edge_discover(subnets, ports, rate=rate)
+        return routed, {}, "nmap"
+
+    print_blue(f"[*] Active edge discovery (socket probe) over {len(subnets)} /24(s) ...")
+    routed = _gateway_probe(subnets, ports, timeout)
+    return routed, {}, "socket"
 
 # =============================================================================
 # TTL / route-inference check (the doc's third verification)
@@ -416,9 +702,17 @@ def ttl_sweep(cold_subnets, budget, local_gw, max_workers=50):
             return net_str
         return None
 
-    with ThreadPoolExecutor(max_workers=min(max_workers, len(cold_subnets) or 1)) as ex:
-        for net_str in filter(None, ex.map(probe, cold_subnets)):
-            hits.add(net_str)
+    with PhaseHeartbeat("TTL route-inference", len(cold_subnets)) as hb, \
+         ThreadPoolExecutor(max_workers=min(max_workers, len(cold_subnets) or 1)) as ex:
+        futs = {ex.submit(probe, net_str): net_str for net_str in cold_subnets}
+        for fut in as_completed(futs):
+            net_str = futs[fut]
+            try:
+                res = fut.result()
+                if res:
+                    hits.add(res)
+            finally:
+                hb.mark_done(net_str)
     return hits
 
 
@@ -427,13 +721,13 @@ def ttl_sweep(cold_subnets, budget, local_gw, max_workers=50):
 # =============================================================================
 def organic_spread(ctx, scope, dns_rate, gateway_ports, gw_timeout,
                    preset_subnets=None, use_ttl=False, max_unknowns=2000, ttl_max_hops=12,
-                   stats=None):
+                   stats=None, discovery_engine="auto", scan_rate=2000, dns_mode="zone-prune"):
     """Run discovery + enumeration. Returns a SubnetClassifications object.
 
     preset_subnets: a list of /24 strings. When given (list mode), DNS discovery and
-    reverse sweeps are skipped — we go straight to the fast gateway/edge TCP-state probe
-    over exactly those subnets. When None (organic mode), we discover DNS servers/domains,
-    reverse-sweep, and gateway-probe to grow the target set outward from the local subnet.
+    reverse sweeps are skipped — we go straight to active subnet discovery over those
+    subnets. When None (organic mode), we discover DNS servers/domains, run rate-limited
+    reverse-DNS (with zone-pruning by default), and run active subnet discovery.
     stats: a RunStats object. When provided, discovery/reclassification counters are
     populated for the final tracking report."""
     classes = SubnetClassifications()
@@ -441,15 +735,21 @@ def organic_spread(ctx, scope, dns_rate, gateway_ports, gw_timeout,
         stats = RunStats(mode="list" if preset_subnets else "organic",
                          scope=scope, local_subnet=ctx.get("subnet"),
                          gateway=ctx.get("gateway"))
+    stats.dns_mode = dns_mode
     print_blue(f"[*] Local subnet : {ctx['subnet']}")
     print_blue(f"[*] Gateway      : {ctx['gateway']}")
 
     if preset_subnets:
-        # ---- LIST MODE: prune exactly these subnets via fast gateway probe ----
-        print_blue(f"[*] LIST mode: {len(preset_subnets)} subnet(s) to verify via gateway probe")
+        # ---- LIST MODE: prune exactly these subnets via fast active discovery ----
+        print_blue(f"[*] LIST mode: {len(preset_subnets)} subnet(s) to verify")
         nets = set(preset_subnets)
         classes.subnets = set(nets)
-        routed = _gateway_probe(classes.subnets, gateway_ports, gw_timeout)
+        routed, discovered_hosts, actual_engine = discover_routed_subnets(
+            classes.subnets, gateway_ports, gw_timeout, engine=discovery_engine, rate=scan_rate
+        )
+        classes.discovered_hosts = discovered_hosts
+        stats.discovery_engine = actual_engine
+        stats.hosts_discovered_fast = sum(len(v) for v in discovered_hosts.values())
         stats.gateways_routed = len(routed)
         for net in sorted(classes.subnets, key=lambda n: str(n)):
             classes.mark(net, dns=False, gateway=routed.get(str(net)))
@@ -464,38 +764,50 @@ def organic_spread(ctx, scope, dns_rate, gateway_ports, gw_timeout,
     stats.dns_servers = list(servers)
     print_green(f"[*] DNS servers  : {', '.join(servers) if servers else 'none found'}")
     if not servers:
-        print_yellow("[!] No DNS servers confirmed; relying on gateway probing only.")
+        print_yellow("[!] No DNS servers confirmed; relying on active discovery only.")
     resolver = DNSResolver(servers, rate=dns_rate)
 
     # --- Domains ---
     domain = infer_domain(ctx, resolver)
     stats.domain = domain
     print_blue(f"[*] Inferred dom : {domain or 'unknown'}")
-    # Domain is recorded for the report + gateway probe. Hosts are no longer bulk-loaded
-    # from a zone transfer; the reverse sweep below discovers them live instead.
     if not domain:
-        print_yellow("[*] No domain inferred; relying on PTR + gateway probe only.")
+        print_yellow("[*] No domain inferred; relying on PTR + active discovery only.")
 
-    # --- Reverse DNS sweep over candidate /24s, discovering subnets from resolved hosts ---
-    print_blue(f"[*] Reverse-DNS sweep over scope {scope} (rate {dns_rate}/s) ...")
+    # --- Reverse DNS sweep over candidate /24s ---
     classes.subnets = set(subnets_for_hosts(ctx, scope))
     confirmed = {}
-    # Add a bounded reverse sweep of the /24s we don't yet know about.
-    to_reverse = [n for n in classes.subnets if n not in confirmed]
-    with ThreadPoolExecutor(max_workers=min(50, len(to_reverse) or 1)) as ex:
-        futs = {ex.submit(_reverse_sweep, n, resolver): n for n in to_reverse}
-        for fut in as_completed(futs):
-            n = futs[fut]
-            try:
-                for ip, host in fut.result().items():
-                    confirmed.setdefault(net_of(n, 24), set()).add(ip)
-            except Exception as e:
-                log.debug(f"reverse sweep {n} failed: {e}")
-    # --- Gateway/edge TCP state probe (the doc's first two checks: TCP state + DNS) ---
-    print_blue(f"[*] Gateway probe of {len(classes.subnets)} /24 edges ...")
+    pruned_zones = 0
+    to_reverse = [n for n in classes.subnets if n not in confirmed] if (servers and dns_mode != "off") else []
+    if to_reverse:
+        print_blue(f"[*] Reverse-DNS sweep ({dns_mode}) over {len(to_reverse)} /24(s) (rate {dns_rate}/s) ...")
+        with PhaseHeartbeat(f"Reverse-DNS ({dns_mode})", len(to_reverse)) as hb, \
+             ThreadPoolExecutor(max_workers=min(50, len(to_reverse) or 1)) as ex:
+            futs = {ex.submit(_reverse_sweep, n, resolver, dns_mode): n for n in to_reverse}
+            for fut in as_completed(futs):
+                n = futs[fut]
+                try:
+                    hits_map, was_pruned = fut.result()
+                    if was_pruned:
+                        pruned_zones += 1
+                    for ip, host in hits_map.items():
+                        confirmed.setdefault(net_of(n, 24), set()).add(ip)
+                except Exception as e:
+                    if log:
+                        log.debug(f"reverse sweep {n} failed: {e}")
+                finally:
+                    hb.mark_done(n)
+
+    # --- Active subnet / edge discovery ---
     stats.reverse_swept = len(to_reverse)
-    stats.hosts_via_ptr = len(confirmed)
-    routed = _gateway_probe(classes.subnets, gateway_ports, gw_timeout)
+    stats.dns_zones_pruned = pruned_zones
+    stats.hosts_via_ptr = sum(len(ips) for ips in confirmed.values())
+    routed, discovered_hosts, actual_engine = discover_routed_subnets(
+        classes.subnets, gateway_ports, gw_timeout, engine=discovery_engine, rate=scan_rate
+    )
+    classes.discovered_hosts = discovered_hosts
+    stats.discovery_engine = actual_engine
+    stats.hosts_discovered_fast = sum(len(v) for v in discovered_hosts.values())
     stats.gateways_routed = len(routed)
 
     # --- Classify: Hot (DNS + gateway), Warm (one), Cold (neither) ---
@@ -550,15 +862,20 @@ def subnets_for_hosts(ctx, scope):
     return nets
 
 
-def _reverse_sweep(network, resolver):
-    """Rate-limited PTR sweep of one /24. Returns {ip: hostname} for live/registered hosts."""
+def _reverse_sweep(network, resolver, dns_mode="zone-prune"):
+    """Rate-limited PTR sweep of one /24. Returns ({ip: hostname}, zone_pruned_bool)."""
+    if dns_mode == "off":
+        return {}, False
+    if dns_mode == "zone-prune":
+        if resolver.reverse_zone_status(network) == "empty":
+            return {}, True
+    targets = _edge_ips(network) if dns_mode == "edge-only" else [str(h) for h in network.hosts()]
     out = {}
-    for host in network.hosts():
-        ip = str(host)
+    for ip in targets:
         h = resolver.reverse(ip)
         if h:
             out[ip] = h
-    return out
+    return out, False
 
 
 def net_of(ip_or_net, prefix=24):
@@ -579,6 +896,7 @@ class SubnetClassifications:
         self.hot = {}                 # subnet_str -> info
         self.warm = {}
         self.cold = {}
+        self.discovered_hosts = {}    # subnet_str -> set(live_ip_strs) when full-subnet discovery ran
 
     def mark(self, network, dns=False, gateway=None):
         net_str = str(network)
@@ -609,6 +927,7 @@ class RunStats:
         self.lines_read = 0        # non-comment, non-blank lines
         self.lines_valid = 0       # lines that parsed as a valid IPv4 network
         self.lines_ipv6 = 0        # valid but v6 (not probed)
+        self.lines_public_skipped = 0  # non-RFC1918 skipped by safety guard
         self.lines_malformed = 0   # skipped (unparseable)
         self.legacy_24s = 0        # /24s after block expansion (with dupes)
         self.distinct_24s = 0      # distinct /24s after expansion
@@ -616,10 +935,13 @@ class RunStats:
         # --- discovery (organic mode) ---
         self.dns_servers = []
         self.domain = None
-        # AXFR zone transfers are no longer attempted (refused by modern resolvers, too noisy).
+        self.dns_mode = "zone-prune"
+        self.discovery_engine = "auto"
         self.reverse_swept = 0     # /24s PTR-swept
+        self.dns_zones_pruned = 0  # /24s skipped via NXDOMAIN zone check
         self.hosts_via_ptr = 0     # distinct IPs with a PTR record
-        self.gateways_routed = 0   # /24s whose edge answered TCP state probe
+        self.hosts_discovered_fast = 0  # live hosts found by full-scope masscan
+        self.gateways_routed = 0   # /24s whose edge/hosts answered active discovery
         self.ttl_probed = 0        # cold /24s TTL/route-inference probed
         self.ttl_hop_budget = None
         self.ttl_revived = []      # cold /24s promoted to warm via TTL (newly confirmed)
@@ -652,16 +974,26 @@ class RunStats:
             L.append(f"  lines read        : {self.lines_read}")
             L.append(f"  valid blocks      : {self.lines_valid}")
             L.append(f"  IPv6 (skipped)    : {self.lines_ipv6}")
+            if self.lines_public_skipped:
+                L.append(f"  public (skipped)  : {self.lines_public_skipped} (non-RFC1918)")
             L.append(f"  malformed (skip)  : {self.lines_malformed}")
             L.append(f"  /24s expanded     : {self.legacy_24s} ({self.distinct_24s} distinct)")
+            L.append(f"  discovery engine  : {self.discovery_engine}")
+            L.append(f"  subnets routed    : {self.gateways_routed}")
+            if self.hosts_discovered_fast:
+                L.append(f"  live hosts (fast) : {self.hosts_discovered_fast}")
         else:
             L.append(sub)
             L.append("DISCOVERY (organic mode)")
             L.append(f"  DNS servers       : {', '.join(self.dns_servers) if self.dns_servers else 'none'}")
             L.append(f"  domain inferred   : {self.domain or 'none'}")
+            L.append(f"  DNS mode          : {self.dns_mode} (pruned empty zones: {self.dns_zones_pruned})")
             L.append(f"  /24s reverse-swept: {self.reverse_swept}")
             L.append(f"  hosts via PTR     : {self.hosts_via_ptr}")
+            L.append(f"  discovery engine  : {self.discovery_engine}")
             L.append(f"  gateways routed   : {self.gateways_routed}")
+            if self.hosts_discovered_fast:
+                L.append(f"  live hosts (fast) : {self.hosts_discovered_fast}")
             if self.ttl_probed:
                 L.append(f"  TTL probed        : {self.ttl_probed}  (hop budget H={self.ttl_hop_budget})")
                 L.append(f"  TTL revived       : {len(self.ttl_revived)} cold→warm (newly confirmed routed)")
@@ -681,13 +1013,25 @@ class RunStats:
 # =============================================================================
 # Handoff to VibeScan's 5-phase pipeline
 # =============================================================================
-def run_vibescan(subnet_list, cli_args):
+def run_vibescan(subnet_list, cli_args, discovered_hosts=None):
     """Feed the refined subnet list into VibeScan's process_single_target pipeline."""
-    print_blue(f"[*] Running VibeScan pipeline on {len(subnet_list)} refined subnet(s) ...")
-    for net in subnet_list:
-        process_single_target(net, cli_args, Path(cli_args.output_dir).resolve(),
-                              log, {})
+    import time
+    out_dir = Path(cli_args.output_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    total = len(subnet_list)
+    campaign_start = time.monotonic()
+    print_blue(f"[*] Running VibeScan pipeline on {total} refined subnet(s) (output: {out_dir}) ...")
+    discovered_hosts = discovered_hosts or {}
+    for idx, net in enumerate(subnet_list, 1):
+        elapsed = format_elapsed(time.monotonic() - campaign_start)
+        print_green(f"\n=== [Subnet {idx}/{total} | Campaign Elapsed {elapsed}] {net} ===")
+        pre_hosts = discovered_hosts.get(str(net))
+        process_single_target(
+            net, cli_args, out_dir,
+            log, {}, pre_discovered_hosts=pre_hosts,
+        )
         gc_collect()
+    print_green(f"\n[*] All {total} subnet(s) completed in {format_elapsed(time.monotonic() - campaign_start)}.")
 
 
 def gc_collect():
@@ -707,6 +1051,26 @@ def build_arg_parser():
     p.add_argument("-o", "--output-dir", default=".", help="Base output directory for VibeScan.")
     p.add_argument("-r", "--dns-rate", type=int, default=200,
                    help="Max DNS queries/sec (protect the DNS server; see companion doc).")
+    p.add_argument("--dns-mode", choices=["zone-prune", "edge-only", "full", "off"], default="zone-prune",
+                   help="Reverse-DNS strategy in organic mode (zone-prune skips NXDOMAIN /24s).")
+    p.add_argument("--discovery-engine", choices=["auto", "masscan", "nmap", "socket"], default="auto",
+                   help="Active subnet discovery backend (auto: masscan if root > nmap > socket).")
+    p.add_argument("--port-scanner", choices=["nmap", "auto", "masscan", "rustscan"], default="nmap",
+                   help="Phase 3 all-port scanner passed to VibeScan (default: nmap for accuracy; masscan/rustscan/auto opt-in).")
+    p.add_argument("--scan-rate", type=int, default=2000,
+                   help="Packet rate (pps) for masscan discovery / nmap discovery --min-rate.")
+    p.add_argument("--fast-skip-p1", action="store_true",
+                   help="Skip VibeScan Phase 1 on subnets with Masscan hits (faster, may miss odd-port hosts).")
+    p.add_argument("--web-enum", action="store_true",
+                   help="Phase 6: run both WhatWeb and Nikto against discovered HTTP/HTTPS services.")
+    p.add_argument("--whatweb", action="store_true",
+                   help="Phase 6a: run WhatWeb (aggression 1) against discovered HTTP/HTTPS services.")
+    p.add_argument("--nikto", action="store_true",
+                   help="Phase 6b: run Nikto against discovered HTTP/HTTPS services.")
+    p.add_argument("--nikto-maxtime", default="3m",
+                   help="Max duration per target for Nikto (default 3m).")
+    p.add_argument("--nikto-workers", type=int, default=4,
+                   help="Max concurrent Nikto workers (default 4).")
     p.add_argument("--gw-ports", default="22,80,443,135,139,389,445,3389,8000,8080",
                    help="Comma list of gateway/edge ports to probe for TCP state.")
     p.add_argument("--gw-timeout", type=float, default=1.0,
@@ -730,6 +1094,10 @@ def build_arg_parser():
                    help="Max hop-count budget for TTL probes (also bounds traceroute).")
     p.add_argument("--write-subnets", action="store_true",
                    help="Write hot+warm subnets to hot_warm_subnets.txt and cold to cold_subnets.txt.")
+    p.add_argument("--discover-only", action="store_true",
+                   help="Run discovery and classification only; do not launch VibeScan.")
+    p.add_argument("--allow-public", action="store_true",
+                   help="Allow non-RFC1918 (public) IPv4 ranges instead of skipping them.")
     p.add_argument("-v", "--verbose", action="store_true", help="Verbose logging.")
     p.add_argument("--report-file", default=None,
                    help="Also write the final tracking report to this file (default: printed only).")
@@ -744,18 +1112,18 @@ def parse_scope(arg, local_subnet):
     return ipaddress.ip_network(arg, strict=False)
 
 
-def load_subnet_list(path, stats=None):
+def load_subnet_list(path, stats=None, allow_public=False):
     """Read a file of subnets/IPs (one per line, # comments).
-    Returns the /24s to consider: any block wider than /24 is expanded to its
-    constituent /24s (so a /16 in the file yields all 256 of its /24s), and any
-    block smaller than /24 collapses to its containing /24.
-    If a RunStats is passed, input-file counters are populated for the final report."""
+    Returns deduplicated /24 strings to consider: any block wider than /24 is expanded
+    to its constituent /24s, and any block smaller than /24 collapses to its containing /24.
+    Non-RFC1918 ranges are skipped unless allow_public=True."""
     out = []
     if stats is not None:
         stats.input_file = path
         stats.lines_read = 0
         stats.lines_valid = 0
         stats.lines_ipv6 = 0
+        stats.lines_public_skipped = 0
         stats.lines_malformed = 0
         stats.legacy_24s = 0
     for raw in Path(path).read_text().splitlines():
@@ -776,6 +1144,13 @@ def load_subnet_list(path, stats=None):
             if stats is not None:
                 stats.lines_ipv6 += 1
             continue
+        if not allow_public and not is_rfc1918(n):
+            if log:
+                log.warning(f"Skipping non-RFC1918 range in {path}: {n} (pass --allow-public to override)")
+            print_yellow(f"[!] Skipping non-RFC1918 range: {n} (use --allow-public if authorized)")
+            if stats is not None:
+                stats.lines_public_skipped += 1
+            continue
         if stats is not None:
             stats.lines_valid += 1
         if n.prefixlen <= 24:
@@ -790,9 +1165,10 @@ def load_subnet_list(path, stats=None):
             out.append(str(ipaddress.ip_network(f"{n.network_address}/24", strict=False)))
             if stats is not None:
                 stats.legacy_24s += 1
+    deduped = list(dict.fromkeys(out))
     if stats is not None:
-        stats.distinct_24s = len(set(out))
-    return out
+        stats.distinct_24s = len(deduped)
+    return deduped
 
 def main():
     global log
@@ -814,6 +1190,9 @@ def main():
     subnet = ctx["subnet"] if ctx["subnet"] else ipaddress.ip_network("0.0.0.0/24")
 
     scope = parse_scope(args.scope, subnet)
+    if not args.list and not args.allow_public and not is_rfc1918(scope):
+        print_red(f"[!] Refusing non-RFC1918 scope {scope}. Use --allow-public if authorized.")
+        sys.exit(1)
     print_blue(f"[*] Scope        : {scope}")
 
     # Build a VibeScan-compatible args namespace for the handoff.
@@ -823,6 +1202,14 @@ def main():
         ignore_port=None,
         skip_ping_sweep=args.skip_ping_sweep,
         phase3=args.phase3,
+        port_scanner=args.port_scanner,
+        scan_rate=args.scan_rate,
+        fast_skip_p1=args.fast_skip_p1,
+        web_enum=args.web_enum,
+        whatweb=args.whatweb,
+        nikto=args.nikto,
+        nikto_maxtime=args.nikto_maxtime,
+        nikto_workers=args.nikto_workers,
         parallel_scans=args.parallel_scans,
         output_dir=str(Path(args.output_dir).resolve()),
         force_overwrite=False,
@@ -834,7 +1221,7 @@ def main():
     stats.scope = scope
     stats.local_subnet = subnet
     stats.gateway = ctx.get("gateway")
-    preset = load_subnet_list(args.list, stats=stats) if args.list else None
+    preset = load_subnet_list(args.list, stats=stats, allow_public=args.allow_public) if args.list else None
     classes = organic_spread(
         ctx, scope,
         dns_rate=args.dns_rate,
@@ -845,6 +1232,9 @@ def main():
         max_unknowns=args.max_unknowns,
         ttl_max_hops=args.ttl_max_hops,
         stats=stats,
+        discovery_engine=args.discovery_engine,
+        scan_rate=args.scan_rate,
+        dns_mode=args.dns_mode,
     )
     # 3. Write subnet lists (optional).
     if args.write_subnets:
@@ -866,12 +1256,24 @@ def main():
         print_red("[!] No hot/warm subnets — nothing to scan. "
                   "Try a lower --dns-rate or different --scope.")
         return
-    run_vibescan(refined, vibe_args)
+    if args.discover_only:
+        print_green(f"[*] --discover-only set: skipping VibeScan ({len(refined)} hot/warm subnet(s) ready).")
+        return
+    run_vibescan(refined, vibe_args, discovered_hosts=classes.discovered_hosts)
     print_green("--- ORGANIC SPREAD COMPLETE ---")
 
 
 def shlex_ports(spec):
-    return [p.strip() for p in spec.split(",") if p.strip()]
+    ports = []
+    for tok in spec.split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        port = int(tok)
+        if not (1 <= port <= 65535):
+            raise ValueError(f"Port out of range (1-65535): {port}")
+        ports.append(port)
+    return ports
 
 
 if __name__ == "__main__":
