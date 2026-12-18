@@ -1,0 +1,1026 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "nmap-suite"
+      ],
+      "targetBlank": false,
+      "title": "Dashboards",
+      "type": "dashboards"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Hostname",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#5794F2",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COALESCE(NULLIF(hostname, ''), '(none)') AS hostname FROM assets WHERE ip = '${Host}';\n",
+          "rawQueryText": "SELECT COALESCE(NULLIF(hostname, ''), '(none)') AS hostname FROM assets WHERE ip = '${Host}';\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Subnet / VLAN",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 3,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#5794F2",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COALESCE(NULLIF(subnet, ''), 'Unknown') AS subnet FROM assets WHERE ip = '${Host}';\n",
+          "rawQueryText": "SELECT COALESCE(NULLIF(subnet, ''), 'Unknown') AS subnet FROM assets WHERE ip = '${Host}';\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "MAC Vendor",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 7,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#B877D9",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COALESCE(NULLIF(vendor, ''), 'Unknown') AS vendor FROM assets WHERE ip = '${Host}';\n",
+          "rawQueryText": "SELECT COALESCE(NULLIF(vendor, ''), 'Unknown') AS vendor FROM assets WHERE ip = '${Host}';\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Operating System",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 11,
+        "y": 0,
+        "w": 5,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#73BF69",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COALESCE(NULLIF(os, ''), 'Unknown') AS os FROM assets WHERE ip = '${Host}';\n",
+          "rawQueryText": "SELECT COALESCE(NULLIF(os, ''), 'Unknown') AS os FROM assets WHERE ip = '${Host}';\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Open Ports",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COUNT(*) AS open_ports FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE a.ip = '${Host}' AND p.state = 'open';\n",
+          "rawQueryText": "SELECT COUNT(*) AS open_ports FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE a.ip = '${Host}' AND p.state = 'open';\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Quick-Win Findings",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "WITH quick_wins AS (\n  -- 1. CRITICAL: Unauthenticated / Anonymous / Open-Relay / Empty-Password Access\n  SELECT\n    1 AS sev_rank, 'CRITICAL' AS severity, 'Anonymous / Open Access' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'ftp-anon' THEN 'Anonymous FTP login allowed'\n      WHEN sr.script_id = 'mysql-empty-password' THEN 'MySQL root/user allows empty password'\n      WHEN sr.script_id = 'smtp-open-relay' THEN 'SMTP server appears to be an open relay'\n      WHEN sr.script_id = 'smb-enum-shares' THEN 'SMB anonymous/guest share access exposed'\n      WHEN sr.script_id = 'nfs-showmount' THEN 'NFS exports exposed to network'\n      WHEN sr.script_id = 'rsync-list-modules' THEN 'Unauthenticated Rsync modules exposed'\n      ELSE sr.script_id || ' exposed'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'ftp-anon' THEN 'Disable anonymous FTP or replace FTP with SFTP'\n      WHEN sr.script_id = 'mysql-empty-password' THEN 'Set strong DB passwords & bind MySQL to localhost/VLAN'\n      WHEN sr.script_id = 'smtp-open-relay' THEN 'Restrict SMTP relay to authenticated/trusted hosts only'\n      WHEN sr.script_id = 'smb-enum-shares' THEN 'Disable guest/anonymous SMB access and restrict share ACLs'\n      WHEN sr.script_id = 'nfs-showmount' THEN 'Restrict /etc/exports to explicit client IPs/subnets'\n      WHEN sr.script_id = 'rsync-list-modules' THEN 'Require auth/SSH tunnel or restrict hosts allow in rsyncd.conf'\n      ELSE 'Restrict access or require authentication'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'ftp-anon' AND lower(sr.output) LIKE '%anonymous ftp login allowed%')\n      OR (sr.script_id = 'mysql-empty-password' AND lower(sr.output) LIKE '%account has empty password%')\n      OR (sr.script_id = 'smtp-open-relay' AND lower(sr.output) LIKE '%open relay%')\n      OR (sr.script_id = 'smb-enum-shares' AND (lower(sr.output) LIKE '%anonymous access: read%' OR lower(sr.output) LIKE '%anonymous access: write%'))\n      OR (sr.script_id = 'nfs-showmount' AND trim(sr.output) != '')\n      OR (sr.script_id = 'rsync-list-modules' AND trim(sr.output) != '')\n    )\n\n  UNION ALL\n\n  -- 2. CRITICAL: Cleartext / Legacy Remote Admin (Telnet, rsh/rlogin, unencrypted Docker API)\n  SELECT\n    1 AS sev_rank, 'CRITICAL' AS severity, 'Cleartext / Legacy Admin' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 23 OR lower(p.service_info) LIKE '%telnet%' THEN 'Cleartext Telnet service exposed (' || p.service_info || ')'\n      WHEN CAST(p.port AS INTEGER) IN (512, 513, 514) THEN 'Legacy r-services (rexec/rlogin/rsh) exposed'\n      WHEN CAST(p.port AS INTEGER) = 2375 THEN 'Unencrypted Docker daemon API exposed (port 2375)'\n      ELSE 'Unencrypted legacy service exposed'\n    END AS finding,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 23 OR lower(p.service_info) LIKE '%telnet%' THEN 'Disable Telnet immediately and migrate administration to SSH'\n      WHEN CAST(p.port AS INTEGER) = 2375 THEN 'Bind Docker daemon to unix socket or enforce mutual TLS (2376)'\n      ELSE 'Disable legacy cleartext r-services and use SSH'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      CAST(p.port AS INTEGER) IN (23, 512, 513, 514, 2375)\n      OR lower(p.service_info) LIKE '%telnet%'\n    )\n\n  UNION ALL\n\n  -- 3. CRITICAL / HIGH: SMBv1 enabled or SMB Signing disabled/not required\n  SELECT\n    CASE WHEN sr.script_id = 'smb-protocols' THEN 1 ELSE 2 END AS sev_rank,\n    CASE WHEN sr.script_id = 'smb-protocols' THEN 'CRITICAL' ELSE 'HIGH' END AS severity,\n    'SMB Hardening' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'smb-protocols' THEN 'Deprecated SMBv1 (NT LM 0.12) protocol enabled'\n      ELSE 'SMB message signing disabled or not required'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'smb-protocols' THEN 'Disable SMBv1 (NT LM 0.12) and enforce SMBv2/v3'\n      ELSE 'Enforce SMB signing (server signing = mandatory / GPO)'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'smb-protocols' AND (lower(sr.output) LIKE '%nt lm 0.12%' OR lower(sr.output) LIKE '%smbv1%'))\n      OR (sr.script_id = 'smb-security-mode' AND (lower(sr.output) LIKE '%disabled%' OR lower(sr.output) LIKE '%not required%'))\n    )\n\n  UNION ALL\n\n  -- 4. HIGH: Weak TLS/SSL Protocols or Weak Cipher Suites\n  SELECT\n    2 AS sev_rank, 'HIGH' AS severity, 'Weak Crypto / TLS' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'Deprecated TLS/SSL protocol or weak cipher suite detected' AS finding,\n    'Disable SSLv2/SSLv3/TLS 1.0/TLS 1.1 and RC4/3DES/CBC ciphers; enforce TLS 1.2+' AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND sr.script_id = 'ssl-enum-ciphers'\n    AND (\n      sr.output LIKE '%SSLv2%' OR sr.output LIKE '%SSLv3%'\n      OR sr.output LIKE '%TLSv1.0%' OR sr.output LIKE '%TLSv1.1%'\n      OR sr.output LIKE '%RC4%' OR sr.output LIKE '%3DES%'\n      OR sr.output LIKE '%least strength: D%' OR sr.output LIKE '%least strength: E%' OR sr.output LIKE '%least strength: F%'\n    )\n\n  UNION ALL\n\n  -- 5. HIGH: Exposed Databases, Caches, & Unencrypted Remote Access (FTP, VNC, Redis, Mongo, Memcached, ES, SQL)\n  SELECT\n    2 AS sev_rank, 'HIGH' AS severity, 'Exposed Service / DB' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'High-risk service reachable over network: ' || COALESCE(NULLIF(p.service_info, ''), 'port ' || p.port) AS finding,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 21 THEN 'Disable cleartext FTP or switch to SFTP/FTPS'\n      WHEN CAST(p.port AS INTEGER) IN (5900, 5901) THEN 'Tunnel VNC over SSH/VPN or disable if unused'\n      WHEN CAST(p.port AS INTEGER) = 3389 THEN 'Restrict RDP to management VLAN/VPN and enforce NLA'\n      WHEN CAST(p.port AS INTEGER) IN (6379, 11211, 27017, 9200) THEN 'Bind cache/NoSQL service to 127.0.0.1 and enable auth/firewall rules'\n      ELSE 'Firewall database/storage port to authorized app servers only'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND CAST(p.port AS INTEGER) IN (21, 1433, 3306, 3389, 5432, 5900, 5901, 6379, 9200, 11211, 27017)\n\n  UNION ALL\n\n  -- 6. MEDIUM: SSH Password Auth or Weak SSH Algorithms\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'SSH Hardening' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'ssh-auth-methods' THEN 'SSH allows password authentication'\n      ELSE 'SSH offers legacy/weak algorithms (CBC / SHA1 / group1)'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'ssh-auth-methods' THEN 'Disable PasswordAuthentication in sshd_config and use SSH keys'\n      ELSE 'Restrict sshd_config Ciphers/KexAlgorithms/MACs to modern AEAD/SHA2 suites'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'ssh-auth-methods' AND lower(sr.output) LIKE '%password%')\n      OR (sr.script_id = 'ssh2-enum-algos' AND (lower(sr.output) LIKE '%-cbc%' OR lower(sr.output) LIKE '%diffie-hellman-group1%' OR lower(sr.output) LIKE '%hmac-md5%'))\n    )\n\n  UNION ALL\n\n  -- 7. MEDIUM: Unencrypted HTTP Web Admin / Dangerous HTTP Methods / Open DNS Recursion / SNMP\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'Web / Service Hygiene' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'http-methods' THEN 'Potentially risky HTTP methods enabled (PUT/DELETE/TRACE)'\n      WHEN sr.script_id = 'dns-recursion' THEN 'DNS server allows recursive queries'\n      ELSE 'SNMP service exposed on network'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'http-methods' THEN 'Disable unused HTTP methods (TRACE/PUT/DELETE) in web server config'\n      WHEN sr.script_id = 'dns-recursion' THEN 'Restrict DNS recursion to internal authorized subnets only'\n      ELSE 'Migrate SNMP to v3 with authPriv or restrict SNMP ACLs to monitoring host'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'http-methods' AND (sr.output LIKE '%TRACE%' OR sr.output LIKE '%PUT%' OR sr.output LIKE '%DELETE%'))\n      OR (sr.script_id = 'dns-recursion' AND lower(sr.output) LIKE '%recursion appears to be enabled%')\n      OR sr.script_id = 'snmp-info'\n    )\n\n  UNION ALL\n\n  -- 8. MEDIUM: Self-Signed TLS Certificate\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'Weak Crypto / TLS' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'Self-signed TLS certificate (' || p.ssl_common_name || ')' AS finding,\n    'Issue trusted internal CA or ACME/Let''s Encrypt certificate for management UI' AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND p.ssl_common_name != '' AND p.ssl_issuer != ''\n    AND p.ssl_common_name = p.ssl_issuer\n\n  UNION ALL\n\n  -- 9. LOW / MEDIUM: Nikto Web Configuration Findings\n  SELECT\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%default%' OR lower(n.vulnerability) LIKE '%backup%' OR lower(n.vulnerability) LIKE '%directory indexing%' THEN 2\n      WHEN lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%cookie%' THEN 4\n      ELSE 3\n    END AS sev_rank,\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%default%' OR lower(n.vulnerability) LIKE '%backup%' OR lower(n.vulnerability) LIKE '%directory indexing%' THEN 'HIGH'\n      WHEN lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%cookie%' THEN 'LOW'\n      ELSE 'MEDIUM'\n    END AS severity,\n    'Web / Nikto' AS category,\n    n.ip, n.ip_int, n.subnet, COALESCE(a.hostname, n.hostname, '') AS hostname, CAST(n.port AS INTEGER) AS port,\n    n.vulnerability AS finding,\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%x-frame-options%' THEN 'Add X-Frame-Options: SAMEORIGIN / CSP frame-ancestors header'\n      WHEN lower(n.vulnerability) LIKE '%x-content-type-options%' THEN 'Add X-Content-Type-Options: nosniff header'\n      WHEN lower(n.vulnerability) LIKE '%strict-transport-security%' THEN 'Enable HTTP Strict-Transport-Security (HSTS) header'\n      WHEN lower(n.vulnerability) LIKE '%directory indexing%' THEN 'Disable autoindex / directory listing in web server'\n      WHEN lower(n.vulnerability) LIKE '%cookie%' THEN 'Set Secure, HttpOnly, and SameSite flags on session cookies'\n      ELSE 'Review web server config / remove exposed file or banner at ' || COALESCE(NULLIF(n.uri, ''), '/')\n    END AS remediation,\n    COALESCE(n.import_ts, a.last_seen, 0) AS seen_ts\n  FROM nikto_results n\n  LEFT JOIN assets a ON n.ip = a.ip\n)\nSELECT COUNT(*) AS findings FROM quick_wins WHERE ip = '${Host}';\n",
+          "rawQueryText": "WITH quick_wins AS (\n  -- 1. CRITICAL: Unauthenticated / Anonymous / Open-Relay / Empty-Password Access\n  SELECT\n    1 AS sev_rank, 'CRITICAL' AS severity, 'Anonymous / Open Access' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'ftp-anon' THEN 'Anonymous FTP login allowed'\n      WHEN sr.script_id = 'mysql-empty-password' THEN 'MySQL root/user allows empty password'\n      WHEN sr.script_id = 'smtp-open-relay' THEN 'SMTP server appears to be an open relay'\n      WHEN sr.script_id = 'smb-enum-shares' THEN 'SMB anonymous/guest share access exposed'\n      WHEN sr.script_id = 'nfs-showmount' THEN 'NFS exports exposed to network'\n      WHEN sr.script_id = 'rsync-list-modules' THEN 'Unauthenticated Rsync modules exposed'\n      ELSE sr.script_id || ' exposed'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'ftp-anon' THEN 'Disable anonymous FTP or replace FTP with SFTP'\n      WHEN sr.script_id = 'mysql-empty-password' THEN 'Set strong DB passwords & bind MySQL to localhost/VLAN'\n      WHEN sr.script_id = 'smtp-open-relay' THEN 'Restrict SMTP relay to authenticated/trusted hosts only'\n      WHEN sr.script_id = 'smb-enum-shares' THEN 'Disable guest/anonymous SMB access and restrict share ACLs'\n      WHEN sr.script_id = 'nfs-showmount' THEN 'Restrict /etc/exports to explicit client IPs/subnets'\n      WHEN sr.script_id = 'rsync-list-modules' THEN 'Require auth/SSH tunnel or restrict hosts allow in rsyncd.conf'\n      ELSE 'Restrict access or require authentication'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'ftp-anon' AND lower(sr.output) LIKE '%anonymous ftp login allowed%')\n      OR (sr.script_id = 'mysql-empty-password' AND lower(sr.output) LIKE '%account has empty password%')\n      OR (sr.script_id = 'smtp-open-relay' AND lower(sr.output) LIKE '%open relay%')\n      OR (sr.script_id = 'smb-enum-shares' AND (lower(sr.output) LIKE '%anonymous access: read%' OR lower(sr.output) LIKE '%anonymous access: write%'))\n      OR (sr.script_id = 'nfs-showmount' AND trim(sr.output) != '')\n      OR (sr.script_id = 'rsync-list-modules' AND trim(sr.output) != '')\n    )\n\n  UNION ALL\n\n  -- 2. CRITICAL: Cleartext / Legacy Remote Admin (Telnet, rsh/rlogin, unencrypted Docker API)\n  SELECT\n    1 AS sev_rank, 'CRITICAL' AS severity, 'Cleartext / Legacy Admin' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 23 OR lower(p.service_info) LIKE '%telnet%' THEN 'Cleartext Telnet service exposed (' || p.service_info || ')'\n      WHEN CAST(p.port AS INTEGER) IN (512, 513, 514) THEN 'Legacy r-services (rexec/rlogin/rsh) exposed'\n      WHEN CAST(p.port AS INTEGER) = 2375 THEN 'Unencrypted Docker daemon API exposed (port 2375)'\n      ELSE 'Unencrypted legacy service exposed'\n    END AS finding,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 23 OR lower(p.service_info) LIKE '%telnet%' THEN 'Disable Telnet immediately and migrate administration to SSH'\n      WHEN CAST(p.port AS INTEGER) = 2375 THEN 'Bind Docker daemon to unix socket or enforce mutual TLS (2376)'\n      ELSE 'Disable legacy cleartext r-services and use SSH'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      CAST(p.port AS INTEGER) IN (23, 512, 513, 514, 2375)\n      OR lower(p.service_info) LIKE '%telnet%'\n    )\n\n  UNION ALL\n\n  -- 3. CRITICAL / HIGH: SMBv1 enabled or SMB Signing disabled/not required\n  SELECT\n    CASE WHEN sr.script_id = 'smb-protocols' THEN 1 ELSE 2 END AS sev_rank,\n    CASE WHEN sr.script_id = 'smb-protocols' THEN 'CRITICAL' ELSE 'HIGH' END AS severity,\n    'SMB Hardening' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'smb-protocols' THEN 'Deprecated SMBv1 (NT LM 0.12) protocol enabled'\n      ELSE 'SMB message signing disabled or not required'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'smb-protocols' THEN 'Disable SMBv1 (NT LM 0.12) and enforce SMBv2/v3'\n      ELSE 'Enforce SMB signing (server signing = mandatory / GPO)'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'smb-protocols' AND (lower(sr.output) LIKE '%nt lm 0.12%' OR lower(sr.output) LIKE '%smbv1%'))\n      OR (sr.script_id = 'smb-security-mode' AND (lower(sr.output) LIKE '%disabled%' OR lower(sr.output) LIKE '%not required%'))\n    )\n\n  UNION ALL\n\n  -- 4. HIGH: Weak TLS/SSL Protocols or Weak Cipher Suites\n  SELECT\n    2 AS sev_rank, 'HIGH' AS severity, 'Weak Crypto / TLS' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'Deprecated TLS/SSL protocol or weak cipher suite detected' AS finding,\n    'Disable SSLv2/SSLv3/TLS 1.0/TLS 1.1 and RC4/3DES/CBC ciphers; enforce TLS 1.2+' AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND sr.script_id = 'ssl-enum-ciphers'\n    AND (\n      sr.output LIKE '%SSLv2%' OR sr.output LIKE '%SSLv3%'\n      OR sr.output LIKE '%TLSv1.0%' OR sr.output LIKE '%TLSv1.1%'\n      OR sr.output LIKE '%RC4%' OR sr.output LIKE '%3DES%'\n      OR sr.output LIKE '%least strength: D%' OR sr.output LIKE '%least strength: E%' OR sr.output LIKE '%least strength: F%'\n    )\n\n  UNION ALL\n\n  -- 5. HIGH: Exposed Databases, Caches, & Unencrypted Remote Access (FTP, VNC, Redis, Mongo, Memcached, ES, SQL)\n  SELECT\n    2 AS sev_rank, 'HIGH' AS severity, 'Exposed Service / DB' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'High-risk service reachable over network: ' || COALESCE(NULLIF(p.service_info, ''), 'port ' || p.port) AS finding,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 21 THEN 'Disable cleartext FTP or switch to SFTP/FTPS'\n      WHEN CAST(p.port AS INTEGER) IN (5900, 5901) THEN 'Tunnel VNC over SSH/VPN or disable if unused'\n      WHEN CAST(p.port AS INTEGER) = 3389 THEN 'Restrict RDP to management VLAN/VPN and enforce NLA'\n      WHEN CAST(p.port AS INTEGER) IN (6379, 11211, 27017, 9200) THEN 'Bind cache/NoSQL service to 127.0.0.1 and enable auth/firewall rules'\n      ELSE 'Firewall database/storage port to authorized app servers only'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND CAST(p.port AS INTEGER) IN (21, 1433, 3306, 3389, 5432, 5900, 5901, 6379, 9200, 11211, 27017)\n\n  UNION ALL\n\n  -- 6. MEDIUM: SSH Password Auth or Weak SSH Algorithms\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'SSH Hardening' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'ssh-auth-methods' THEN 'SSH allows password authentication'\n      ELSE 'SSH offers legacy/weak algorithms (CBC / SHA1 / group1)'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'ssh-auth-methods' THEN 'Disable PasswordAuthentication in sshd_config and use SSH keys'\n      ELSE 'Restrict sshd_config Ciphers/KexAlgorithms/MACs to modern AEAD/SHA2 suites'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'ssh-auth-methods' AND lower(sr.output) LIKE '%password%')\n      OR (sr.script_id = 'ssh2-enum-algos' AND (lower(sr.output) LIKE '%-cbc%' OR lower(sr.output) LIKE '%diffie-hellman-group1%' OR lower(sr.output) LIKE '%hmac-md5%'))\n    )\n\n  UNION ALL\n\n  -- 7. MEDIUM: Unencrypted HTTP Web Admin / Dangerous HTTP Methods / Open DNS Recursion / SNMP\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'Web / Service Hygiene' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'http-methods' THEN 'Potentially risky HTTP methods enabled (PUT/DELETE/TRACE)'\n      WHEN sr.script_id = 'dns-recursion' THEN 'DNS server allows recursive queries'\n      ELSE 'SNMP service exposed on network'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'http-methods' THEN 'Disable unused HTTP methods (TRACE/PUT/DELETE) in web server config'\n      WHEN sr.script_id = 'dns-recursion' THEN 'Restrict DNS recursion to internal authorized subnets only'\n      ELSE 'Migrate SNMP to v3 with authPriv or restrict SNMP ACLs to monitoring host'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'http-methods' AND (sr.output LIKE '%TRACE%' OR sr.output LIKE '%PUT%' OR sr.output LIKE '%DELETE%'))\n      OR (sr.script_id = 'dns-recursion' AND lower(sr.output) LIKE '%recursion appears to be enabled%')\n      OR sr.script_id = 'snmp-info'\n    )\n\n  UNION ALL\n\n  -- 8. MEDIUM: Self-Signed TLS Certificate\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'Weak Crypto / TLS' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'Self-signed TLS certificate (' || p.ssl_common_name || ')' AS finding,\n    'Issue trusted internal CA or ACME/Let''s Encrypt certificate for management UI' AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND p.ssl_common_name != '' AND p.ssl_issuer != ''\n    AND p.ssl_common_name = p.ssl_issuer\n\n  UNION ALL\n\n  -- 9. LOW / MEDIUM: Nikto Web Configuration Findings\n  SELECT\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%default%' OR lower(n.vulnerability) LIKE '%backup%' OR lower(n.vulnerability) LIKE '%directory indexing%' THEN 2\n      WHEN lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%cookie%' THEN 4\n      ELSE 3\n    END AS sev_rank,\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%default%' OR lower(n.vulnerability) LIKE '%backup%' OR lower(n.vulnerability) LIKE '%directory indexing%' THEN 'HIGH'\n      WHEN lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%cookie%' THEN 'LOW'\n      ELSE 'MEDIUM'\n    END AS severity,\n    'Web / Nikto' AS category,\n    n.ip, n.ip_int, n.subnet, COALESCE(a.hostname, n.hostname, '') AS hostname, CAST(n.port AS INTEGER) AS port,\n    n.vulnerability AS finding,\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%x-frame-options%' THEN 'Add X-Frame-Options: SAMEORIGIN / CSP frame-ancestors header'\n      WHEN lower(n.vulnerability) LIKE '%x-content-type-options%' THEN 'Add X-Content-Type-Options: nosniff header'\n      WHEN lower(n.vulnerability) LIKE '%strict-transport-security%' THEN 'Enable HTTP Strict-Transport-Security (HSTS) header'\n      WHEN lower(n.vulnerability) LIKE '%directory indexing%' THEN 'Disable autoindex / directory listing in web server'\n      WHEN lower(n.vulnerability) LIKE '%cookie%' THEN 'Set Secure, HttpOnly, and SameSite flags on session cookies'\n      ELSE 'Review web server config / remove exposed file or banner at ' || COALESCE(NULLIF(n.uri, ''), '/')\n    END AS remediation,\n    COALESCE(n.import_ts, a.last_seen, 0) AS seen_ts\n  FROM nikto_results n\n  LEFT JOIN assets a ON n.ip = a.ip\n)\nSELECT COUNT(*) AS findings FROM quick_wins WHERE ip = '${Host}';\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Asset Identity & Timestamps",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  ip, subnet, hostname, mac, vendor, os, os_cpe, status,\n  ports_open, ports_tested,\n  datetime(first_seen / 1000, 'unixepoch') AS first_seen_utc,\n  datetime(last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets\nWHERE ip = '${Host}';\n",
+          "rawQueryText": "SELECT\n  ip, subnet, hostname, mac, vendor, os, os_cpe, status,\n  ports_open, ports_tested,\n  datetime(first_seen / 1000, 'unixepoch') AS first_seen_utc,\n  datetime(last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets\nWHERE ip = '${Host}';\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Quick-Win Remediations for ${Host}",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "CRITICAL": {
+                        "color": "dark-red",
+                        "index": 0
+                      },
+                      "HIGH": {
+                        "color": "dark-orange",
+                        "index": 1
+                      },
+                      "MEDIUM": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "LOW": {
+                        "color": "dark-blue",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "port"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "WITH quick_wins AS (\n  -- 1. CRITICAL: Unauthenticated / Anonymous / Open-Relay / Empty-Password Access\n  SELECT\n    1 AS sev_rank, 'CRITICAL' AS severity, 'Anonymous / Open Access' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'ftp-anon' THEN 'Anonymous FTP login allowed'\n      WHEN sr.script_id = 'mysql-empty-password' THEN 'MySQL root/user allows empty password'\n      WHEN sr.script_id = 'smtp-open-relay' THEN 'SMTP server appears to be an open relay'\n      WHEN sr.script_id = 'smb-enum-shares' THEN 'SMB anonymous/guest share access exposed'\n      WHEN sr.script_id = 'nfs-showmount' THEN 'NFS exports exposed to network'\n      WHEN sr.script_id = 'rsync-list-modules' THEN 'Unauthenticated Rsync modules exposed'\n      ELSE sr.script_id || ' exposed'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'ftp-anon' THEN 'Disable anonymous FTP or replace FTP with SFTP'\n      WHEN sr.script_id = 'mysql-empty-password' THEN 'Set strong DB passwords & bind MySQL to localhost/VLAN'\n      WHEN sr.script_id = 'smtp-open-relay' THEN 'Restrict SMTP relay to authenticated/trusted hosts only'\n      WHEN sr.script_id = 'smb-enum-shares' THEN 'Disable guest/anonymous SMB access and restrict share ACLs'\n      WHEN sr.script_id = 'nfs-showmount' THEN 'Restrict /etc/exports to explicit client IPs/subnets'\n      WHEN sr.script_id = 'rsync-list-modules' THEN 'Require auth/SSH tunnel or restrict hosts allow in rsyncd.conf'\n      ELSE 'Restrict access or require authentication'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'ftp-anon' AND lower(sr.output) LIKE '%anonymous ftp login allowed%')\n      OR (sr.script_id = 'mysql-empty-password' AND lower(sr.output) LIKE '%account has empty password%')\n      OR (sr.script_id = 'smtp-open-relay' AND lower(sr.output) LIKE '%open relay%')\n      OR (sr.script_id = 'smb-enum-shares' AND (lower(sr.output) LIKE '%anonymous access: read%' OR lower(sr.output) LIKE '%anonymous access: write%'))\n      OR (sr.script_id = 'nfs-showmount' AND trim(sr.output) != '')\n      OR (sr.script_id = 'rsync-list-modules' AND trim(sr.output) != '')\n    )\n\n  UNION ALL\n\n  -- 2. CRITICAL: Cleartext / Legacy Remote Admin (Telnet, rsh/rlogin, unencrypted Docker API)\n  SELECT\n    1 AS sev_rank, 'CRITICAL' AS severity, 'Cleartext / Legacy Admin' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 23 OR lower(p.service_info) LIKE '%telnet%' THEN 'Cleartext Telnet service exposed (' || p.service_info || ')'\n      WHEN CAST(p.port AS INTEGER) IN (512, 513, 514) THEN 'Legacy r-services (rexec/rlogin/rsh) exposed'\n      WHEN CAST(p.port AS INTEGER) = 2375 THEN 'Unencrypted Docker daemon API exposed (port 2375)'\n      ELSE 'Unencrypted legacy service exposed'\n    END AS finding,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 23 OR lower(p.service_info) LIKE '%telnet%' THEN 'Disable Telnet immediately and migrate administration to SSH'\n      WHEN CAST(p.port AS INTEGER) = 2375 THEN 'Bind Docker daemon to unix socket or enforce mutual TLS (2376)'\n      ELSE 'Disable legacy cleartext r-services and use SSH'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      CAST(p.port AS INTEGER) IN (23, 512, 513, 514, 2375)\n      OR lower(p.service_info) LIKE '%telnet%'\n    )\n\n  UNION ALL\n\n  -- 3. CRITICAL / HIGH: SMBv1 enabled or SMB Signing disabled/not required\n  SELECT\n    CASE WHEN sr.script_id = 'smb-protocols' THEN 1 ELSE 2 END AS sev_rank,\n    CASE WHEN sr.script_id = 'smb-protocols' THEN 'CRITICAL' ELSE 'HIGH' END AS severity,\n    'SMB Hardening' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'smb-protocols' THEN 'Deprecated SMBv1 (NT LM 0.12) protocol enabled'\n      ELSE 'SMB message signing disabled or not required'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'smb-protocols' THEN 'Disable SMBv1 (NT LM 0.12) and enforce SMBv2/v3'\n      ELSE 'Enforce SMB signing (server signing = mandatory / GPO)'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'smb-protocols' AND (lower(sr.output) LIKE '%nt lm 0.12%' OR lower(sr.output) LIKE '%smbv1%'))\n      OR (sr.script_id = 'smb-security-mode' AND (lower(sr.output) LIKE '%disabled%' OR lower(sr.output) LIKE '%not required%'))\n    )\n\n  UNION ALL\n\n  -- 4. HIGH: Weak TLS/SSL Protocols or Weak Cipher Suites\n  SELECT\n    2 AS sev_rank, 'HIGH' AS severity, 'Weak Crypto / TLS' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'Deprecated TLS/SSL protocol or weak cipher suite detected' AS finding,\n    'Disable SSLv2/SSLv3/TLS 1.0/TLS 1.1 and RC4/3DES/CBC ciphers; enforce TLS 1.2+' AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND sr.script_id = 'ssl-enum-ciphers'\n    AND (\n      sr.output LIKE '%SSLv2%' OR sr.output LIKE '%SSLv3%'\n      OR sr.output LIKE '%TLSv1.0%' OR sr.output LIKE '%TLSv1.1%'\n      OR sr.output LIKE '%RC4%' OR sr.output LIKE '%3DES%'\n      OR sr.output LIKE '%least strength: D%' OR sr.output LIKE '%least strength: E%' OR sr.output LIKE '%least strength: F%'\n    )\n\n  UNION ALL\n\n  -- 5. HIGH: Exposed Databases, Caches, & Unencrypted Remote Access (FTP, VNC, Redis, Mongo, Memcached, ES, SQL)\n  SELECT\n    2 AS sev_rank, 'HIGH' AS severity, 'Exposed Service / DB' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'High-risk service reachable over network: ' || COALESCE(NULLIF(p.service_info, ''), 'port ' || p.port) AS finding,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 21 THEN 'Disable cleartext FTP or switch to SFTP/FTPS'\n      WHEN CAST(p.port AS INTEGER) IN (5900, 5901) THEN 'Tunnel VNC over SSH/VPN or disable if unused'\n      WHEN CAST(p.port AS INTEGER) = 3389 THEN 'Restrict RDP to management VLAN/VPN and enforce NLA'\n      WHEN CAST(p.port AS INTEGER) IN (6379, 11211, 27017, 9200) THEN 'Bind cache/NoSQL service to 127.0.0.1 and enable auth/firewall rules'\n      ELSE 'Firewall database/storage port to authorized app servers only'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND CAST(p.port AS INTEGER) IN (21, 1433, 3306, 3389, 5432, 5900, 5901, 6379, 9200, 11211, 27017)\n\n  UNION ALL\n\n  -- 6. MEDIUM: SSH Password Auth or Weak SSH Algorithms\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'SSH Hardening' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'ssh-auth-methods' THEN 'SSH allows password authentication'\n      ELSE 'SSH offers legacy/weak algorithms (CBC / SHA1 / group1)'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'ssh-auth-methods' THEN 'Disable PasswordAuthentication in sshd_config and use SSH keys'\n      ELSE 'Restrict sshd_config Ciphers/KexAlgorithms/MACs to modern AEAD/SHA2 suites'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'ssh-auth-methods' AND lower(sr.output) LIKE '%password%')\n      OR (sr.script_id = 'ssh2-enum-algos' AND (lower(sr.output) LIKE '%-cbc%' OR lower(sr.output) LIKE '%diffie-hellman-group1%' OR lower(sr.output) LIKE '%hmac-md5%'))\n    )\n\n  UNION ALL\n\n  -- 7. MEDIUM: Unencrypted HTTP Web Admin / Dangerous HTTP Methods / Open DNS Recursion / SNMP\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'Web / Service Hygiene' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'http-methods' THEN 'Potentially risky HTTP methods enabled (PUT/DELETE/TRACE)'\n      WHEN sr.script_id = 'dns-recursion' THEN 'DNS server allows recursive queries'\n      ELSE 'SNMP service exposed on network'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'http-methods' THEN 'Disable unused HTTP methods (TRACE/PUT/DELETE) in web server config'\n      WHEN sr.script_id = 'dns-recursion' THEN 'Restrict DNS recursion to internal authorized subnets only'\n      ELSE 'Migrate SNMP to v3 with authPriv or restrict SNMP ACLs to monitoring host'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'http-methods' AND (sr.output LIKE '%TRACE%' OR sr.output LIKE '%PUT%' OR sr.output LIKE '%DELETE%'))\n      OR (sr.script_id = 'dns-recursion' AND lower(sr.output) LIKE '%recursion appears to be enabled%')\n      OR sr.script_id = 'snmp-info'\n    )\n\n  UNION ALL\n\n  -- 8. MEDIUM: Self-Signed TLS Certificate\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'Weak Crypto / TLS' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'Self-signed TLS certificate (' || p.ssl_common_name || ')' AS finding,\n    'Issue trusted internal CA or ACME/Let''s Encrypt certificate for management UI' AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND p.ssl_common_name != '' AND p.ssl_issuer != ''\n    AND p.ssl_common_name = p.ssl_issuer\n\n  UNION ALL\n\n  -- 9. LOW / MEDIUM: Nikto Web Configuration Findings\n  SELECT\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%default%' OR lower(n.vulnerability) LIKE '%backup%' OR lower(n.vulnerability) LIKE '%directory indexing%' THEN 2\n      WHEN lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%cookie%' THEN 4\n      ELSE 3\n    END AS sev_rank,\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%default%' OR lower(n.vulnerability) LIKE '%backup%' OR lower(n.vulnerability) LIKE '%directory indexing%' THEN 'HIGH'\n      WHEN lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%cookie%' THEN 'LOW'\n      ELSE 'MEDIUM'\n    END AS severity,\n    'Web / Nikto' AS category,\n    n.ip, n.ip_int, n.subnet, COALESCE(a.hostname, n.hostname, '') AS hostname, CAST(n.port AS INTEGER) AS port,\n    n.vulnerability AS finding,\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%x-frame-options%' THEN 'Add X-Frame-Options: SAMEORIGIN / CSP frame-ancestors header'\n      WHEN lower(n.vulnerability) LIKE '%x-content-type-options%' THEN 'Add X-Content-Type-Options: nosniff header'\n      WHEN lower(n.vulnerability) LIKE '%strict-transport-security%' THEN 'Enable HTTP Strict-Transport-Security (HSTS) header'\n      WHEN lower(n.vulnerability) LIKE '%directory indexing%' THEN 'Disable autoindex / directory listing in web server'\n      WHEN lower(n.vulnerability) LIKE '%cookie%' THEN 'Set Secure, HttpOnly, and SameSite flags on session cookies'\n      ELSE 'Review web server config / remove exposed file or banner at ' || COALESCE(NULLIF(n.uri, ''), '/')\n    END AS remediation,\n    COALESCE(n.import_ts, a.last_seen, 0) AS seen_ts\n  FROM nikto_results n\n  LEFT JOIN assets a ON n.ip = a.ip\n)\nSELECT severity, category, port, finding, remediation\nFROM quick_wins\nWHERE ip = '${Host}'\nORDER BY sev_rank ASC, port ASC;\n",
+          "rawQueryText": "WITH quick_wins AS (\n  -- 1. CRITICAL: Unauthenticated / Anonymous / Open-Relay / Empty-Password Access\n  SELECT\n    1 AS sev_rank, 'CRITICAL' AS severity, 'Anonymous / Open Access' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'ftp-anon' THEN 'Anonymous FTP login allowed'\n      WHEN sr.script_id = 'mysql-empty-password' THEN 'MySQL root/user allows empty password'\n      WHEN sr.script_id = 'smtp-open-relay' THEN 'SMTP server appears to be an open relay'\n      WHEN sr.script_id = 'smb-enum-shares' THEN 'SMB anonymous/guest share access exposed'\n      WHEN sr.script_id = 'nfs-showmount' THEN 'NFS exports exposed to network'\n      WHEN sr.script_id = 'rsync-list-modules' THEN 'Unauthenticated Rsync modules exposed'\n      ELSE sr.script_id || ' exposed'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'ftp-anon' THEN 'Disable anonymous FTP or replace FTP with SFTP'\n      WHEN sr.script_id = 'mysql-empty-password' THEN 'Set strong DB passwords & bind MySQL to localhost/VLAN'\n      WHEN sr.script_id = 'smtp-open-relay' THEN 'Restrict SMTP relay to authenticated/trusted hosts only'\n      WHEN sr.script_id = 'smb-enum-shares' THEN 'Disable guest/anonymous SMB access and restrict share ACLs'\n      WHEN sr.script_id = 'nfs-showmount' THEN 'Restrict /etc/exports to explicit client IPs/subnets'\n      WHEN sr.script_id = 'rsync-list-modules' THEN 'Require auth/SSH tunnel or restrict hosts allow in rsyncd.conf'\n      ELSE 'Restrict access or require authentication'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'ftp-anon' AND lower(sr.output) LIKE '%anonymous ftp login allowed%')\n      OR (sr.script_id = 'mysql-empty-password' AND lower(sr.output) LIKE '%account has empty password%')\n      OR (sr.script_id = 'smtp-open-relay' AND lower(sr.output) LIKE '%open relay%')\n      OR (sr.script_id = 'smb-enum-shares' AND (lower(sr.output) LIKE '%anonymous access: read%' OR lower(sr.output) LIKE '%anonymous access: write%'))\n      OR (sr.script_id = 'nfs-showmount' AND trim(sr.output) != '')\n      OR (sr.script_id = 'rsync-list-modules' AND trim(sr.output) != '')\n    )\n\n  UNION ALL\n\n  -- 2. CRITICAL: Cleartext / Legacy Remote Admin (Telnet, rsh/rlogin, unencrypted Docker API)\n  SELECT\n    1 AS sev_rank, 'CRITICAL' AS severity, 'Cleartext / Legacy Admin' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 23 OR lower(p.service_info) LIKE '%telnet%' THEN 'Cleartext Telnet service exposed (' || p.service_info || ')'\n      WHEN CAST(p.port AS INTEGER) IN (512, 513, 514) THEN 'Legacy r-services (rexec/rlogin/rsh) exposed'\n      WHEN CAST(p.port AS INTEGER) = 2375 THEN 'Unencrypted Docker daemon API exposed (port 2375)'\n      ELSE 'Unencrypted legacy service exposed'\n    END AS finding,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 23 OR lower(p.service_info) LIKE '%telnet%' THEN 'Disable Telnet immediately and migrate administration to SSH'\n      WHEN CAST(p.port AS INTEGER) = 2375 THEN 'Bind Docker daemon to unix socket or enforce mutual TLS (2376)'\n      ELSE 'Disable legacy cleartext r-services and use SSH'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      CAST(p.port AS INTEGER) IN (23, 512, 513, 514, 2375)\n      OR lower(p.service_info) LIKE '%telnet%'\n    )\n\n  UNION ALL\n\n  -- 3. CRITICAL / HIGH: SMBv1 enabled or SMB Signing disabled/not required\n  SELECT\n    CASE WHEN sr.script_id = 'smb-protocols' THEN 1 ELSE 2 END AS sev_rank,\n    CASE WHEN sr.script_id = 'smb-protocols' THEN 'CRITICAL' ELSE 'HIGH' END AS severity,\n    'SMB Hardening' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'smb-protocols' THEN 'Deprecated SMBv1 (NT LM 0.12) protocol enabled'\n      ELSE 'SMB message signing disabled or not required'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'smb-protocols' THEN 'Disable SMBv1 (NT LM 0.12) and enforce SMBv2/v3'\n      ELSE 'Enforce SMB signing (server signing = mandatory / GPO)'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'smb-protocols' AND (lower(sr.output) LIKE '%nt lm 0.12%' OR lower(sr.output) LIKE '%smbv1%'))\n      OR (sr.script_id = 'smb-security-mode' AND (lower(sr.output) LIKE '%disabled%' OR lower(sr.output) LIKE '%not required%'))\n    )\n\n  UNION ALL\n\n  -- 4. HIGH: Weak TLS/SSL Protocols or Weak Cipher Suites\n  SELECT\n    2 AS sev_rank, 'HIGH' AS severity, 'Weak Crypto / TLS' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'Deprecated TLS/SSL protocol or weak cipher suite detected' AS finding,\n    'Disable SSLv2/SSLv3/TLS 1.0/TLS 1.1 and RC4/3DES/CBC ciphers; enforce TLS 1.2+' AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND sr.script_id = 'ssl-enum-ciphers'\n    AND (\n      sr.output LIKE '%SSLv2%' OR sr.output LIKE '%SSLv3%'\n      OR sr.output LIKE '%TLSv1.0%' OR sr.output LIKE '%TLSv1.1%'\n      OR sr.output LIKE '%RC4%' OR sr.output LIKE '%3DES%'\n      OR sr.output LIKE '%least strength: D%' OR sr.output LIKE '%least strength: E%' OR sr.output LIKE '%least strength: F%'\n    )\n\n  UNION ALL\n\n  -- 5. HIGH: Exposed Databases, Caches, & Unencrypted Remote Access (FTP, VNC, Redis, Mongo, Memcached, ES, SQL)\n  SELECT\n    2 AS sev_rank, 'HIGH' AS severity, 'Exposed Service / DB' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'High-risk service reachable over network: ' || COALESCE(NULLIF(p.service_info, ''), 'port ' || p.port) AS finding,\n    CASE\n      WHEN CAST(p.port AS INTEGER) = 21 THEN 'Disable cleartext FTP or switch to SFTP/FTPS'\n      WHEN CAST(p.port AS INTEGER) IN (5900, 5901) THEN 'Tunnel VNC over SSH/VPN or disable if unused'\n      WHEN CAST(p.port AS INTEGER) = 3389 THEN 'Restrict RDP to management VLAN/VPN and enforce NLA'\n      WHEN CAST(p.port AS INTEGER) IN (6379, 11211, 27017, 9200) THEN 'Bind cache/NoSQL service to 127.0.0.1 and enable auth/firewall rules'\n      ELSE 'Firewall database/storage port to authorized app servers only'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND CAST(p.port AS INTEGER) IN (21, 1433, 3306, 3389, 5432, 5900, 5901, 6379, 9200, 11211, 27017)\n\n  UNION ALL\n\n  -- 6. MEDIUM: SSH Password Auth or Weak SSH Algorithms\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'SSH Hardening' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'ssh-auth-methods' THEN 'SSH allows password authentication'\n      ELSE 'SSH offers legacy/weak algorithms (CBC / SHA1 / group1)'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'ssh-auth-methods' THEN 'Disable PasswordAuthentication in sshd_config and use SSH keys'\n      ELSE 'Restrict sshd_config Ciphers/KexAlgorithms/MACs to modern AEAD/SHA2 suites'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'ssh-auth-methods' AND lower(sr.output) LIKE '%password%')\n      OR (sr.script_id = 'ssh2-enum-algos' AND (lower(sr.output) LIKE '%-cbc%' OR lower(sr.output) LIKE '%diffie-hellman-group1%' OR lower(sr.output) LIKE '%hmac-md5%'))\n    )\n\n  UNION ALL\n\n  -- 7. MEDIUM: Unencrypted HTTP Web Admin / Dangerous HTTP Methods / Open DNS Recursion / SNMP\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'Web / Service Hygiene' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    CASE\n      WHEN sr.script_id = 'http-methods' THEN 'Potentially risky HTTP methods enabled (PUT/DELETE/TRACE)'\n      WHEN sr.script_id = 'dns-recursion' THEN 'DNS server allows recursive queries'\n      ELSE 'SNMP service exposed on network'\n    END AS finding,\n    CASE\n      WHEN sr.script_id = 'http-methods' THEN 'Disable unused HTTP methods (TRACE/PUT/DELETE) in web server config'\n      WHEN sr.script_id = 'dns-recursion' THEN 'Restrict DNS recursion to internal authorized subnets only'\n      ELSE 'Migrate SNMP to v3 with authPriv or restrict SNMP ACLs to monitoring host'\n    END AS remediation,\n    a.last_seen AS seen_ts\n  FROM script_results sr\n  JOIN ports p ON sr.port_id = p.id\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND (\n      (sr.script_id = 'http-methods' AND (sr.output LIKE '%TRACE%' OR sr.output LIKE '%PUT%' OR sr.output LIKE '%DELETE%'))\n      OR (sr.script_id = 'dns-recursion' AND lower(sr.output) LIKE '%recursion appears to be enabled%')\n      OR sr.script_id = 'snmp-info'\n    )\n\n  UNION ALL\n\n  -- 8. MEDIUM: Self-Signed TLS Certificate\n  SELECT\n    3 AS sev_rank, 'MEDIUM' AS severity, 'Weak Crypto / TLS' AS category,\n    a.ip, a.ip_int, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n    'Self-signed TLS certificate (' || p.ssl_common_name || ')' AS finding,\n    'Issue trusted internal CA or ACME/Let''s Encrypt certificate for management UI' AS remediation,\n    a.last_seen AS seen_ts\n  FROM ports p\n  JOIN assets a ON p.host_id = a.latest_host_id\n  WHERE p.state = 'open'\n    AND p.ssl_common_name != '' AND p.ssl_issuer != ''\n    AND p.ssl_common_name = p.ssl_issuer\n\n  UNION ALL\n\n  -- 9. LOW / MEDIUM: Nikto Web Configuration Findings\n  SELECT\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%default%' OR lower(n.vulnerability) LIKE '%backup%' OR lower(n.vulnerability) LIKE '%directory indexing%' THEN 2\n      WHEN lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%cookie%' THEN 4\n      ELSE 3\n    END AS sev_rank,\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%default%' OR lower(n.vulnerability) LIKE '%backup%' OR lower(n.vulnerability) LIKE '%directory indexing%' THEN 'HIGH'\n      WHEN lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%cookie%' THEN 'LOW'\n      ELSE 'MEDIUM'\n    END AS severity,\n    'Web / Nikto' AS category,\n    n.ip, n.ip_int, n.subnet, COALESCE(a.hostname, n.hostname, '') AS hostname, CAST(n.port AS INTEGER) AS port,\n    n.vulnerability AS finding,\n    CASE\n      WHEN lower(n.vulnerability) LIKE '%x-frame-options%' THEN 'Add X-Frame-Options: SAMEORIGIN / CSP frame-ancestors header'\n      WHEN lower(n.vulnerability) LIKE '%x-content-type-options%' THEN 'Add X-Content-Type-Options: nosniff header'\n      WHEN lower(n.vulnerability) LIKE '%strict-transport-security%' THEN 'Enable HTTP Strict-Transport-Security (HSTS) header'\n      WHEN lower(n.vulnerability) LIKE '%directory indexing%' THEN 'Disable autoindex / directory listing in web server'\n      WHEN lower(n.vulnerability) LIKE '%cookie%' THEN 'Set Secure, HttpOnly, and SameSite flags on session cookies'\n      ELSE 'Review web server config / remove exposed file or banner at ' || COALESCE(NULLIF(n.uri, ''), '/')\n    END AS remediation,\n    COALESCE(n.import_ts, a.last_seen, 0) AS seen_ts\n  FROM nikto_results n\n  LEFT JOIN assets a ON n.ip = a.ip\n)\nSELECT severity, category, port, finding, remediation\nFROM quick_wins\nWHERE ip = '${Host}'\nORDER BY sev_rank ASC, port ASC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Open Ports, Services, CPEs & TLS (${Host})",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 14,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  p.protocol, CAST(p.port AS INTEGER) AS port, p.state, p.state_change,\n  p.service_info, p.cpe, p.http_title, p.ssl_common_name, p.ssl_issuer\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE a.ip = '${Host}' AND p.state = 'open'\nORDER BY CAST(p.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  p.protocol, CAST(p.port AS INTEGER) AS port, p.state, p.state_change,\n  p.service_info, p.cpe, p.http_title, p.ssl_common_name, p.ssl_issuer\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE a.ip = '${Host}' AND p.state = 'open'\nORDER BY CAST(p.port AS INTEGER) ASC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Web Fingerprints (WhatWeb) for ${Host}",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 15,
+        "w": 10,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  CAST(port AS INTEGER) AS port, url, http_status AS status, title, technologies,\n  datetime(import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM whatweb_results\nWHERE ip = '${Host}'\nORDER BY CAST(port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  CAST(port AS INTEGER) AS port, url, http_status AS status, title, technologies,\n  datetime(import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM whatweb_results\nWHERE ip = '${Host}'\nORDER BY CAST(port AS INTEGER) ASC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Phase 4 & 5 NSE Script Outputs (${Host})",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 14,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  CAST(p.port AS INTEGER) AS port, p.service_info AS service,\n  sr.script_id AS nse_script, sr.output AS results\nFROM script_results sr\nJOIN ports p ON sr.port_id = p.id\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE a.ip = '${Host}'\nORDER BY CAST(p.port AS INTEGER) ASC, sr.script_id ASC;\n",
+          "rawQueryText": "SELECT\n  CAST(p.port AS INTEGER) AS port, p.service_info AS service,\n  sr.script_id AS nse_script, sr.output AS results\nFROM script_results sr\nJOIN ports p ON sr.port_id = p.id\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE a.ip = '${Host}'\nORDER BY CAST(p.port AS INTEGER) ASC, sr.script_id ASC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Nikto Findings (${Host})",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 25,
+        "w": 10,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  CAST(port AS INTEGER) AS port, method, uri, finding_id, vulnerability,\n  datetime(import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nikto_results\nWHERE ip = '${Host}'\nORDER BY CAST(port AS INTEGER) ASC, id DESC;\n",
+          "rawQueryText": "SELECT\n  CAST(port AS INTEGER) AS port, method, uri, finding_id, vulnerability,\n  datetime(import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nikto_results\nWHERE ip = '${Host}'\nORDER BY CAST(port AS INTEGER) ASC, id DESC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "Historical Port Changes & Drift (${Host})",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  datetime(h.start_time / 1000, 'unixepoch') AS detected_utc,\n  CAST(p.port AS INTEGER) AS port, p.protocol, p.state, p.state_change, p.service_info\nFROM ports p\nJOIN hosts h ON p.host_id = h.id\nWHERE h.ip = '${Host}' AND p.state_change != 'unchanged'\nORDER BY h.start_time DESC, CAST(p.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  datetime(h.start_time / 1000, 'unixepoch') AS detected_utc,\n  CAST(p.port AS INTEGER) AS port, p.protocol, p.state, p.state_change, p.service_info\nFROM ports p\nJOIN hosts h ON p.host_id = h.id\nWHERE h.ip = '${Host}' AND p.state_change != 'unchanged'\nORDER BY h.start_time DESC, CAST(p.port AS INTEGER) ASC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "table",
+      "title": "Scan History for ${Host}",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  datetime(h.start_time / 1000, 'unixepoch') AS scan_utc,\n  h.status, h.os, h.ports_open, h.ports_tested, h.ports_closed, h.ports_filtered\nFROM hosts h\nWHERE h.ip = '${Host}'\nORDER BY h.start_time DESC;\n",
+          "rawQueryText": "SELECT\n  datetime(h.start_time / 1000, 'unixepoch') AS scan_utc,\n  h.status, h.os, h.ports_open, h.ports_tested, h.ports_closed, h.ports_filtered\nFROM hosts h\nWHERE h.ip = '${Host}'\nORDER BY h.start_time DESC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "nmap-suite",
+    "host",
+    "deep-dive",
+    "forensics"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "Host",
+        "label": "Host IP",
+        "type": "query",
+        "datasource": {
+          "type": "frser-sqlite-datasource",
+          "uid": "sqlite-nmap"
+        },
+        "definition": "SELECT ip FROM assets ORDER BY ip_int ASC;",
+        "query": "SELECT ip FROM assets ORDER BY ip_int ASC;",
+        "includeAll": false,
+        "multi": false,
+        "refresh": 1,
+        "sort": 0,
+        "current": {}
+      }
+    ]
+  },
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "4. Host Forensic Deep-Dive",
+  "uid": "nmap-host-deepdive",
+  "version": 1
+}

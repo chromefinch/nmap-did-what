@@ -18,7 +18,20 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
-  "links": [],
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "nmap-suite"
+      ],
+      "targetBlank": false,
+      "title": "Dashboards",
+      "type": "dashboards"
+    }
+  ],
   "panels": [
     {
       "id": 1,
@@ -48,7 +61,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "none"
         },
         "overrides": []
       },
@@ -73,8 +87,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS assets\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
-          "rawQueryText": "SELECT COUNT(*) AS assets\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "queryText": "SELECT COUNT(*) AS assets FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "rawQueryText": "SELECT COUNT(*) AS assets FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -112,7 +126,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "none"
         },
         "overrides": []
       },
@@ -137,8 +152,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(DISTINCT a.subnet) AS subnets\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
-          "rawQueryText": "SELECT COUNT(DISTINCT a.subnet) AS subnets\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "queryText": "SELECT COUNT(DISTINCT a.subnet) AS subnets FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "rawQueryText": "SELECT COUNT(DISTINCT a.subnet) AS subnets FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -176,7 +191,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "none"
         },
         "overrides": []
       },
@@ -201,8 +217,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS open_ports\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
-          "rawQueryText": "SELECT COUNT(*) AS open_ports\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "queryText": "SELECT COUNT(*) AS open_ports FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE p.state = 'open' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "rawQueryText": "SELECT COUNT(*) AS open_ports FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE p.state = 'open' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -240,7 +256,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "none"
         },
         "overrides": []
       },
@@ -265,8 +282,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(DISTINCT p.port) AS unique_ports\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
-          "rawQueryText": "SELECT COUNT(DISTINCT p.port) AS unique_ports\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "queryText": "SELECT COUNT(DISTINCT p.port) AS unique_ports FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE p.state = 'open' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "rawQueryText": "SELECT COUNT(DISTINCT p.port) AS unique_ports FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE p.state = 'open' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -308,7 +325,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "unit": "none"
         },
         "overrides": []
       },
@@ -333,8 +351,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS changes\nFROM ports p\nJOIN hosts h ON p.host_id = h.id\nWHERE h.start_time >= $__from AND h.end_time <= $__to\n  AND p.state_change NOT IN ('unchanged', 'new_host')\n  AND ('${Subnet}' = 'ALL' OR h.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN h.id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN h.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN h.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN h.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN h.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN h.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN h.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
-          "rawQueryText": "SELECT COUNT(*) AS changes\nFROM ports p\nJOIN hosts h ON p.host_id = h.id\nWHERE h.start_time >= $__from AND h.end_time <= $__to\n  AND p.state_change NOT IN ('unchanged', 'new_host')\n  AND ('${Subnet}' = 'ALL' OR h.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN h.id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN h.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN h.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN h.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN h.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN h.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN h.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "queryText": "SELECT COUNT(*) AS changes FROM ports p JOIN hosts h ON p.host_id = h.id WHERE h.start_time >= $__from AND h.end_time <= $__to AND p.state_change NOT IN ('unchanged', 'new_host') AND ('${Subnet}' = 'ALL' OR h.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN h.id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN h.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN h.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN h.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN h.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN h.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN h.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
+          "rawQueryText": "SELECT COUNT(*) AS changes FROM ports p JOIN hosts h ON p.host_id = h.id WHERE h.start_time >= $__from AND h.end_time <= $__to AND p.state_change NOT IN ('unchanged', 'new_host') AND ('${Subnet}' = 'ALL' OR h.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN h.id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN h.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN h.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN h.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN h.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN h.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN h.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -372,7 +390,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "none"
         },
         "overrides": []
       },
@@ -397,8 +416,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS web_apps\nFROM whatweb_results w\nWHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS web_apps\nFROM whatweb_results w\nWHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS web_apps FROM whatweb_results w WHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS web_apps FROM whatweb_results w WHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -440,7 +459,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "unit": "none"
         },
         "overrides": []
       },
@@ -465,8 +485,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS nikto_findings\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS nikto_findings\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS nikto_findings FROM nikto_results n WHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS nikto_findings FROM nikto_results n WHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -504,7 +524,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "none"
         },
         "overrides": []
       },
@@ -529,8 +550,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(DISTINCT s.id) AS scans\nFROM scans s\nWHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000\n  AND COALESCE(s.scan_phase, 'phase4') != 'phase5';\n",
-          "rawQueryText": "SELECT COUNT(DISTINCT s.id) AS scans\nFROM scans s\nWHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000\n  AND COALESCE(s.scan_phase, 'phase4') != 'phase5';\n",
+          "queryText": "SELECT COUNT(DISTINCT s.id) AS scans FROM scans s WHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000 AND COALESCE(s.scan_phase, 'phase4') != 'phase5';\n",
+          "rawQueryText": "SELECT COUNT(DISTINCT s.id) AS scans FROM scans s WHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000 AND COALESCE(s.scan_phase, 'phase4') != 'phase5';\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -594,8 +615,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COALESCE(NULLIF(a.subnet, ''), 'Unknown') AS subnet, COUNT(*) AS count\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY subnet\nORDER BY count DESC;\n",
-          "rawQueryText": "SELECT COALESCE(NULLIF(a.subnet, ''), 'Unknown') AS subnet, COUNT(*) AS count\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY subnet\nORDER BY count DESC;\n",
+          "queryText": "SELECT COALESCE(NULLIF(a.subnet, ''), 'Unknown') AS subnet, COUNT(*) AS count FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY subnet ORDER BY count DESC;\n",
+          "rawQueryText": "SELECT COALESCE(NULLIF(a.subnet, ''), 'Unknown') AS subnet, COUNT(*) AS count FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY subnet ORDER BY count DESC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -659,8 +680,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COALESCE(NULLIF(a.os, ''), 'Unknown') AS os, COUNT(*) AS count\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY os\nORDER BY count DESC\nLIMIT 15;\n",
-          "rawQueryText": "SELECT COALESCE(NULLIF(a.os, ''), 'Unknown') AS os, COUNT(*) AS count\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY os\nORDER BY count DESC\nLIMIT 15;\n",
+          "queryText": "SELECT COALESCE(NULLIF(a.os, ''), 'Unknown') AS os, COUNT(*) AS count FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY os ORDER BY count DESC LIMIT 15;\n",
+          "rawQueryText": "SELECT COALESCE(NULLIF(a.os, ''), 'Unknown') AS os, COUNT(*) AS count FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY os ORDER BY count DESC LIMIT 15;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -724,8 +745,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COALESCE(NULLIF(a.vendor, ''), 'Unknown') AS vendor, COUNT(*) AS count\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY vendor\nORDER BY count DESC\nLIMIT 15;\n",
-          "rawQueryText": "SELECT COALESCE(NULLIF(a.vendor, ''), 'Unknown') AS vendor, COUNT(*) AS count\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY vendor\nORDER BY count DESC\nLIMIT 15;\n",
+          "queryText": "SELECT COALESCE(NULLIF(a.vendor, ''), 'Unknown') AS vendor, COUNT(*) AS count FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY vendor ORDER BY count DESC LIMIT 15;\n",
+          "rawQueryText": "SELECT COALESCE(NULLIF(a.vendor, ''), 'Unknown') AS vendor, COUNT(*) AS count FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY vendor ORDER BY count DESC LIMIT 15;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -791,8 +812,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT CAST(p.port AS TEXT) AS port, COUNT(DISTINCT a.ip) AS hosts\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY CAST(p.port AS INTEGER)\nORDER BY hosts DESC, CAST(p.port AS INTEGER) ASC\nLIMIT 30;\n",
-          "rawQueryText": "SELECT CAST(p.port AS TEXT) AS port, COUNT(DISTINCT a.ip) AS hosts\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY CAST(p.port AS INTEGER)\nORDER BY hosts DESC, CAST(p.port AS INTEGER) ASC\nLIMIT 30;\n",
+          "queryText": "SELECT CAST(p.port AS TEXT) AS port, COUNT(DISTINCT a.ip) AS hosts FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE p.state = 'open' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY CAST(p.port AS INTEGER) ORDER BY hosts DESC, CAST(p.port AS INTEGER) ASC LIMIT 30;\n",
+          "rawQueryText": "SELECT CAST(p.port AS TEXT) AS port, COUNT(DISTINCT a.ip) AS hosts FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE p.state = 'open' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY CAST(p.port AS INTEGER) ORDER BY hosts DESC, CAST(p.port AS INTEGER) ASC LIMIT 30;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -874,8 +895,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT p.service_info AS service, COUNT(DISTINCT a.ip) AS hosts\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND p.service_info IS NOT NULL AND p.service_info != '' AND p.service_info != 'Unknown'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY p.service_info\nORDER BY hosts DESC;\n",
-          "rawQueryText": "SELECT p.service_info AS service, COUNT(DISTINCT a.ip) AS hosts\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND p.service_info IS NOT NULL AND p.service_info != '' AND p.service_info != 'Unknown'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nGROUP BY p.service_info\nORDER BY hosts DESC;\n",
+          "queryText": "SELECT p.service_info AS service, COUNT(DISTINCT a.ip) AS hosts FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE p.state = 'open' AND p.service_info IS NOT NULL AND p.service_info != '' AND p.service_info != 'Unknown' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY p.service_info ORDER BY hosts DESC;\n",
+          "rawQueryText": "SELECT p.service_info AS service, COUNT(DISTINCT a.ip) AS hosts FROM ports p JOIN assets a ON p.host_id = a.latest_host_id WHERE p.state = 'open' AND p.service_info IS NOT NULL AND p.service_info != '' AND p.service_info != 'Unknown' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY p.service_info ORDER BY hosts DESC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -888,7 +909,7 @@
     {
       "id": 20,
       "type": "table",
-      "title": "Asset Inventory (Latest State per Device)",
+      "title": "Asset Inventory (Latest State \u2014 Click Any IP for Deep-Dive)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -927,18 +948,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "ip"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 125
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "subnet"
             },
             "properties": [
@@ -968,7 +977,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 120
+                "value": 115
               },
               {
                 "id": "custom.cellOptions",
@@ -977,6 +986,28 @@
                   "type": "gauge",
                   "valueDisplayMode": "color"
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ip"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Host Deep-Dive (${__value.text})",
+                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
               }
             ]
           }
@@ -993,8 +1024,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  a.ip,\n  a.subnet,\n  a.hostname,\n  a.mac,\n  a.vendor,\n  a.os,\n  a.ports_open,\n  a.ports_tested,\n  datetime(a.first_seen / 1000, 'unixepoch') AS first_seen_utc,\n  datetime(a.last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC;\n",
-          "rawQueryText": "SELECT\n  a.ip,\n  a.subnet,\n  a.hostname,\n  a.mac,\n  a.vendor,\n  a.os,\n  a.ports_open,\n  a.ports_tested,\n  datetime(a.first_seen / 1000, 'unixepoch') AS first_seen_utc,\n  datetime(a.last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC;\n",
+          "queryText": "SELECT\n  a.ip, a.subnet, a.hostname, a.mac, a.vendor, a.os, a.ports_open, a.ports_tested,\n  datetime(a.first_seen / 1000, 'unixepoch') AS first_seen_utc,\n  datetime(a.last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC;\n",
+          "rawQueryText": "SELECT\n  a.ip, a.subnet, a.hostname, a.mac, a.vendor, a.os, a.ports_open, a.ports_tested,\n  datetime(a.first_seen / 1000, 'unixepoch') AS first_seen_utc,\n  datetime(a.last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1016,7 +1047,7 @@
         "x": 0,
         "y": 30,
         "w": 24,
-        "h": 12
+        "h": 11
       },
       "fieldConfig": {
         "defaults": {
@@ -1046,24 +1077,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "ip"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 125
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "protocol"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 80
+                "value": 75
               }
             ]
           },
@@ -1075,7 +1094,29 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 80
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ip"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Host Deep-Dive (${__value.text})",
+                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
               }
             ]
           }
@@ -1092,8 +1133,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  a.ip,\n  a.subnet,\n  a.hostname,\n  p.protocol,\n  CAST(p.port AS INTEGER) AS port,\n  p.service_info,\n  p.cpe,\n  p.http_title,\n  p.ssl_common_name,\n  p.ssl_issuer\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
-          "rawQueryText": "SELECT\n  a.ip,\n  a.subnet,\n  a.hostname,\n  p.protocol,\n  CAST(p.port AS INTEGER) AS port,\n  p.service_info,\n  p.cpe,\n  p.http_title,\n  p.ssl_common_name,\n  p.ssl_issuer\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
+          "queryText": "SELECT\n  a.ip, a.subnet, a.hostname, p.protocol, CAST(p.port AS INTEGER) AS port,\n  p.service_info, p.cpe, p.http_title, p.ssl_common_name, p.ssl_issuer\nFROM ports p JOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  a.ip, a.subnet, a.hostname, p.protocol, CAST(p.port AS INTEGER) AS port,\n  p.service_info, p.cpe, p.http_title, p.ssl_common_name, p.ssl_issuer\nFROM ports p JOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open' AND a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1113,7 +1154,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 41,
         "w": 24,
         "h": 9
       },
@@ -1174,148 +1215,7 @@
                 ]
               }
             ]
-          }
-        ]
-      },
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  datetime(h.start_time / 1000, 'unixepoch') AS detected_utc,\n  h.ip,\n  h.subnet,\n  h.hostname,\n  CAST(p.port AS INTEGER) AS port,\n  p.service_info AS service,\n  p.state_change\nFROM ports p\nJOIN hosts h ON p.host_id = h.id\nWHERE h.start_time >= $__from AND h.end_time <= $__to\n  AND p.state_change NOT IN ('unchanged', 'new_host')\n  AND ('${Subnet}' = 'ALL' OR h.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN h.id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN h.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN h.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN h.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN h.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN h.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN h.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY h.start_time DESC, h.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
-          "rawQueryText": "SELECT\n  datetime(h.start_time / 1000, 'unixepoch') AS detected_utc,\n  h.ip,\n  h.subnet,\n  h.hostname,\n  CAST(p.port AS INTEGER) AS port,\n  p.service_info AS service,\n  p.state_change\nFROM ports p\nJOIN hosts h ON p.host_id = h.id\nWHERE h.start_time >= $__from AND h.end_time <= $__to\n  AND p.state_change NOT IN ('unchanged', 'new_host')\n  AND ('${Subnet}' = 'ALL' OR h.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN h.id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN h.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN h.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN h.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN h.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN h.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN h.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY h.start_time DESC, h.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 32,
-      "type": "row",
-      "title": "Web Assets & Configuration Checks (Phase 6: WhatWeb & Nikto)",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 51,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 33,
-      "type": "piechart",
-      "title": "Top Web Technologies (WhatWeb)",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 52,
-        "w": 8,
-        "h": 10
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "mappings": []
-        },
-        "overrides": []
-      },
-      "options": {
-        "displayLabels": [],
-        "legend": {
-          "displayMode": "list",
-          "placement": "right",
-          "showLegend": true,
-          "values": [
-            "value",
-            "percent"
-          ]
-        },
-        "pieType": "donut",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": true
-        },
-        "sort": "desc",
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "queryText": "SELECT wt.technology, COUNT(DISTINCT wt.whatweb_id) AS count\nFROM whatweb_technologies wt\nJOIN whatweb_results w ON wt.whatweb_id = w.id\nWHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY wt.technology\nORDER BY count DESC\nLIMIT 15;\n",
-          "rawQueryText": "SELECT wt.technology, COUNT(DISTINCT wt.whatweb_id) AS count\nFROM whatweb_technologies wt\nJOIN whatweb_results w ON wt.whatweb_id = w.id\nWHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY wt.technology\nORDER BY count DESC\nLIMIT 15;\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 34,
-      "type": "table",
-      "title": "Web Application Fingerprints (WhatWeb)",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 52,
-        "w": 16,
-        "h": 10
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#4ecda7",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": [
           {
             "matcher": {
               "id": "byName",
@@ -1324,31 +1224,17 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 120
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "port"
-            },
-            "properties": [
+                "value": 125
+              },
               {
-                "id": "custom.width",
-                "value": 70
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "status"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 75
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Host Deep-Dive (${__value.text})",
+                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
               }
             ]
           }
@@ -1365,317 +1251,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  w.ip,\n  w.subnet,\n  CAST(w.port AS INTEGER) AS port,\n  w.url,\n  w.http_status AS status,\n  w.title,\n  w.technologies,\n  datetime(w.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM whatweb_results w\nWHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY w.ip_int ASC, CAST(w.port AS INTEGER) ASC;\n",
-          "rawQueryText": "SELECT\n  w.ip,\n  w.subnet,\n  CAST(w.port AS INTEGER) AS port,\n  w.url,\n  w.http_status AS status,\n  w.title,\n  w.technologies,\n  datetime(w.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM whatweb_results w\nWHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY w.ip_int ASC, CAST(w.port AS INTEGER) ASC;\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 30,
-      "type": "table",
-      "title": "Nikto Web Findings",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 62,
-        "w": 24,
-        "h": 10
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#4ecda7",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ip"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 120
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "subnet"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 130
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "port"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 70
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "method"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 80
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "finding_id"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 95
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "queryText": "SELECT\n  n.ip,\n  n.subnet,\n  CAST(n.port AS INTEGER) AS port,\n  n.method,\n  n.uri,\n  n.finding_id,\n  n.vulnerability,\n  datetime(n.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY n.ip_int ASC, CAST(n.port AS INTEGER) ASC, n.id DESC;\n",
-          "rawQueryText": "SELECT\n  n.ip,\n  n.subnet,\n  CAST(n.port AS INTEGER) AS port,\n  n.method,\n  n.uri,\n  n.finding_id,\n  n.vulnerability,\n  datetime(n.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY n.ip_int ASC, CAST(n.port AS INTEGER) ASC, n.id DESC;\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 23,
-      "type": "table",
-      "title": "HTTP Services & Titles (Nmap Latest)",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 72,
-        "w": 12,
-        "h": 9
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#4ecda7",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "queryText": "SELECT\n  a.ip,\n  a.hostname,\n  CAST(p.port AS INTEGER) AS port,\n  p.service_info AS server_version,\n  p.http_title\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR p.service_info LIKE '%http%' OR p.service_info LIKE '%ssl%')\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
-          "rawQueryText": "SELECT\n  a.ip,\n  a.hostname,\n  CAST(p.port AS INTEGER) AS port,\n  p.service_info AS server_version,\n  p.http_title\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR p.service_info LIKE '%http%' OR p.service_info LIKE '%ssl%')\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 24,
-      "type": "table",
-      "title": "SSL/TLS Certificates (Latest)",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 72,
-        "w": 12,
-        "h": 9
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#4ecda7",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "queryText": "SELECT\n  a.ip,\n  a.hostname,\n  CAST(p.port AS INTEGER) AS port,\n  p.ssl_common_name AS common_name,\n  p.ssl_issuer AS issuer\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND (p.ssl_common_name != '' OR p.ssl_issuer != '')\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
-          "rawQueryText": "SELECT\n  a.ip,\n  a.hostname,\n  CAST(p.port AS INTEGER) AS port,\n  p.ssl_common_name AS common_name,\n  p.ssl_issuer AS issuer\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND (p.ssl_common_name != '' OR p.ssl_issuer != '')\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 25,
-      "type": "table",
-      "title": "NSE Script Outputs (Phase 4 & 5 Merged)",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 81,
-        "w": 24,
-        "h": 11
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#4ecda7",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "queryText": "SELECT\n  a.ip,\n  a.subnet,\n  CAST(p.port AS INTEGER) AS port,\n  p.service_info AS service,\n  sr.script_id AS nse_script,\n  sr.output AS results\nFROM script_results sr\nJOIN ports p ON sr.port_id = p.id\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC, sr.script_id ASC;\n",
-          "rawQueryText": "SELECT\n  a.ip,\n  a.subnet,\n  CAST(p.port AS INTEGER) AS port,\n  p.service_info AS service,\n  sr.script_id AS nse_script,\n  sr.output AS results\nFROM script_results sr\nJOIN ports p ON sr.port_id = p.id\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC, sr.script_id ASC;\n",
+          "queryText": "SELECT\n  datetime(h.start_time / 1000, 'unixepoch') AS detected_utc,\n  h.ip, h.subnet, h.hostname, CAST(p.port AS INTEGER) AS port, p.service_info AS service, p.state_change\nFROM ports p JOIN hosts h ON p.host_id = h.id\nWHERE h.start_time >= $__from AND h.end_time <= $__to\n  AND p.state_change NOT IN ('unchanged', 'new_host')\n  AND ('${Subnet}' = 'ALL' OR h.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN h.id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN h.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN h.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN h.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN h.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN h.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN h.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY h.start_time DESC, h.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  datetime(h.start_time / 1000, 'unixepoch') AS detected_utc,\n  h.ip, h.subnet, h.hostname, CAST(p.port AS INTEGER) AS port, p.service_info AS service, p.state_change\nFROM ports p JOIN hosts h ON p.host_id = h.id\nWHERE h.start_time >= $__from AND h.end_time <= $__to\n  AND p.state_change NOT IN ('unchanged', 'new_host')\n  AND ('${Subnet}' = 'ALL' OR h.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN h.id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN h.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN h.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN h.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN h.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN h.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN h.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = h.id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY h.start_time DESC, h.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1695,7 +1272,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 92,
+        "y": 50,
         "w": 12,
         "h": 8
       },
@@ -1725,8 +1302,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  s.start_time AS \"time\",\n  s.total_hosts AS hosts_up,\n  s.total_open_ports AS open_ports\nFROM scans s\nWHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000\n  AND COALESCE(s.scan_phase, 'phase4') != 'phase5'\nORDER BY s.start_time ASC;\n",
-          "rawQueryText": "SELECT\n  s.start_time AS \"time\",\n  s.total_hosts AS hosts_up,\n  s.total_open_ports AS open_ports\nFROM scans s\nWHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000\n  AND COALESCE(s.scan_phase, 'phase4') != 'phase5'\nORDER BY s.start_time ASC;\n",
+          "queryText": "SELECT s.start_time AS \"time\", s.total_hosts AS hosts_up, s.total_open_ports AS open_ports FROM scans s WHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000 AND COALESCE(s.scan_phase, 'phase4') != 'phase5' ORDER BY s.start_time ASC;\n",
+          "rawQueryText": "SELECT s.start_time AS \"time\", s.total_hosts AS hosts_up, s.total_open_ports AS open_ports FROM scans s WHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000 AND COALESCE(s.scan_phase, 'phase4') != 'phase5' ORDER BY s.start_time ASC;\n",
           "queryType": "time_series",
           "refId": "A",
           "timeColumns": [
@@ -1746,7 +1323,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 92,
+        "y": 50,
         "w": 12,
         "h": 8
       },
@@ -1787,8 +1364,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  datetime(s.start_time, 'unixepoch') AS start_time_utc,\n  COALESCE(s.scan_phase, 'phase4') AS phase,\n  s.elapsed_time AS elapsed_s,\n  s.total_hosts,\n  s.total_open_ports,\n  s.command_line\nFROM scans s\nWHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000\nORDER BY s.start_time DESC;\n",
-          "rawQueryText": "SELECT\n  datetime(s.start_time, 'unixepoch') AS start_time_utc,\n  COALESCE(s.scan_phase, 'phase4') AS phase,\n  s.elapsed_time AS elapsed_s,\n  s.total_hosts,\n  s.total_open_ports,\n  s.command_line\nFROM scans s\nWHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000\nORDER BY s.start_time DESC;\n",
+          "queryText": "SELECT datetime(s.start_time, 'unixepoch') AS start_time_utc, COALESCE(s.scan_phase, 'phase4') AS phase, s.elapsed_time AS elapsed_s, s.total_hosts, s.total_open_ports, s.command_line FROM scans s WHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000 ORDER BY s.start_time DESC;\n",
+          "rawQueryText": "SELECT datetime(s.start_time, 'unixepoch') AS start_time_utc, COALESCE(s.scan_phase, 'phase4') AS phase, s.elapsed_time AS elapsed_s, s.total_hosts, s.total_open_ports, s.command_line FROM scans s WHERE s.start_time >= $__from / 1000 AND s.start_time <= $__to / 1000 ORDER BY s.start_time DESC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1797,92 +1374,15 @@
           ]
         }
       ]
-    },
-    {
-      "id": 29,
-      "type": "row",
-      "title": "Optional: Nuclei Findings (Ready When Enabled)",
-      "collapsed": true,
-      "gridPos": {
-        "x": 0,
-        "y": 100,
-        "w": 24,
-        "h": 1
-      },
-      "panels": [
-        {
-          "id": 31,
-          "type": "table",
-          "title": "Nuclei Vulnerabilities",
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 101,
-            "w": 24,
-            "h": 8
-          },
-          "fieldConfig": {
-            "defaults": {
-              "color": {
-                "mode": "thresholds"
-              },
-              "custom": {
-                "align": "auto",
-                "cellOptions": {
-                  "type": "auto"
-                },
-                "filterable": true,
-                "inspect": false
-              },
-              "mappings": [],
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "#4ecda7",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "cellHeight": "sm",
-            "showHeader": true,
-            "sortBy": []
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "frser-sqlite-datasource",
-                "uid": "sqlite-nmap"
-              },
-              "queryText": "SELECT target, ip, template_id, template_name, severity, matched_at\nFROM nuclei_results\nWHERE ('${SearchTerm}' = '' OR target LIKE '%' || '${SearchTerm}' || '%' OR ip LIKE '%' || '${SearchTerm}' || '%' OR template_name LIKE '%' || '${SearchTerm}' || '%')\nORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END;\n",
-              "rawQueryText": "SELECT target, ip, template_id, template_name, severity, matched_at\nFROM nuclei_results\nWHERE ('${SearchTerm}' = '' OR target LIKE '%' || '${SearchTerm}' || '%' OR ip LIKE '%' || '${SearchTerm}' || '%' OR template_name LIKE '%' || '${SearchTerm}' || '%')\nORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END;\n",
-              "queryType": "table",
-              "refId": "A",
-              "timeColumns": [
-                "time",
-                "ts"
-              ]
-            }
-          ]
-        }
-      ]
     }
   ],
   "refresh": "",
   "schemaVersion": 39,
   "tags": [
-    "nmap",
+    "nmap-suite",
     "inventory",
-    "whatweb",
-    "nikto",
-    "sqlite"
+    "nmap",
+    "overview"
   ],
   "templating": {
     "list": [
@@ -1986,7 +1486,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Network Asset Inventory & Web Stack (Nmap + WhatWeb + Nikto)",
+  "title": "1. Asset Inventory & Drift Overview",
   "uid": "nmap-asset-inventory",
-  "version": 3
+  "version": 4
 }
