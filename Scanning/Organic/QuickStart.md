@@ -193,8 +193,29 @@ Every phase checks for existing output files before running. If you Ctrl-C a lon
 | `--scan-title NAME` | auto | Prefix/title for VibeScan output files. |
 | `--write-subnets` | off | Write `hot_warm_subnets.txt` and `cold_subnets.txt`. |
 | `--allow-public` | off | Allow non-RFC1918 ranges (use only on explicitly authorized scopes). |
+| `-f, --force-overwrite` | off | Re-run VibeScan phases even if cached output files already exist. |
 | `--report-file FILE` | none | Also save the final tracking report to `FILE`. |
 | `-v, --verbose` | off | DEBUG logging to stdout. |
+
+### Choosing a `--dns-mode` (Organic / Scope Mode)
+
+`--dns-mode` controls how reverse-DNS (PTR) discovery runs in **Organic/Scope mode** (`-s 10.0.0.0/8` or default local `/16` without `-L`). *(List mode `-L` always skips DNS discovery.)*
+
+How **`zone-prune`** (default) works: for each `/24` (e.g., `10.42.17.0/24`), `organicScan.py` sends **1 `SOA` query** for `17.42.10.in-addr.arpa` first:
+- **`NXDOMAIN`:** Per DNS rules (RFC 1034 / RFC 8020), nothing exists anywhere underneath that `/24` subtree—all 254 IP PTR lookups are skipped immediately (**254× fewer queries, zero missed PTRs**).
+- **`NOERROR`** (SOA answer or `NODATA` empty non-terminal when reverse zones are delegated at `/16` or `/8`): PTR records may exist inside, so all 254 IPs are swept at `--dns-rate`.
+- **Timeout / Error:** Treated conservatively as `unknown` and swept normally.
+
+Comparison on a **`/8` (65,536 `/24`s = 16.6M IPs)** at default `--dns-rate 200`/s assuming ~100 `/24`s have DNS records:
+
+| Mode | Queries per `/24` | Est. Queries (`/8`) | Est. Time (`200/s`) | When to Use |
+|---|---|---|---|---|
+| **`zone-prune`** *(default)* | 1 `SOA`; 254 PTRs only if not `NXDOMAIN` | ~91,000 | **~7.5 min** | Standard AD / BIND / Unbound DNS—fast with full PTR coverage. |
+| **`edge-only`** | 6 PTRs only (`.1–.4`, `.253–.254`) | ~393,000 | **~33 min** | DNS servers that return `NOERROR` for empty `/24`s (`pruned empty zones: 0` in the report). |
+| **`full`** | All 254 usable IPs | 16,646,144 | **~23 hours** | Small scopes (`/16` ≈ 5.4 min) or brute-force PTR sweeps. |
+| **`off`** | 0 | 0 | **0 sec** | Networks with no internal reverse DNS or zero-DNS-load runs (Masscan/Nmap/TTL only). |
+
+> **Tip:** Check `DNS mode : zone-prune (pruned empty zones: N)` in the final tracking report—if `N` is `0` on a mostly-empty scope, switch to `--dns-mode edge-only` or `--dns-mode off`.
 
 ---
 
