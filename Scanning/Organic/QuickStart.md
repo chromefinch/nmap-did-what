@@ -22,7 +22,7 @@ Each phase narrows the target set for the next so dead IPs and closed ports neve
 | **Pre-Scan (Organic Spread)** | `organicScan.py` (DNS `zone-prune` + Masscan/Nmap edge probe + optional `--ttl`) | Prunes dead/unrouted `/24`s across a supernet (`-s`) or VLAN list (`-L`) into **Hot**, **Warm**, and **Cold** buckets. | `hot_warm_subnets.txt`, `cold_subnets.txt`, tracking report |
 | **Phase 1 — Initial Host Discovery** | Standard: Nmap `--top-ports 1000` (`-Pn`)<br>`--firewall-friendly`: Nmap `-sn` multi-probe + RST-storm filter | Discovers live IPs inside each Hot/Warm `/24` and unions any Masscan-discovered hosts. `--firewall-friendly` uses ~14 probes/IP instead of 1,000 SYNs to avoid OPNsense/pfSense state-table exhaustion. | Feeds live IP list into Phases 2–3 |
 | **Phase 2 — Ping Sweep** | Nmap `-sn` *(skipped with `--skip-ping-sweep` or `--firewall-friendly`)* | Catches ICMP/ARP-responsive hosts that did not answer any top-1,000 TCP port. | Merged into live IP list for Phase 3 |
-| **Phase 3 — Full Port Discovery** | Nmap `-p-` *(default for zero dropped ports)* or opt-in `masscan` / `rustscan` | Scans **all 65,535 TCP ports** (or custom `--phase3` spec, e.g., `--top-ports 5000`) **only on live hosts** from Phases 1–2. | Exact `IP -> open ports` map for Phase 4 |
+| **Phase 3 — Full Port Discovery** | Default `auto`: **RustScan** normally (falls back to Nmap if missing), **adaptive Nmap `-p-`** under `--firewall-friendly` *(Masscan opt-in only)* | Scans **all 65,535 TCP ports** (or custom `--phase3` spec, e.g., `--top-ports 5000`) **only on live hosts** from Phases 1–2. | Exact `IP -> open ports` map for Phase 4 |
 | **Phase 4 — Deep Service & OS Scan** | Nmap `-A` (root) / `-sV -sC` (unprivileged), `-j` workers | Fingerprints **only open ports per live IP** to collect service banners, versions, CPEs, OS detection, MAC/vendor, and default NSE scripts. | `*_phase4_DeepScan_HOST_<ip>.xml` *(imported into SQLite)* |
 | **Phase 5 — Batched Targeted NSE** | Nmap `--script` (1 batched run per host), `-j` workers | Reads Phase 4 services and runs tailored read-only NSE checks per host (HTTP headers/methods/titles, TLS certs/ciphers, SMBv1/signing/OS info, SSH auth/algos, open DBs, etc.). | `*_phase5_NSE_HOST_<ip>.xml` *(merged onto Phase 4 SQLite rows)* |
 | **Phase 6 — Web & Headless Enumeration** *(opt-in)* | **6a** WhatWeb (`--whatweb`)<br>**6c** Nuclei (`--nuclei`)<br>*(both via `--web-enum`)*<br>**6d** `fingerprintx` (`--fingerprintx`)<br>**6b** Nikto *(opt-in `--nikto`)* | Runs Nuclei + WhatWeb on verified HTTP/HTTPS services and Praetorian `fingerprintx` on non-web/headless ports (DBs, SSH, SMB, RDP, MQTT, Modbus, IPMI, RTSP, SNMP, gRPC). Add `--phase6-tmux` to offload Phase 6 into detached `tmux` worker windows so Phases 1–5 advance immediately. | `*_phase6_nuclei_*.jsonl`, `*_phase6_whatweb_*.json`, `*_phase6_fingerprintx_*.jsonl` *(imported into SQLite)* |
@@ -72,7 +72,7 @@ Outputs `hot_warm_subnets.txt`, `cold_subnets.txt`, and the summary report witho
 ---
 
 ### Use Case 2: Home Lab Behind a Stateful Firewall (OPNsense / pfSense — No Router Changes)
-If scanning across VLANs fills up your router's PF state table, add **`--firewall-friendly`**. It disables Masscan (avoiding orphaned stateless `SYN_SENT` floods), runs lightweight multi-probe host discovery first (`nmap -sn`, ~14 probes/IP instead of 1,000 `-Pn` SYNs per dead IP → **~75× fewer dead-IP states** + RST-storm filtering), and lets Nmap run at full adaptive `-T4` speed on confirmed-live hosts (add explicit `--max-rate` / `--max-hostgroup` only if you want extra throttling):
+If scanning across VLANs fills up your router's PF state table, add **`--firewall-friendly`**. It keeps fast **Masscan** for subnet discovery, runs lightweight multi-probe host discovery first (`nmap -sn`, ~14 probes/IP instead of 1,000 `-Pn` SYNs per dead IP → **~75× fewer dead-IP states** + RST-storm filtering), and uses **adaptive Nmap** (never Masscan) for Phase 3 port discovery at full `-T4` speed. Without `--firewall-friendly`, Phase 3 defaults to **RustScan** (falling back to Nmap if missing):
 
 ```bash
 # Full 65,535-port inventory + Nuclei/WhatWeb, safe for OPNsense state tables
@@ -216,9 +216,9 @@ Once attached (prefix is **`Ctrl-b`**):
 | `-L, --list FILE` | — | List mode: verify & prune subnets from `FILE` (skips DNS). |
 | `--discover-only` | off | Stop after discovery, report, and subnet file output (skip VibeScan). |
 | `--discovery-engine` | `auto` | Active subnet discovery backend: `auto` (`masscan` if root + RST edge fallback), `masscan`, `nmap`, or `socket`. |
-| `--port-scanner` | `nmap` | Phase 3 port scanner for VibeScan: `nmap` (default for maximum accuracy), or opt-in `masscan`, `rustscan`, `auto`. |
+| `--port-scanner` | `auto` | Phase 3 port scanner: `auto` (**RustScan** normally, **adaptive Nmap** under `--firewall-friendly`), or explicit `nmap`, `rustscan`, `masscan`. |
 | `--scan-rate N` | `2000` | Packet rate (pps) for `masscan` discovery / `nmap` edge discovery (auto-capped per host if `masscan` is opted into for Phase 3). |
-| `--firewall-friendly` | off | Stateful-firewall safe mode: disables Masscan (uses Nmap edge discovery), runs host-discovery-first + RST-storm filter (~75× fewer dead-IP states), and lets Nmap run at full adaptive speed. |
+| `--firewall-friendly` | off | Stateful-firewall safe mode: keeps Masscan for subnet discovery, runs host-discovery-first + RST-storm filter (~75× fewer dead-IP states), and uses adaptive Nmap for Phase 3 port discovery. |
 | `--max-rate N` | none | Hard packet-rate ceiling (pps) passed to Nmap `--max-rate` and discovery. |
 | `--max-hostgroup N` | none | Max hosts scanned simultaneously per Nmap Phase 1/3 batch. |
 | `--latency-profile MODE` | `lan` | Nmap RTT timeout profile: `lan` (150–500ms), `vpn` (300–1000ms), or `wan` (500–2000ms) for high-latency links. |

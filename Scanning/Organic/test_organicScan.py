@@ -195,13 +195,24 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
             self.assertEqual(organicScan.resolve_discovery_engine("auto"), "nmap")
 
         with mock.patch.object(VibeScan.shutil, "which", side_effect=lambda x: f"/usr/bin/{x}"), \
-             mock.patch.object(VibeScan, "is_root", return_value=False):
-            self.assertEqual(VibeScan.resolve_port_scanner(), "nmap")
-            self.assertEqual(VibeScan.resolve_port_scanner("auto"), "rustscan")
-        with mock.patch.object(VibeScan.shutil, "which", side_effect=lambda x: f"/usr/bin/{x}"), \
              mock.patch.object(VibeScan, "is_root", return_value=True):
-            self.assertEqual(VibeScan.resolve_port_scanner(), "nmap")
-            self.assertEqual(VibeScan.resolve_port_scanner("auto"), "masscan")
+            # Default (not firewall-friendly): rustscan (never masscan auto-DoS)
+            self.assertEqual(VibeScan.resolve_port_scanner(), "rustscan")
+            self.assertEqual(VibeScan.resolve_port_scanner("auto", firewall_friendly=False), "rustscan")
+            # Firewall-friendly: adaptive nmap (even if auto or masscan requested)
+            self.assertEqual(VibeScan.resolve_port_scanner("auto", firewall_friendly=True), "nmap")
+            self.assertEqual(VibeScan.resolve_port_scanner("masscan", firewall_friendly=True), "nmap")
+            # Explicit opt-in masscan still works when not firewall-friendly
+            self.assertEqual(VibeScan.resolve_port_scanner("masscan", firewall_friendly=False), "masscan")
+        # Fallback to nmap when rustscan is not installed
+        with mock.patch.object(VibeScan.shutil, "which", side_effect=lambda x: "/usr/bin/nmap" if x == "nmap" else None), \
+             mock.patch.object(VibeScan, "is_root", return_value=True):
+            self.assertEqual(VibeScan.resolve_port_scanner("auto", firewall_friendly=False), "nmap")
+        # Non-root explicit masscan falls back to nmap; rustscan still works unprivileged
+        with mock.patch.object(VibeScan.shutil, "which", side_effect=lambda x: f"/usr/bin/{x}"), \
+             mock.patch.object(VibeScan, "is_root", return_value=False):
+            self.assertEqual(VibeScan.resolve_port_scanner("masscan", firewall_friendly=False), "nmap")
+            self.assertEqual(VibeScan.resolve_port_scanner("auto", firewall_friendly=False), "rustscan")
 
     def test_calc_safe_masscan_rate_caps_small_host_batches(self):
         # 2 hosts @ requested 5000 pps -> capped at 300 pps (2 * 150)

@@ -234,10 +234,15 @@ def is_root():
     return hasattr(os, "geteuid") and os.geteuid() == 0
 
 
-def resolve_port_scanner(preferred="nmap"):
-    """Select Phase 3 port scanner. Defaults to 'nmap' (adaptive congestion control for
-    maximum port accuracy); opt into 'masscan', 'rustscan', or 'auto' for faster Phase 3."""
-    pref = (preferred or "nmap").lower()
+def resolve_port_scanner(preferred="auto", firewall_friendly=False):
+    """Select Phase 3 port scanner:
+      - With `firewall_friendly=True`: defaults to 'nmap' (blocks 'masscan' to prevent router state DoS).
+      - Without `firewall_friendly`: defaults to 'rustscan' (falls back to 'nmap' if missing; never
+        auto-picks 'masscan' for full-port sweeps unless explicitly passed `--port-scanner masscan`).
+    """
+    pref = (preferred or "auto").lower()
+    if firewall_friendly and pref in ("auto", "masscan"):
+        return "nmap"
     if pref == "masscan":
         if shutil.which("masscan") and is_root():
             return "masscan"
@@ -248,9 +253,7 @@ def resolve_port_scanner(preferred="nmap"):
         return "nmap"
     if pref == "nmap":
         return "nmap"
-    # auto (speed-oriented opt-in)
-    if shutil.which("masscan") and is_root():
-        return "masscan"
+    # Default 'auto' (non-firewall-friendly): prefer rustscan, fallback to nmap (no masscan port DoS)
     if shutil.which("rustscan"):
         return "rustscan"
     return "nmap"
@@ -1726,7 +1729,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
     sanitized_scan_title = re.sub(r'[^\w\-.]', '_', cli_args.scan_title)
     scan_type_flag = "-sS" if is_root() else "-sT"
     scan_rate = getattr(cli_args, "scan_rate", 2000)
-    port_scanner_pref = getattr(cli_args, "port_scanner", "nmap")
+    port_scanner_pref = getattr(cli_args, "port_scanner", "auto")
     fast_skip_p1 = getattr(cli_args, "fast_skip_p1", False)
     firewall_friendly = bool(getattr(cli_args, "firewall_friendly", False))
     max_rate = getattr(cli_args, "max_rate", None)
@@ -1736,8 +1739,8 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
         getattr(cli_args, "max_rtt_timeout", None),
     )
     if firewall_friendly:
-        # Leave Masscan out in firewall-friendly mode; let Nmap run at full adaptive -T4 speed
-        # unless the user explicitly passed --max-rate / --max-hostgroup.
+        # In firewall-friendly mode, default Phase 3 to adaptive Nmap (never Masscan port DoS);
+        # let Nmap run at full adaptive -T4 speed unless --max-rate / --max-hostgroup is set.
         if port_scanner_pref in ("masscan", "auto"):
             port_scanner_pref = "nmap"
 
@@ -1751,7 +1754,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
     if firewall_friendly:
         cap_note = (
             f", max-hostgroup={max_hostgroup or 'adaptive'}, max-rate={max_rate or 'adaptive'}"
-            if (max_rate or max_hostgroup) else ", Nmap adaptive speed (no Masscan)"
+            if (max_rate or max_hostgroup) else ", Phase 3 = Nmap adaptive speed"
         )
         print_purple(f"[*] Firewall-friendly mode: host-discovery-first + RST-storm filter{cap_note}")
     log.info(f"Target Start: {target_subnet_or_ip}")
@@ -1960,7 +1963,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
             print_purple(f"[*] Phase 3 Skipped: {p3_gnmap.name} exists.")
             if p3_gnmap.exists(): phase3_gnmap_path = str(p3_gnmap)
         else:
-            p3_engine = resolve_port_scanner(port_scanner_pref)
+            p3_engine = resolve_port_scanner(port_scanner_pref, firewall_friendly=firewall_friendly)
             if p3_engine in ("masscan", "rustscan"):
                 print_blue(f"    Phase 3: Fast port scan ({p3_engine}) on {len(ips_for_phase3)} IP(s)...")
                 fast_host_ports = run_fast_port_scan(
@@ -2086,14 +2089,14 @@ def main():
     parser.add_argument("-i", "--ignore-port", type=int, default=None, help="Ignore host if only this port is open (P1).")
     parser.add_argument("--skip-ping-sweep", action="store_true", help="Skip Phase 2.")
     parser.add_argument("--phase3", default="-p-", help="Phase 3 port spec or 'skip'.")
-    parser.add_argument("--port-scanner", choices=["nmap", "auto", "masscan", "rustscan"], default="nmap",
-                        help="Phase 3 port discovery engine (default: nmap for maximum accuracy; auto/masscan/rustscan opt-in).")
+    parser.add_argument("--port-scanner", choices=["auto", "rustscan", "nmap", "masscan"], default="auto",
+                        help="Phase 3 port discovery engine (default auto: rustscan normally, nmap under --firewall-friendly; masscan is opt-in only).")
     parser.add_argument("--scan-rate", type=int, default=2000,
                         help="Packet rate ceiling (pps) for opt-in masscan Phase 3 (auto-capped per host).")
     parser.add_argument("--fast-skip-p1", action="store_true",
                         help="Skip Phase 1 top-ports discovery when pre-discovered hosts exist (faster, may miss odd-port hosts).")
     parser.add_argument("--firewall-friendly", action="store_true",
-                        help="Protect stateful firewalls (OPNsense/pfSense/etc.): skips Masscan, runs lightweight host discovery + RST-storm filtering first (~75x fewer dead-IP states), and lets Nmap run at full adaptive speed.")
+                        help="Protect stateful firewalls (OPNsense/pfSense/etc.): runs host-discovery-first + RST-storm filter and uses adaptive Nmap (not RustScan/Masscan) for Phase 3 port discovery.")
     parser.add_argument("--max-rate", type=int, default=None,
                         help="Hard packet-rate ceiling (pps) passed to Nmap --max-rate.")
     parser.add_argument("--max-hostgroup", type=int, default=None,

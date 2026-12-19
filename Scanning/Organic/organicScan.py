@@ -1124,15 +1124,15 @@ def build_arg_parser():
     p.add_argument("--dns-mode", choices=["zone-prune", "edge-only", "full", "off"], default="zone-prune",
                    help="Reverse-DNS strategy in organic mode (zone-prune skips NXDOMAIN /24s).")
     p.add_argument("--discovery-engine", choices=["auto", "masscan", "nmap", "socket"], default="auto",
-                   help="Active subnet discovery backend (auto: masscan if root > nmap > socket).")
-    p.add_argument("--port-scanner", choices=["nmap", "auto", "masscan", "rustscan"], default="nmap",
-                   help="Phase 3 all-port scanner passed to VibeScan (default: nmap for accuracy; masscan/rustscan/auto opt-in).")
+                   help="Active subnet discovery backend (auto: masscan across the board when root, with RST edge fallback > nmap > socket).")
+    p.add_argument("--port-scanner", choices=["auto", "rustscan", "nmap", "masscan"], default="auto",
+                   help="Phase 3 all-port scanner passed to VibeScan (default auto: rustscan normally, adaptive nmap under --firewall-friendly; masscan opt-in only).")
     p.add_argument("--scan-rate", type=int, default=2000,
                    help="Packet rate (pps) for masscan discovery / nmap discovery --min-rate.")
     p.add_argument("--fast-skip-p1", action="store_true",
                    help="Skip VibeScan Phase 1 on subnets with Masscan hits (faster, may miss odd-port hosts).")
     p.add_argument("--firewall-friendly", action="store_true",
-                   help="Stateful-firewall safe mode (OPNsense/pfSense/VPNs): disables Masscan (uses Nmap edge discovery), runs host-discovery-first + RST-storm filter (~75x fewer dead-IP states), and lets Nmap run at full adaptive speed.")
+                   help="Stateful-firewall safe mode (OPNsense/pfSense/VPNs): keeps Masscan for fast subnet discovery, runs host-discovery-first + RST-storm filter (~75x fewer dead-IP states), and uses adaptive Nmap for Phase 3 port discovery.")
     p.add_argument("--max-rate", type=int, default=None,
                    help="Hard packet-rate ceiling (pps) for Nmap --max-rate and discovery.")
     p.add_argument("--max-hostgroup", type=int, default=None,
@@ -1305,8 +1305,7 @@ def main():
     effective_discovery_engine = args.discovery_engine
     effective_port_scanner = args.port_scanner
     if args.firewall_friendly:
-        if effective_discovery_engine in ("auto", "masscan"):
-            effective_discovery_engine = "nmap"
+        # Keep Masscan for fast subnet discovery (low state impact); use adaptive Nmap for Phase 3 port discovery.
         if effective_port_scanner in ("auto", "masscan"):
             effective_port_scanner = "nmap"
         if args.max_rate:
@@ -1318,8 +1317,8 @@ def main():
             cap_parts.append(f"max-rate={args.max_rate} pps")
         cap_str = ", ".join(cap_parts) if cap_parts else "Nmap adaptive speed"
         print_yellow(
-            f"[*] Firewall-friendly mode: Masscan disabled (nmap discovery), "
-            f"host-discovery-first + RST-storm filter, {cap_str}"
+            f"[*] Firewall-friendly mode: subnet discovery={effective_discovery_engine}, "
+            f"host-discovery-first + RST-storm filter, Phase 3={effective_port_scanner} ({cap_str})"
         )
     elif args.max_rate:
         effective_discovery_rate = min(effective_discovery_rate, args.max_rate)

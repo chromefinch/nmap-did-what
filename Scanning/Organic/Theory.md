@@ -72,10 +72,10 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 | `-i` | `--ignore-port` | `None` | Drop a host from Phase 1 if only this single port is open. |
 | — | `--skip-ping-sweep` | `False` | Skip Phase 2 (`nmap -sn`). |
 | — | `--phase3` | `"-p-"` | Phase 3 port spec (default: all 65,535 TCP ports) or `skip`. |
-| — | `--port-scanner` | `"nmap"` | Phase 3 engine: `nmap` (default, adaptive backoff for zero dropped ports), or opt-in `masscan`, `rustscan`, `auto`. |
+| — | `--port-scanner` | `"auto"` | Phase 3 engine: `auto` (`rustscan` normally with `nmap` fallback; adaptive `nmap` under `--firewall-friendly`), or explicit `nmap`, `rustscan`, `masscan`. |
 | — | `--scan-rate` | `2000` | Packet rate ceiling (pps) for opt-in `masscan` Phase 3 (auto-capped per live host). |
 | — | `--fast-skip-p1` | `False` | Opt-in: skip Phase 1 top-ports sweep when Masscan already found hosts (faster, may miss odd-port hosts). |
-| — | `--firewall-friendly` | `False` | Protect stateful firewalls (OPNsense/pfSense/etc.): disables Masscan, runs lightweight multi-probe host discovery (`-sn`) + RST-storm filtering first (~75× fewer dead-IP states), and lets Nmap run at full adaptive speed (still honors explicit `--max-rate` / `--max-hostgroup`). |
+| — | `--firewall-friendly` | `False` | Protect stateful firewalls (OPNsense/pfSense/etc.): keeps Masscan for subnet discovery, runs lightweight multi-probe host discovery (`-sn`) + RST-storm filtering first (~75× fewer dead-IP states), and uses adaptive Nmap for Phase 3 port discovery (still honors explicit `--max-rate` / `--max-hostgroup`). |
 | — | `--max-rate` | `None` | Hard packet-rate ceiling (pps) passed to Nmap `--max-rate`. |
 | — | `--max-hostgroup` | `None` | Max hosts scanned simultaneously per Nmap Phase 1/3 batch (`--max-hostgroup`). |
 | `-j` | `--parallel-scans` | `20` | Concurrent worker threads for Phase 4 & Phase 5. |
@@ -94,8 +94,9 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 
 1. **Phase 1 & Phase 2 — Host discovery (standard vs. `--firewall-friendly`):**
    - **Standard mode:** Runs Phase 1 (`nmap -sS/-sT -T4 --max-retries 2 --max-rtt-timeout 500ms --host-timeout 5m -n -Pn --top-ports <N>`) and optional Phase 2 (`nmap -sn -T4 -n`) on every confirmed-live `/24`, **unioning** any `pre_discovered_hosts` from Masscan so odd-port/ICMP-silent hosts are never missed. (Pass `--fast-skip-p1` only to skip Phase 1 on Masscan-hit subnets.)
-   - **Firewall-friendly mode (`--firewall-friendly`):** Disables Masscan (forces Nmap edge discovery and adaptive Nmap Phase 3) and flips host discovery to run first (`nmap -sn -PE -PP -PS22,53,80,135,139,389,443,445,3389,5000,8080,8443,9100`, intentionally **omitting `-PA`** to avoid OPNsense/firewall Reject ACK-RST storms). `parse_xml_live_hosts_smart()` strips `.0`/`.255`, detects firewall Reject/RST storms, discards RST-only ghosts, and validates real open ports via `--open --top-ports 100` before Phase 3 scans confirmed-live hosts at full adaptive Nmap speed (explicit `--max-hostgroup`/`--max-rate` still honored when passed).
-2. **Phase 3 — All-port discovery (`--port-scanner`):**
+   - **Firewall-friendly mode (`--firewall-friendly`):** Keeps Masscan for fast subnet discovery, flips host discovery to run first (`nmap -sn -PE -PP -PS22,53,80,135,139,389,443,445,3389,5000,8080,8443,9100`, intentionally **omitting `-PA`** to avoid OPNsense/firewall Reject ACK-RST storms). `parse_xml_live_hosts_smart()` strips `.0`/`.255`, detects firewall Reject/RST storms, discards RST-only ghosts, and validates real open ports via `--open --top-ports 100` before Phase 3 scans confirmed-live hosts using adaptive Nmap (explicit `--max-hostgroup`/`--max-rate` still honored when passed).
+2. **Phase 3 — All-port discovery (`--port-scanner`, default `auto`):**
+   - **`auto` (default):** Uses **`rustscan`** when `--firewall-friendly` is **not** set (falling back cleanly to `nmap` if `rustscan` isn't installed), and switches to **adaptive `nmap`** when `--firewall-friendly` **is** set (never auto-picks `masscan` for full-port sweeps).
    - **`nmap` (default — accuracy over speed):** `nmap -sS/-sT -Pn -n -T4 --max-retries 2 --initial-rtt-timeout 150ms --max-rtt-timeout 400ms` (plus `--defeat-rst-ratelimit` on `-sS`, which only skips waiting on rate-limited closed-port RSTs and never misses open-port SYN-ACKs). Honors `--max-rate` and `--max-hostgroup` when set.
    - **`masscan` (opt-in, root):** automatically caps rate per live host (`min(scan_rate, max(200, hosts * 150))`) with `--retries 2 --wait 8`.
    - **`rustscan` (opt-in, unprivileged):** chunked batches of 64 IPs (`-b 1000 -t 2000 --tries 2 --scan-order random`), caching results to `.gnmap` for resume support.

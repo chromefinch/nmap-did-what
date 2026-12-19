@@ -14,7 +14,7 @@ Five architectural decisions define the codebase:
 1. **Speed Through Dead Space, Accuracy on Live Subnets**:
    Enterprise and lab RFC1918 ranges (`/16`–`/8` or sparse VLAN lists) are overwhelmingly empty. `organicScan.py` burns through dead `/24`s quickly using zone-pruned reverse DNS + high-rate Masscan/Nmap edge discovery. Once a `/24` is confirmed live, `VibeScan.py` switches to **accuracy over speed**—defaulting to adaptive Nmap (`--max-retries 2`, `--defeat-rst-ratelimit`, LAN RTT bounds) so modern 1G switches and hosts never silently drop ports.
 2. **Firewall-State-Table & Reject-Storm Awareness**:
-   Running stateless full-port scans through a stateful router/firewall (OPNsense, pfSense, Palo Alto, Fortinet) exhausts NAT/PF state tables (~65,535 states per host × concurrency) and triggers spoofed-RST ("Reject") storms that make 256 dead IPs look "up". `--firewall-friendly` disables Masscan (preventing stateless dead-IP `SYN_SENT` floods), runs multi-probe host discovery first (without `-PA`), filters firewall-generated RST ghosts, and lets adaptive Nmap scan confirmed-live hosts at full speed (with optional `--max-rate` / `--max-hostgroup` overrides for fragile links).
+   Running stateless full-port scans through a stateful router/firewall (OPNsense, pfSense, Palo Alto, Fortinet) exhausts NAT/PF state tables (~65,535 states per host × concurrency) and triggers spoofed-RST ("Reject") storms that make 256 dead IPs look "up". `--firewall-friendly` keeps Masscan for fast subnet discovery, runs multi-probe host discovery first (without `-PA`), filters firewall-generated RST ghosts, and uses adaptive Nmap for Phase 3 port discovery (while non-`--firewall-friendly` runs default Phase 3 to RustScan, never auto-running Masscan for full-port sweeps).
 3. **Truthful Deduplicated Asset State & Non-Destructive Enrichment**:
    Raw historical `hosts` snapshots cannot be queried naively for current inventory without double-counting devices or corrupting OS/MAC metadata when Phase 5 NSE runs. `UnifiedSecurityImporter.py` maintains a deduplicated `assets` table (one current row per IP with `first_seen`/`last_seen` preserved) and merges Phase 5 NSE XMLs directly onto their parent Phase 4 host/port record instead of inserting duplicate `Unknown`-OS hosts.
 4. **Zero-Cost, Offline-Capable Passive Enrichment**:
@@ -86,8 +86,8 @@ nmap-did-what/
   - **Organic mode** (default / `-s <CIDR>`): Auto-detects local IP, `/24`, gateway, and DNS servers (Linux `ip`/`/etc/resolv.conf`, macOS `route`/`ifconfig`/`scutil`, Windows `ipconfig`), infers supernet scope, and radiates outward from local subnet using DNS + active probes + optional `--ttl` hop inference.
   - **List mode** (`-L <file>`): Reads user-supplied CIDR/VLAN lists, drops IPv6/malformed/non-RFC1918 entries (unless `--allow-public`), expands larger blocks into `/24`s, and verifies reachability.
 - **Pluggable Discovery Engines** (`--discovery-engine {auto,masscan,nmap,socket}`):
-  - `masscan` (default under `root` unless `--firewall-friendly`): Full-scope multi-port SYN sweep (`--retries 1 --wait 5`) followed by an RST-aware `nmap -sn` edge check on remaining `/24`s (catches firewalled hosts that return `RST` instead of `SYN-ACK`).
-  - `nmap` (default in `--firewall-friendly` or without Masscan): Edge-IP `nmap -sn` reachability check.
+  - `masscan` (default across the board when `root`): Full-scope multi-port SYN sweep (`--retries 1 --wait 5`) followed by an RST-aware `nmap -sn` edge check on remaining `/24`s (catches firewalled hosts that return `RST` instead of `SYN-ACK`).
+  - `nmap` (fallback without Masscan/root): Edge-IP `nmap -sn` reachability check.
   - `socket`: Unprivileged TCP connect fallback using cross-platform `errno.ECONNREFUSED` (treats refused connections as live routed hosts).
 - **DNS Strategies** (`--dns-mode {zone-prune,edge-only,full,off}`):
   - `zone-prune` (default): Queries SOA/NS on each `/24`'s reverse zone (`<c>.<b>.<a>.in-addr.arpa`) first; skips all 254 PTR lookups on `NXDOMAIN` zones.
@@ -168,7 +168,7 @@ Tested on **macOS (Apple Silicon, Python 3.15, Homebrew `nmap`/`masscan`/`rustsc
 2. **OPNsense / Firewall Reject-Storm & State-Table Invariant**:
    - **Never** include `-PA` (TCP ACK ping) in Phase 1 host discovery: stateful firewalls with Reject rules reply with spoofed `RST`s for all 256 IPs in an unreachable VLAN, turning 1 dead subnet into 256 fake live hosts fed into Phase 3 `-p-`.
    - Always run `parse_xml_live_hosts_smart()` in `--firewall-friendly` mode: it strips `.0`/`.255`, detects Reject/RST storms, discards RST-only ghosts, and validates real open ports via `--open --top-ports 100`.
-   - Keep Masscan disabled under `--firewall-friendly` (Masscan's stateless full-subnet sweeps are the main source of lingering PF `SYN_SENT` states on dead IPs), while allowing adaptive Nmap to run unthrottled on confirmed-live hosts unless explicit `--max-rate` / `--max-hostgroup` limits are passed.
+   - Keep Masscan for fast Phase 0 subnet discovery across the board, while blocking Masscan from auto-running in Phase 3 full-port sweeps (defaulting Phase 3 to `nmap` under `--firewall-friendly` and `rustscan` otherwise).
 3. **Phase 4 + Phase 5 Merge Invariant**:
    - In `UnifiedSecurityImporter.py`, Phase 5 NSE XMLs (`phase5` / `_nse_` or `--script` without `-A`/`-sV`/`-O`) MUST enrich the existing Phase 4 host (`assets.latest_host_id`) and NEVER insert a new `hosts` row (which would overwrite OS with `Unknown` and break port-change deltas).
    - Batch directory imports MUST process Phase 4 XMLs before Phase 5 XMLs.
