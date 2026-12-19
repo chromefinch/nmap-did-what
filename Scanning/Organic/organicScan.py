@@ -1092,7 +1092,7 @@ def build_arg_parser():
     p.add_argument("--max-hostgroup", type=int, default=None,
                    help="Max concurrent hosts per Nmap Phase 1/3 batch (--max-hostgroup).")
     p.add_argument("--web-enum", action="store_true",
-                   help="Phase 6: run both WhatWeb and Nikto against discovered HTTP/HTTPS services.")
+                   help="Phase 6: run WhatWeb, Nikto, and Nuclei (gracefully skips any missing binary) against discovered HTTP/HTTPS services.")
     p.add_argument("--whatweb", action="store_true",
                    help="Phase 6a: run WhatWeb (aggression 1) against discovered HTTP/HTTPS services.")
     p.add_argument("--nikto", action="store_true",
@@ -1103,6 +1103,16 @@ def build_arg_parser():
                    help="Nikto -Tuning categories (default 123b; pass 'all' for every category).")
     p.add_argument("--nikto-workers", type=int, default=4,
                    help="Max concurrent Nikto workers (default 4).")
+    p.add_argument("--nuclei", action="store_true",
+                   help="Phase 6c: run Nuclei (safe non-destructive tech/panel/misconfig/exposure templates) against discovered HTTP/HTTPS services.")
+    p.add_argument("--nuclei-tags", default="tech,panel,misconfig,exposure",
+                   help="Nuclei -tags filter (default: tech,panel,misconfig,exposure).")
+    p.add_argument("--nuclei-severity", default="info,low,medium,high,critical",
+                   help="Nuclei -severity filter (includes 'info' for version detection).")
+    p.add_argument("--nuclei-rate-limit", type=int, default=25,
+                   help="Max requests/sec per Nuclei worker (default 25).")
+    p.add_argument("--nuclei-workers", type=int, default=4,
+                   help="Max concurrent Nuclei workers (default 4).")
     p.add_argument("--subnet-batch", type=int, default=1,
                    help="Number of /24s pooled together for Phases 4-6 (default 1 = strict per-/24 freshness; 3-6 fills idle threads on sparse VLANs).")
     p.add_argument("--gw-ports", default="22,80,443,135,139,389,445,3389,8000,8080",

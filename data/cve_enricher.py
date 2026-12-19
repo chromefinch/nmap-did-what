@@ -13,7 +13,9 @@ for Grafana Dashboard 6 (`6. CVE & CISA KEV Vulnerability Management`) and Dashb
 """
 
 import argparse
+import csv
 import gzip
+import io
 import json
 import os
 import sqlite3
@@ -29,6 +31,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from UnifiedSecurityImporter import init_database, ip_to_int, ip_to_subnet24  # noqa: E402
+from exploitdb_enricher import enrich_exploitdb  # noqa: E402
 from intel_extractors import (  # noqa: E402
     WHATWEB_TECH_TO_SLUG,
     extract_http_nse_intel,
@@ -45,7 +48,31 @@ from intel_extractors import (  # noqa: E402
 
 CISA_KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+EPSS_CSV_GZ_URL = "https://epss.cyentia.com/epss_scores-current.csv.gz"
+OSV_API_URL = "https://api.osv.dev/v1/query"
 USER_AGENT = "nmap-did-what-cve-enricher/1.0 (open-source asset inventory)"
+
+# Maps (cpe_vendor, cpe_product) -> (osv_ecosystem, osv_package_name) for modern OSS/web stacks
+CPE_TO_OSV_PACKAGE = {
+    ("grafana", "grafana"): ("Go", "github.com/grafana/grafana"),
+    ("kubernetes", "kubernetes"): ("Go", "k8s.io/kubernetes"),
+    ("docker", "docker"): ("Go", "github.com/moby/moby"),
+    ("traefik", "traefik"): ("Go", "github.com/traefik/traefik"),
+    ("prometheus", "prometheus"): ("Go", "github.com/prometheus/prometheus"),
+    ("jquery", "jquery"): ("npm", "jquery"),
+    ("getbootstrap", "bootstrap"): ("npm", "bootstrap"),
+    ("drupal", "drupal"): ("Packagist", "drupal/core"),
+    ("nextcloud", "nextcloud"): ("Packagist", "nextcloud/server"),
+    ("joomla", "joomla"): ("Packagist", "joomla/joomla-cms"),
+    ("wordpress", "wordpress"): ("WordPress", "wordpress"),
+    ("nodejs", "node.js"): ("npm", "node"),
+    ("python", "python"): ("OSS-Fuzz", "cpython3"),
+    ("php", "php"): ("OSS-Fuzz", "php-src"),
+    ("openssl", "openssl"): ("OSS-Fuzz", "openssl"),
+    ("f5", "nginx"): ("OSS-Fuzz", "nginx"),
+    ("igor_sysoev", "nginx"): ("OSS-Fuzz", "nginx"),
+    ("redis", "redis"): ("OSS-Fuzz", "redis"),
+}
 
 
 # ==========================================
@@ -290,19 +317,72 @@ def sync_cisa_kev(conn, cache_dir, kev_file=None, offline=False, refresh=False):
 # ==========================================
 # NVD CVE LOOKUP & LOCAL JSON IMPORT
 # ==========================================
-def upsert_cve_catalog(cursor, cve_dict):
+def _http_post_json(url, payload, timeout=25, retries=3):
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    last_exc = None
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+                if resp.headers.get("Content-Encoding") == "gzip" or raw[:2] == b"\x1f\x8b":
+                    raw = gzip.decompress(raw)
+                return json.loads(raw.decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code in (429, 503, 504):
+                time.sleep(3.0 * (attempt + 1))
+                continue
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if attempt + 1 < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+    raise last_exc
+
+
+def upsert_cve_catalog(cursor, cve_dict, advisory_source="NVD"):
+    """Insert or update a CVE/GHSA catalog entry without clobbering richer NVD CVSS scores."""
     cursor.execute(
         """
         INSERT INTO cve_catalog (
-            cve_id, cvss_score, cvss_version, severity, description, published_date, reference_url
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            cve_id, cvss_score, cvss_version, severity, description,
+            published_date, reference_url, advisory_source
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(cve_id) DO UPDATE SET
-            cvss_score = excluded.cvss_score,
-            cvss_version = excluded.cvss_version,
-            severity = excluded.severity,
-            description = excluded.description,
-            published_date = excluded.published_date,
-            reference_url = excluded.reference_url
+            cvss_score = CASE
+                WHEN excluded.cvss_score > cve_catalog.cvss_score OR cve_catalog.cvss_score = 0 THEN excluded.cvss_score
+                ELSE cve_catalog.cvss_score
+            END,
+            cvss_version = CASE
+                WHEN excluded.cvss_version != '' THEN excluded.cvss_version
+                ELSE cve_catalog.cvss_version
+            END,
+            severity = CASE
+                WHEN excluded.cvss_score >= cve_catalog.cvss_score AND excluded.severity != 'UNKNOWN' THEN excluded.severity
+                ELSE cve_catalog.severity
+            END,
+            description = CASE
+                WHEN excluded.description != '' AND (cve_catalog.description = '' OR excluded.advisory_source = 'NVD') THEN excluded.description
+                ELSE cve_catalog.description
+            END,
+            published_date = COALESCE(NULLIF(excluded.published_date, ''), cve_catalog.published_date),
+            reference_url = COALESCE(NULLIF(excluded.reference_url, ''), cve_catalog.reference_url),
+            advisory_source = CASE
+                WHEN cve_catalog.advisory_source = 'NVD' THEN 'NVD'
+                ELSE excluded.advisory_source
+            END
         """,
         (
             cve_dict["cve_id"],
@@ -312,8 +392,304 @@ def upsert_cve_catalog(cursor, cve_dict):
             cve_dict["description"],
             cve_dict["published_date"],
             cve_dict["reference_url"],
+            cve_dict.get("advisory_source") or advisory_source,
         ),
     )
+
+
+# ==========================================
+# OSV.DEV / GITHUB SECURITY ADVISORIES (GHSA)
+# ==========================================
+def parse_osv_vuln(vuln_obj):
+    """Normalize one OSV.dev / GHSA vulnerability object into a `cve_catalog` dict."""
+    if not isinstance(vuln_obj, dict):
+        return None
+    osv_id = (vuln_obj.get("id") or "").strip()
+    aliases = [str(a).strip() for a in (vuln_obj.get("aliases") or []) if str(a).strip()]
+    # Prefer canonical CVE-* alias so it joins seamlessly with CISA KEV, EPSS, and Exploit-DB
+    cve_alias = next((a.upper() for a in aliases if a.upper().startswith("CVE-")), None)
+    ghsa_alias = next((a for a in aliases if a.upper().startswith("GHSA-")), None)
+    primary_id = cve_alias or ghsa_alias or osv_id
+    if not primary_id:
+        return None
+
+    # Extract CVSS / severity
+    db_spec = vuln_obj.get("database_specific") or {}
+    sev_label = str(db_spec.get("severity") or "").strip().upper()
+    if sev_label == "MODERATE":
+        sev_label = "MEDIUM"
+    score = 0.0
+    cvss_ver = ""
+    try:
+        if db_spec.get("cvss_score") is not None:
+            score = float(db_spec["cvss_score"])
+            cvss_ver = "3.1"
+    except Exception:
+        score = 0.0
+
+    for sev_entry in vuln_obj.get("severity") or []:
+        if not isinstance(sev_entry, dict):
+            continue
+        raw_s = str(sev_entry.get("score") or "").strip()
+        try:
+            cand_score = float(raw_s)
+            if cand_score > score:
+                score = cand_score
+                cvss_ver = "3.1" if "V3" in str(sev_entry.get("type") or "") else "2.0"
+        except ValueError:
+            pass
+
+    if score == 0.0 and sev_label:
+        score = {"CRITICAL": 9.5, "HIGH": 7.8, "MEDIUM": 5.5, "LOW": 3.0}.get(sev_label, 0.0)
+    if not sev_label or sev_label not in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
+        sev_label = _score_to_severity(score)
+
+    summary = (vuln_obj.get("summary") or vuln_obj.get("details") or "").strip()[:600]
+    refs = vuln_obj.get("references") or []
+    ref_url = next((r.get("url", "") for r in refs if isinstance(r, dict) and r.get("url")), "")
+    if not ref_url:
+        ref_url = f"https://osv.dev/vulnerability/{osv_id}" if osv_id else f"https://nvd.nist.gov/vuln/detail/{primary_id}"
+    published = str(vuln_obj.get("published") or "")[:10]
+
+    return {
+        "cve_id": primary_id,
+        "cvss_score": score,
+        "cvss_version": cvss_ver,
+        "severity": sev_label,
+        "description": summary,
+        "published_date": published,
+        "reference_url": ref_url,
+        "advisory_source": "OSV/GHSA",
+    }
+
+
+def collect_osv_observations(asset_cpe_rows):
+    """Map collected high-confidence CPE observations to OSV.dev (ecosystem, package, version) queries."""
+    obs = []
+    seen = set()
+    for row in asset_cpe_rows:
+        ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe22, cpe23, source = row
+        parts = (cpe23 or "").split(":")
+        if len(parts) < 6:
+            continue
+        vendor, product, version = parts[3].lower(), parts[4].lower(), parts[5].strip()
+        if not version or version in ("*", "-"):
+            continue
+        osv_pkg = CPE_TO_OSV_PACKAGE.get((vendor, product))
+        if not osv_pkg:
+            continue
+        eco, pkg_name = osv_pkg
+        pkg_key = f"{eco}:{pkg_name}:{version}"
+        dedup = (ip, port, pkg_key)
+        if dedup in seen:
+            continue
+        seen.add(dedup)
+        obs.append((ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe22, cpe23, source, eco, pkg_name, version, pkg_key))
+    return obs
+
+
+def sync_osv_advisories(
+    conn,
+    osv_obs,
+    offline=False,
+    refresh=False,
+    cache_ttl_days=7,
+    local_osv_json=None,
+):
+    """Query OSV.dev (or load local OSV JSON) for unique detected OSS packages, caching in SQLite."""
+    unique_pkgs = {}
+    for item in osv_obs:
+        eco, pkg_name, ver, pkg_key = item[10], item[11], item[12], item[13]
+        unique_pkgs[pkg_key] = (eco, pkg_name, ver)
+    if not unique_pkgs:
+        return 0
+
+    cursor = conn.cursor()
+    now = int(time.time())
+    total_links = 0
+
+    if local_osv_json:
+        raw = json.loads(Path(local_osv_json).read_text(encoding="utf-8"))
+        # Supports either {"pkg_key": {"vulns": [...]}} or flat {"vulns": [...]}
+        for pkg_key in sorted(unique_pkgs):
+            if isinstance(raw, dict) and pkg_key in raw:
+                vulns = (raw[pkg_key] or {}).get("vulns") or []
+            elif isinstance(raw, dict) and "vulns" in raw:
+                vulns = raw.get("vulns") or []
+            else:
+                vulns = []
+            cursor.execute("DELETE FROM osv_vuln_map WHERE pkg_key = ?", (pkg_key,))
+            parsed_ids = set()
+            for v in vulns:
+                parsed = parse_osv_vuln(v)
+                if parsed:
+                    upsert_cve_catalog(cursor, parsed, advisory_source="OSV/GHSA")
+                    cursor.execute("INSERT OR IGNORE INTO osv_vuln_map (pkg_key, cve_id) VALUES (?, ?)", (pkg_key, parsed["cve_id"]))
+                    parsed_ids.add(parsed["cve_id"])
+            cursor.execute(
+                "INSERT INTO osv_cache_meta (pkg_key, vuln_count, fetched_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(pkg_key) DO UPDATE SET vuln_count = excluded.vuln_count, fetched_at = excluded.fetched_at",
+                (pkg_key, len(parsed_ids), now),
+            )
+            total_links += len(parsed_ids)
+        conn.commit()
+        print(f"[+] Offline OSV/GHSA matched {total_links} advisory link(s) across {len(unique_pkgs)} package(s).")
+        return total_links
+
+    if offline:
+        return 0
+
+    ttl_secs = max(0, int(cache_ttl_days)) * 86400
+    to_fetch = []
+    for pkg_key in sorted(unique_pkgs):
+        if refresh:
+            to_fetch.append(pkg_key)
+            continue
+        row = cursor.execute("SELECT fetched_at FROM osv_cache_meta WHERE pkg_key = ?", (pkg_key,)).fetchone()
+        if not row or (now - int(row[0] or 0)) > ttl_secs:
+            to_fetch.append(pkg_key)
+
+    cached_cnt = len(unique_pkgs) - len(to_fetch)
+    if cached_cnt:
+        print(f"[*] Reusing cached OSV.dev/GHSA results for {cached_cnt} package(s).")
+    if to_fetch:
+        print(f"[*] Querying OSV.dev/GHSA API (free, no key) for {len(to_fetch)} OSS package(s)...")
+        for idx, pkg_key in enumerate(to_fetch, 1):
+            eco, pkg_name, ver = unique_pkgs[pkg_key]
+            try:
+                data = _http_post_json(
+                    OSV_API_URL,
+                    {"version": ver, "package": {"name": pkg_name, "ecosystem": eco}},
+                    timeout=20,
+                )
+                vulns = (data or {}).get("vulns") or []
+                cursor.execute("DELETE FROM osv_vuln_map WHERE pkg_key = ?", (pkg_key,))
+                parsed_ids = set()
+                for v in vulns:
+                    parsed = parse_osv_vuln(v)
+                    if parsed:
+                        upsert_cve_catalog(cursor, parsed, advisory_source="OSV/GHSA")
+                        cursor.execute("INSERT OR IGNORE INTO osv_vuln_map (pkg_key, cve_id) VALUES (?, ?)", (pkg_key, parsed["cve_id"]))
+                        parsed_ids.add(parsed["cve_id"])
+                cursor.execute(
+                    "INSERT INTO osv_cache_meta (pkg_key, vuln_count, fetched_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(pkg_key) DO UPDATE SET vuln_count = excluded.vuln_count, fetched_at = excluded.fetched_at",
+                    (pkg_key, len(parsed_ids), int(time.time())),
+                )
+                conn.commit()
+                total_links += len(parsed_ids)
+                print(f"    [{idx}/{len(to_fetch)}] OSV {pkg_key} -> {len(parsed_ids)} advisory(ies)")
+            except Exception as exc:
+                print(f"    [{idx}/{len(to_fetch)}] [!] OSV failed {pkg_key}: {exc}")
+            if idx < len(to_fetch):
+                time.sleep(0.2)
+    return total_links
+
+
+# ==========================================
+# FIRST.ORG EPSS (EXPLOIT PREDICTION SCORING)
+# ==========================================
+def sync_epss_scores(conn, cache_dir, epss_file=None, offline=False, refresh=False):
+    """
+    Stream FIRST.org daily EPSS CSV (.csv or .csv.gz) and store scores ONLY for CVEs present
+    in `cve_catalog` or `asset_cves` (keeps SQLite fast and tiny!), then apply to both tables.
+    """
+    cache_path = Path(cache_dir) / "epss_scores.csv.gz"
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+
+    target_cves = {
+        r[0].upper() for r in conn.execute(
+            "SELECT cve_id FROM cve_catalog WHERE cve_id LIKE 'CVE-%' "
+            "UNION SELECT cve_id FROM asset_cves WHERE cve_id LIKE 'CVE-%'"
+        ).fetchall()
+    }
+    if not target_cves:
+        return 0
+
+    src_path = None
+    if epss_file:
+        src_path = Path(epss_file)
+        print(f"[*] Loading FIRST.org EPSS scores from local file: {src_path}")
+    elif not refresh and cache_path.is_file():
+        age_secs = time.time() - cache_path.stat().st_mtime
+        if offline or age_secs < 86400:
+            src_path = cache_path
+            print(f"[*] Using cached FIRST.org EPSS ({cache_path.name}, age {int(age_secs // 3600)}h)")
+
+    if src_path is None:
+        if offline:
+            print("[*] --offline: reusing existing EPSS scores in SQLite.")
+        else:
+            print("[*] Downloading latest FIRST.org EPSS daily feed (~2MB gzip)...")
+            try:
+                req = urllib.request.Request(EPSS_CSV_GZ_URL, headers={"User-Agent": USER_AGENT})
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    cache_path.write_bytes(resp.read())
+                src_path = cache_path
+            except Exception as exc:
+                print(f"[!] Failed to download EPSS feed ({exc}); continuing with existing DB scores.")
+
+    loaded = 0
+    if src_path and src_path.is_file():
+        opener = gzip.open if str(src_path).endswith(".gz") else open
+        score_date = ""
+        rows_to_upsert = []
+        with opener(src_path, "rt", encoding="utf-8", errors="replace", newline="") as fh:
+            for line in fh:
+                if line.startswith("#"):
+                    if "score_date:" in line:
+                        score_date = line.split("score_date:", 1)[1].strip()[:10]
+                    continue
+                if line.lower().startswith("cve,"):
+                    continue
+                parts = line.strip().split(",")
+                if len(parts) < 3:
+                    continue
+                cid = parts[0].strip().upper()
+                if cid not in target_cves:
+                    continue
+                try:
+                    sc = float(parts[1])
+                    pct = float(parts[2])
+                except ValueError:
+                    continue
+                rows_to_upsert.append((cid, sc, pct, score_date))
+
+        cursor = conn.cursor()
+        cursor.executemany(
+            """
+            INSERT INTO epss_scores (cve_id, epss_score, epss_percentile, score_date)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(cve_id) DO UPDATE SET
+                epss_score = excluded.epss_score,
+                epss_percentile = excluded.epss_percentile,
+                score_date = excluded.score_date
+            """,
+            rows_to_upsert,
+        )
+        loaded = len(rows_to_upsert)
+
+    # Apply EPSS scores onto `cve_catalog` and `asset_cves`
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        UPDATE cve_catalog
+        SET
+            epss_score = COALESCE((SELECT e.epss_score FROM epss_scores e WHERE e.cve_id = cve_catalog.cve_id), epss_score, 0.0),
+            epss_percentile = COALESCE((SELECT e.epss_percentile FROM epss_scores e WHERE e.cve_id = cve_catalog.cve_id), epss_percentile, 0.0)
+        """
+    )
+    cursor.execute(
+        """
+        UPDATE asset_cves
+        SET
+            epss_score = COALESCE((SELECT e.epss_score FROM epss_scores e WHERE e.cve_id = asset_cves.cve_id), epss_score, 0.0),
+            epss_percentile = COALESCE((SELECT e.epss_percentile FROM epss_scores e WHERE e.cve_id = asset_cves.cve_id), epss_percentile, 0.0)
+        """
+    )
+    conn.commit()
+    print(f"[+] Applied FIRST.org EPSS probability scores to {loaded} matched CVE(s).")
+    return loaded
 
 
 def fetch_nvd_cves_for_cpe(cpe23, api_key=None, include_disputed=False):
@@ -627,6 +1003,15 @@ def enrich_database(
     cache_ttl_days=7,
     kev_file=None,
     local_nvd_json=None,
+    epss_file=None,
+    refresh_epss=False,
+    skip_epss=False,
+    local_osv_json=None,
+    refresh_osv=False,
+    skip_osv=False,
+    exploitdb_csv=None,
+    refresh_exploitdb=False,
+    skip_exploitdb=False,
     include_unversioned=False,
     services_only=False,
     include_broad_cpes=False,
@@ -634,7 +1019,7 @@ def enrich_database(
     include_disputed=False,
     min_cvss=0.0,
 ):
-    """Run full multi-source CPE -> CVE + CISA KEV + Nuclei-verified CVE enrichment on `db_path`."""
+    """Run full multi-source CPE -> NVD + OSV/GHSA + CISA KEV + FIRST.org EPSS + Exploit-DB enrichment."""
     cache_dir = Path(cache_dir) if cache_dir else (Path(db_path).resolve().parent / "cve_cache")
     api_key = api_key or os.environ.get("NVD_API_KEY")
 
@@ -706,6 +1091,20 @@ def enrich_database(
                     if idx < len(to_fetch):
                         time.sleep(delay)
 
+        # 3b. Query OSV.dev / GHSA for modern OSS/web stacks (Grafana, WordPress, jQuery, Docker, Python, etc.)
+        osv_obs = []
+        if not skip_osv:
+            osv_obs = collect_osv_observations(asset_cpe_rows)
+            if osv_obs:
+                sync_osv_advisories(
+                    conn,
+                    osv_obs,
+                    offline=offline,
+                    refresh=refresh_osv,
+                    cache_ttl_days=cache_ttl_days,
+                    local_osv_json=local_osv_json,
+                )
+
         # 4. Cross-join `cve_catalog` with `cisa_kev` so even previously cached CVEs get latest KEV flags
         cursor.execute(
             """
@@ -728,26 +1127,58 @@ def enrich_database(
             cves = cursor.execute(
                 """
                 SELECT c.cve_id, c.cvss_score, c.severity, c.is_kev, c.kev_ransomware,
-                       c.description, c.kev_action, c.reference_url
+                       c.description, c.kev_action, c.reference_url, COALESCE(c.advisory_source, 'NVD')
                 FROM cpe_cve_map m
                 JOIN cve_catalog c ON m.cve_id = c.cve_id
                 WHERE m.cpe23 = ? AND c.cvss_score >= ?
                 """,
                 (cpe23, float(min_cvss)),
             ).fetchall()
-            for cve_id, score, sev, is_kev, kev_rw, desc, kev_act, ref_url in cves:
+            for cve_id, score, sev, is_kev, kev_rw, desc, kev_act, ref_url, adv_src in cves:
                 cursor.execute(
                     """
                     INSERT OR IGNORE INTO asset_cves (
                         ip, ip_int, subnet, hostname, port, service_info, cpe22, cpe23,
-                        cve_id, cvss_score, severity, is_kev, kev_ransomware,
+                        cve_id, cvss_score, severity, is_kev, kev_ransomware, advisory_source,
                         description, kev_action, reference_url, source, enriched_ts
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         ip, ip_int, subnet, hostname, port, svc_info, cpe22, cpe23,
-                        cve_id, score, sev, is_kev, kev_rw,
+                        cve_id, score, sev, is_kev, kev_rw, adv_src,
                         desc, kev_act, ref_url, source, now_ms,
+                    ),
+                )
+                if cursor.rowcount:
+                    inserted += 1
+                    if host_id:
+                        fts_by_host.setdefault(host_id, set()).add(cve_id)
+
+        # 5b. Materialize OSV.dev / GHSA advisories mapped to detected packages
+        for ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe22, cpe23, source, eco, pkg_name, ver, pkg_key in osv_obs:
+            osv_cves = cursor.execute(
+                """
+                SELECT c.cve_id, c.cvss_score, c.severity, c.is_kev, c.kev_ransomware,
+                       c.description, c.kev_action, c.reference_url, COALESCE(c.advisory_source, 'OSV/GHSA')
+                FROM osv_vuln_map m
+                JOIN cve_catalog c ON m.cve_id = c.cve_id
+                WHERE m.pkg_key = ? AND c.cvss_score >= ?
+                """,
+                (pkg_key, float(min_cvss)),
+            ).fetchall()
+            for cve_id, score, sev, is_kev, kev_rw, desc, kev_act, ref_url, adv_src in osv_cves:
+                cursor.execute(
+                    """
+                    INSERT OR IGNORE INTO asset_cves (
+                        ip, ip_int, subnet, hostname, port, service_info, cpe22, cpe23,
+                        cve_id, cvss_score, severity, is_kev, kev_ransomware, advisory_source,
+                        description, kev_action, reference_url, source, enriched_ts
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        ip, ip_int, subnet, hostname, port, svc_info, cpe22, cpe23,
+                        cve_id, score, sev, is_kev, kev_rw, adv_src,
+                        desc, kev_act, ref_url, f"osv:{source}", now_ms,
                     ),
                 )
                 if cursor.rowcount:
@@ -783,14 +1214,14 @@ def enrich_database(
                 """
                 INSERT OR IGNORE INTO asset_cves (
                     ip, ip_int, subnet, hostname, port, service_info, cpe22, cpe23,
-                    cve_id, cvss_score, severity, is_kev, kev_ransomware,
+                    cve_id, cvss_score, severity, is_kev, kev_ransomware, advisory_source,
                     description, kev_action, reference_url, source, enriched_ts
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     hit["ip"], hit["ip_int"], hit["subnet"], hit["hostname"], hit["port"],
                     f"Nuclei: {hit['template_name'] or hit['template_id']}", "", f"nuclei:{hit['template_id']}",
-                    cid, score, sev, is_kev, kev_rw, desc, kev_act, ref_url, "nuclei-verified", now_ms,
+                    cid, score, sev, is_kev, kev_rw, "Nuclei", desc, kev_act, ref_url, "nuclei-verified", now_ms,
                 ),
             )
             if cursor.rowcount:
@@ -806,6 +1237,22 @@ def enrich_database(
 
         conn.commit()
 
+        # 7. Enrich with FIRST.org EPSS exploitation probability scores
+        if not skip_epss:
+            sync_epss_scores(conn, cache_dir, epss_file=epss_file, offline=offline, refresh=refresh_epss)
+
+        # 8. Cross-reference local Exploit-DB / searchsploit files_exploits.csv
+        if not skip_exploitdb:
+            enrich_exploitdb(
+                db_path=db_path,
+                cache_dir=cache_dir,
+                exploitdb_csv=exploitdb_csv,
+                offline=offline,
+                refresh=refresh_exploitdb,
+                cache_ttl_days=cache_ttl_days,
+                conn=conn,
+            )
+
         # Print concise posture summary
         stats = cursor.execute(
             """
@@ -814,6 +1261,8 @@ def enrich_database(
                 COUNT(DISTINCT cve_id) AS unique_cves,
                 COUNT(DISTINCT ip) AS vuln_hosts,
                 SUM(CASE WHEN is_kev = 1 THEN 1 ELSE 0 END) AS kev_hits,
+                SUM(CASE WHEN has_public_exploit = 1 THEN 1 ELSE 0 END) AS edb_hits,
+                SUM(CASE WHEN epss_score >= 0.50 THEN 1 ELSE 0 END) AS high_epss,
                 SUM(CASE WHEN severity = 'CRITICAL' THEN 1 ELSE 0 END) AS crit,
                 SUM(CASE WHEN severity = 'HIGH' THEN 1 ELSE 0 END) AS high,
                 SUM(CASE WHEN severity = 'MEDIUM' THEN 1 ELSE 0 END) AS med,
@@ -821,10 +1270,11 @@ def enrich_database(
             FROM asset_cves
             """
         ).fetchone()
-        total, uniq, vhosts, kevs, crit, high, med, low = [int(x or 0) for x in stats]
+        total, uniq, vhosts, kevs, edb_hits, high_epss, crit, high, med, low = [int(x or 0) for x in stats]
         print(
             f"[SUCCESS] Enriched {vhosts} vulnerable asset(s): {total} finding(s) ({uniq} unique CVEs) | "
-            f"CISA KEV={kevs} | CRITICAL={crit}, HIGH={high}, MEDIUM={med}, LOW={low}"
+            f"CISA KEV={kevs} | Exploit-DB={edb_hits} | High EPSS(>=50%)={high_epss} | "
+            f"CRITICAL={crit}, HIGH={high}, MEDIUM={med}, LOW={low}"
         )
         return {
             "unique_cpes": len(unique_cpes),
@@ -832,6 +1282,8 @@ def enrich_database(
             "unique_cves": uniq,
             "vulnerable_hosts": vhosts,
             "kev_hits": kevs,
+            "exploitdb_hits": edb_hits,
+            "high_epss": high_epss,
             "critical": crit,
             "high": high,
             "medium": med,
@@ -852,9 +1304,18 @@ def main():
     parser.add_argument("--offline", action="store_true", help="Zero outbound HTTP calls; use cached SQLite CPE->CVE maps & cached CISA KEV only.")
     parser.add_argument("--kev-file", default=None, help="Path to a local CISA known_exploited_vulnerabilities.json file.")
     parser.add_argument("--local-nvd-json", default=None, help="Path to local NVD JSON 2.0 file or folder (.json/.json.gz) for air-gapped enrichment.")
+    parser.add_argument("--epss-file", default=None, help="Path to local FIRST.org EPSS CSV (.csv or .csv.gz) file.")
+    parser.add_argument("--local-osv-json", default=None, help="Path to local OSV.dev JSON fixture/cache file for air-gapped enrichment.")
+    parser.add_argument("--exploitdb-csv", default=None, help="Explicit path to local Exploit-DB / searchsploit files_exploits.csv.")
     parser.add_argument("--refresh-kev", action="store_true", help="Force re-download of CISA KEV catalog.")
     parser.add_argument("--refresh-cpes", action="store_true", help="Ignore CPE cache TTL and re-query NVD for all CPEs.")
-    parser.add_argument("--cache-ttl-days", type=int, default=7, help="Days to reuse cached NVD results per unique CPE.")
+    parser.add_argument("--refresh-epss", action="store_true", help="Force re-download of FIRST.org EPSS daily feed.")
+    parser.add_argument("--refresh-osv", action="store_true", help="Ignore OSV.dev cache TTL and re-query OSS packages.")
+    parser.add_argument("--refresh-exploitdb", action="store_true", help="Force re-download of cached Exploit-DB files_exploits.csv.")
+    parser.add_argument("--skip-epss", action="store_true", help="Skip FIRST.org EPSS probability enrichment.")
+    parser.add_argument("--skip-osv", action="store_true", help="Skip OSV.dev / GHSA open-source advisory enrichment.")
+    parser.add_argument("--skip-exploitdb", action="store_true", help="Skip local Exploit-DB / searchsploit cross-referencing.")
+    parser.add_argument("--cache-ttl-days", type=int, default=7, help="Days to reuse cached NVD/OSV/Exploit-DB results.")
     parser.add_argument("--min-cvss", type=float, default=0.0, help="Only store findings with CVSS >= this threshold (e.g. 4.0).")
     parser.add_argument("--services-only", action="store_true", help="Skip OS-fingerprint CPEs completely; enrich only service, HTTP/SMB NSE, WhatWeb, and Nuclei detections.")
     parser.add_argument("--include-unversioned", action="store_true", help="Also query CPEs lacking a version string (noisy; off by default).")
@@ -873,6 +1334,15 @@ def main():
         cache_ttl_days=args.cache_ttl_days,
         kev_file=args.kev_file,
         local_nvd_json=args.local_nvd_json,
+        epss_file=args.epss_file,
+        refresh_epss=args.refresh_epss,
+        skip_epss=args.skip_epss,
+        local_osv_json=args.local_osv_json,
+        refresh_osv=args.refresh_osv,
+        skip_osv=args.skip_osv,
+        exploitdb_csv=args.exploitdb_csv,
+        refresh_exploitdb=args.refresh_exploitdb,
+        skip_exploitdb=args.skip_exploitdb,
         include_unversioned=args.include_unversioned,
         services_only=args.services_only,
         include_broad_cpes=args.include_broad_cpes,

@@ -487,10 +487,50 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
         self.assertIn("50.00% done", tail)
 
     def test_organic_cli_force_overwrite_flag(self):
-        args = organicScan.build_arg_parser().parse_args(["-L", "foo.txt", "-f", "--firewall-friendly", "--subnet-batch", "4"])
+        args = organicScan.build_arg_parser().parse_args([
+            "-L", "foo.txt", "-f", "--firewall-friendly", "--subnet-batch", "4",
+            "--nuclei", "--nuclei-tags", "tech,panel", "--nuclei-rate-limit", "15",
+        ])
         self.assertTrue(args.force_overwrite)
         self.assertTrue(args.firewall_friendly)
         self.assertEqual(args.subnet_batch, 4)
+        self.assertTrue(args.nuclei)
+        self.assertEqual(args.nuclei_tags, "tech,panel")
+        self.assertEqual(args.nuclei_rate_limit, 15)
+
+    def test_phase6c_nuclei_command_construction_and_safety_flags(self):
+        recorded = []
+
+        def fake_run(cmd, cwd=None, check=False, description="", capture_output=True):
+            recorded.append(cmd)
+            out_idx = cmd.index("-o") + 1
+            Path(cmd[out_idx]).write_text('{"template-id":"proxmox-detect","extracted-results":["9.2"]}\n')
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(VibeScan, "run_command", side_effect=fake_run):
+            wt = {"ip": "192.168.99.10", "port": 8006, "scheme": "https", "url": "https://192.168.99.10:8006"}
+            url, status, fname = VibeScan.run_nuclei(
+                wt, Path(tmpdir), "lab",
+                tags="tech,panel,misconfig,exposure",
+                severity="info,low,medium,high,critical",
+                rate_limit=20,
+            )
+            self.assertEqual(status, "success")
+            self.assertEqual(url, "https://192.168.99.10:8006")
+            self.assertIn("phase6_nuclei_HOST_192-168-99-10_Port8006.jsonl", fname)
+            cmd = recorded[0]
+            self.assertEqual(cmd[0], "nuclei")
+            self.assertIn("-no-interactsh", cmd)
+            self.assertIn("-jsonl", cmd)
+            self.assertIn("-etags", cmd)
+            self.assertIn("dos,fuzz,intrusive,brute-force", cmd)
+            self.assertIn("20", cmd)
+
+            # Second run without force_overwrite skips cleanly
+            _, status2, _ = VibeScan.run_nuclei(wt, Path(tmpdir), "lab")
+            self.assertEqual(status2, "skipped_exists")
+            self.assertEqual(len(recorded), 1)
 
 
 if __name__ == "__main__":

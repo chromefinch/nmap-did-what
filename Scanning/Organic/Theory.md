@@ -105,10 +105,11 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 5. **Phase 5 — Batched targeted NSE (thread pool, `-j` workers):**
    - Streams Phase 4 XMLs with `ET.iterparse` (`elem.clear()` per host) and groups matched services **by IP**.
    - Runs **one** `nmap` invocation per host across all matched ports and deduplicated NSE scripts (`{title}_phase5_NSE_HOST_{ip}.xml`) rather than spawning a separate process per port.
-6. **Phase 6 — Web Fingerprinting & Checks (opt-in via `--web-enum`, `--whatweb`, or `--nikto`):**
+6. **Phase 6 — Web Fingerprinting & Checks (opt-in via `--web-enum`, `--whatweb`, `--nikto`, or `--nuclei`):**
    - `extract_web_targets()` filters Phase 4 services strictly to HTTP/HTTPS services (skipping non-web TLS ports like `ssl/ldap`, `ssl/imap`, `ssl/smtp`).
    - **Phase 6a (WhatWeb):** `--aggression 1 --open-timeout 10 --read-timeout 15 --no-errors --log-json=<file>` -> `{title}_phase6_whatweb_HOST_{ip}_Port{port}.json`.
    - **Phase 6b (Nikto):** `-h <url> -Format json -output <file> -maxtime <3m> -timeout 5 -Tuning 123b -nointeractive` with capped concurrency (`--nikto-workers 4`) -> `{title}_phase6_nikto_HOST_{ip}_Port{port}.json`.
+   - **Phase 6c (Nuclei):** `-u <url> -tags tech,panel,misconfig,exposure -etags dos,fuzz,intrusive,brute-force -severity info,low,medium,high,critical -rl 25 -timeout 10 -retries 1 -jsonl -no-interactsh -o <file>` with capped concurrency (`--nuclei-workers 4`) -> `{title}_phase6_nuclei_HOST_{ip}_Port{port}.jsonl`.
    - **Bounded batching (`--subnet-batch N`, default `1`):** Defaults to `1` `/24` at a time so massive `/8` campaigns finish Phases 1–6 per subnet without going stale; passing `--subnet-batch 3..6` pools Phases 4–6 across small fresh windows of sparse VLANs to keep worker threads utilized.
 
 ## 3. Live Progress & Terminal Visualization
@@ -133,7 +134,7 @@ Phase 4/5 XMLs, Phase 6 WhatWeb/Nikto JSONs, and optional Nuclei JSONLs are batc
 
 ## 5. Verification & Unit Tests
 
-Run offline unit tests (25 scanner tests + 14 data/enricher tests) covering all parsers (including `Timestamp:`-prefixed Masscan `-oG` output), privilege-aware engine resolution, RFC1918 guards, DNS zone pruning, Phase 1 unioning, `--firewall-friendly` host-discovery-first pacing & Reject-storm filtering, batched Phase 5 NSE, Phase 6 WhatWeb/Nikto command generation, live progress parsers, multi-source intelligence extraction, and false-positive suppression:
+Run offline unit tests (26 scanner tests + 17 data/enricher tests) covering all parsers (including `Timestamp:`-prefixed Masscan `-oG` output), privilege-aware engine resolution, RFC1918 guards, DNS zone pruning, Phase 1 unioning, `--firewall-friendly` host-discovery-first pacing & Reject-storm filtering, batched Phase 5 NSE, Phase 6 WhatWeb/Nikto/Nuclei command generation, live progress parsers, multi-source intelligence extraction, Exploit-DB, EPSS, OSV/GHSA, and false-positive suppression:
 
 ```bash
 python3 -m unittest discover -s Scanning/Organic -p 'test_*.py' -v

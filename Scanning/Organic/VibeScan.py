@@ -983,13 +983,64 @@ def run_nikto(web_target, output_dir_path, sanitized_scan_title_as_prefix, maxti
         return url, "failed", str(exc)
 
 
+def run_nuclei(
+    web_target,
+    output_dir_path,
+    sanitized_scan_title_as_prefix,
+    tags="tech,panel,misconfig,exposure",
+    severity="info,low,medium,high,critical",
+    rate_limit=25,
+    timeout=10,
+    force_overwrite=False,
+):
+    """Run Nuclei (non-destructive tech/panel/misconfig/exposure templates, no OOB interactsh)
+    against one web target, outputting JSONL for UnifiedSecurityImporter.py."""
+    ip = web_target["ip"]
+    port = web_target["port"]
+    url = web_target["url"]
+    ip_sanitized = ip.replace(":", "_").replace(".", "-")
+    out_file = output_dir_path / f"{sanitized_scan_title_as_prefix}_phase6_nuclei_HOST_{ip_sanitized}_Port{port}.jsonl"
+
+    if not force_overwrite and out_file.exists() and out_file.stat().st_size > 0:
+        return url, "skipped_exists", "Output exists"
+    if force_overwrite and out_file.exists():
+        out_file.unlink()
+
+    cmd = [
+        "nuclei",
+        "-u", url,
+        "-etags", "dos,fuzz,intrusive,brute-force",
+        "-rl", str(max(1, int(rate_limit))),
+        "-timeout", str(max(1, int(timeout))),
+        "-retries", "1",
+        "-jsonl",
+        "-o", str(out_file),
+        "-silent",
+        "-no-color",
+        "-no-interactsh",
+    ]
+    if tags and str(tags).lower() != "all":
+        cmd.extend(["-tags", str(tags)])
+    if severity and str(severity).lower() != "all":
+        cmd.extend(["-severity", str(severity)])
+
+    try:
+        run_command(cmd, cwd=str(output_dir_path), check=False, description=f"Phase 6c (Nuclei): {url}", capture_output=True)
+        if out_file.exists() and out_file.stat().st_size > 0:
+            return url, "success", out_file.name
+        return url, "empty", "No JSONL findings written"
+    except Exception as exc:
+        return url, "failed", str(exc)
+
+
 def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_dir_path, sanitized_scan_title, smb_creds, source_name="Phase 3"):
-    """Execute Phase 4 (DeepScan), Phase 5 (Batched NSE), and Phase 6 (WhatWeb/Nikto) over a set of live IPs."""
+    """Execute Phase 4 (DeepScan), Phase 5 (Batched NSE), and Phase 6 (WhatWeb/Nikto/Nuclei) over a set of live IPs."""
     summary = {
         "phase4_summary": {'success': 0, 'skipped_exists': 0, 'skipped_no_ports': 0, 'warning_down': 0, 'failed': 0},
         "phase5_summary": {'success': 0, 'skipped_exists': 0, 'skipped_no_script': 0, 'failed': 0},
         "phase6_whatweb_summary": {'success': 0, 'skipped_exists': 0, 'empty': 0, 'failed': 0},
         "phase6_nikto_summary": {'success': 0, 'skipped_exists': 0, 'empty': 0, 'failed': 0},
+        "phase6_nuclei_summary": {'success': 0, 'skipped_exists': 0, 'empty': 0, 'failed': 0},
     }
 
     # --- Phase 4: Deep Service Scan ---
@@ -1066,10 +1117,11 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
     else:
         print_yellow("    Skipping Phase 5: No services identified from Phase 4.")
 
-    # --- Phase 6: Web Enumeration (WhatWeb & Nikto, opt-in) ---
+    # --- Phase 6: Web Enumeration (WhatWeb, Nikto & Nuclei, opt-in) ---
     want_whatweb = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "whatweb", False))
     want_nikto = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nikto", False))
-    if want_whatweb or want_nikto:
+    want_nuclei = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nuclei", False))
+    if want_whatweb or want_nikto or want_nuclei:
         web_targets = extract_web_targets(all_detected_services)
         if not web_targets:
             print_yellow("\n[+] Phase 6: No HTTP/HTTPS web services found.")
@@ -1139,6 +1191,47 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                                 hb.mark_done(url)
                     print_blue("    Phase 6b (Nikto) Summary: " + ", ".join(
                         f"{k}={v}" for k, v in summary["phase6_nikto_summary"].items() if v > 0
+                    ))
+
+            if want_nuclei:
+                if not shutil.which("nuclei"):
+                    if not getattr(cli_args, "_warned_missing_nuclei", False):
+                        print_yellow("    [!] Nuclei not found on PATH; gracefully skipping Phase 6c.")
+                        setattr(cli_args, "_warned_missing_nuclei", True)
+                else:
+                    nuclei_tags = getattr(cli_args, "nuclei_tags", "tech,panel,misconfig,exposure")
+                    nuclei_sev = getattr(cli_args, "nuclei_severity", "info,low,medium,high,critical")
+                    nuclei_rl = int(getattr(cli_args, "nuclei_rate_limit", 25))
+                    nuclei_workers = min(max(1, int(getattr(cli_args, "nuclei_workers", 4))), len(web_targets))
+                    print_blue(
+                        f"    Phase 6c (Nuclei): scanning {len(web_targets)} URL(s) "
+                        f"({nuclei_workers} threads, tags={nuclei_tags}, rl={nuclei_rl}/s)..."
+                    )
+                    with PhaseHeartbeat("Phase 6c Nuclei", len(web_targets)) as hb, \
+                         ThreadPoolExecutor(max_workers=nuclei_workers) as executor:
+                        def _nu_task(wt):
+                            hb.mark_active(wt["url"])
+                            return run_nuclei(
+                                wt, main_output_dir_path, sanitized_scan_title,
+                                tags=nuclei_tags,
+                                severity=nuclei_sev,
+                                rate_limit=nuclei_rl,
+                                force_overwrite=cli_args.force_overwrite,
+                            )
+
+                        futs = {executor.submit(_nu_task, wt): wt["url"] for wt in web_targets}
+                        for fut in as_completed(futs):
+                            url = futs[fut]
+                            try:
+                                _, status, _ = fut.result()
+                                summary["phase6_nuclei_summary"][status] = summary["phase6_nuclei_summary"].get(status, 0) + 1
+                            except Exception as e:
+                                log.error(f"Phase 6c Nuclei err ({url}): {e}")
+                                summary["phase6_nuclei_summary"]["failed"] += 1
+                            finally:
+                                hb.mark_done(url)
+                    print_blue("    Phase 6c (Nuclei) Summary: " + ", ".join(
+                        f"{k}={v}" for k, v in summary["phase6_nuclei_summary"].items() if v > 0
                     ))
 
     return summary
@@ -1527,7 +1620,7 @@ def main():
     parser.add_argument("--smb-pass", help="Password for SMB/MSSQL NSE scripts.")
     parser.add_argument("--smb-domain", help="Domain for SMB/MSSQL NSE scripts.")
     parser.add_argument("--web-enum", action="store_true",
-                        help="Phase 6: run both WhatWeb and Nikto against discovered HTTP/HTTPS services.")
+                        help="Phase 6: run WhatWeb, Nikto, and Nuclei (gracefully skips any missing binary) against discovered HTTP/HTTPS services.")
     parser.add_argument("--whatweb", action="store_true",
                         help="Phase 6a: run WhatWeb (aggression 1) against discovered HTTP/HTTPS services.")
     parser.add_argument("--nikto", action="store_true",
@@ -1538,6 +1631,16 @@ def main():
                         help="Nikto -Tuning categories (default: 123b = files/misconfig/info/software; 'all' for full).")
     parser.add_argument("--nikto-workers", type=int, default=4,
                         help="Max concurrent Nikto workers (kept conservative for routers/embedded devices).")
+    parser.add_argument("--nuclei", action="store_true",
+                        help="Phase 6c: run Nuclei (safe non-destructive tech/panel/misconfig/exposure templates) against discovered HTTP/HTTPS services.")
+    parser.add_argument("--nuclei-tags", default="tech,panel,misconfig,exposure",
+                        help="Nuclei -tags filter (default: tech,panel,misconfig,exposure; dos/fuzz/intrusive/brute-force always excluded).")
+    parser.add_argument("--nuclei-severity", default="info,low,medium,high,critical",
+                        help="Nuclei -severity filter (includes 'info' so tech/panel version detections are captured).")
+    parser.add_argument("--nuclei-rate-limit", type=int, default=25,
+                        help="Max requests/sec per Nuclei worker (default 25; firewall-friendly).")
+    parser.add_argument("--nuclei-workers", type=int, default=4,
+                        help="Max concurrent Nuclei workers (default 4).")
     parser.add_argument("--subnet-batch", type=int, default=1,
                         help="Number of /24s pooled together for Phases 4-6 (default 1 = strict per-/24 freshness).")
 

@@ -21,7 +21,7 @@ The toolkit consists of three integrated components:
    - **3. Web Attack Surface & Hygiene** (`WebAttackSurfaceDashboard.json`) — HTTP vs. HTTPS exposure, WhatWeb technology stack breakdown, repeating Nikto findings ("fix once, fix many"), TLS certificates, and HTTP headers/methods.
    - **4. Host Forensic Deep-Dive** (`HostDeepDiveDashboard.json`) — Single-host drill-down (reached by clicking any IP in Dashboards 1–3 & 5–7) showing identity/CPEs, host-specific quick-win remediations, CVEs & CISA KEV matches, EOL status, full Phase 4/5 NSE outputs, WhatWeb/Nikto findings, and historical port-change timeline.
    - **5. Exposed Management, VoIP, Printers & RTSP** (`ExposedManagementDashboard.json`) — Surfaces out-of-band BMCs (`iLO`, `iDRAC`, `IPMI`, `Redfish`), hypervisors (`vSphere`, `ESXi`, `Proxmox`), `RTSP`/IP cameras/NVRs, printers/MFPs, VoIP phones/PBX (`Avaya`, `SIP`), network gear/firewalls, NAS/UPS, and admin UIs, with a configurable **`Allowed Mgmt Subnets`** filter that flags any non-management VLAN exposure as a red **`VIOLATION`**.
-   - **6. CVE & CISA KEV Vulnerability Management** (`CveKevDashboard.json`) — Offline-friendly CPE→CVE enrichment (`data/cve_enricher.py`) combining NIST NVD CVSS scores with CISA's Known Exploited Vulnerabilities (KEV) & ransomware flags—zero extra scan packets sent to your hosts.
+   - **6. CVE, CISA KEV, Exploit-DB & EPSS** (`CveKevDashboard.json`) — Risk-prioritized vulnerability management (`data/cve_enricher.py` + `data/exploitdb_enricher.py`) combining **NIST NVD (`&isVulnerable`)**, **OSV.dev / GHSA**, **CISA KEV**, **FIRST.org EPSS** exploitation probability, and **local Exploit-DB / `searchsploit`** public exploit flags—zero extra scan packets sent to your hosts.
    - **7. Software & OS End-of-Life (endoflife.date)** (`EndOfLifeDashboard.json`) — Automated End-of-Life (`EOL`) and expiring (`EOL_SOON`) software/OS tracking (`data/eol_enricher.py`) powered by free no-auth `endoflife.date` lifecycle feeds across Nmap CPEs, banners, and WhatWeb stacks.
 
 ### Repository Layout
@@ -32,7 +32,8 @@ The toolkit consists of three integrated components:
 - **`Scanning/Organic/QuickStart.md`** & **`Theory.md`** — Scanning usage guide and theory reference.
 - **`data/UnifiedSecurityImporter.py`** — Batch XML/JSON-to-SQLite importer (`--dir`, `--nmap`, `--init`, plus `--whatweb` / `--nikto` / `--nuclei`).
 - **`data/intel_extractors.py`** — Shared false-positive filters (bogus `pve-api-daemon/3.0`, broad major-only CPEs, ambiguous OS guesses) and multi-source version extractors (HTTP/SMB NSE, WhatWeb `plugins_json`, Nuclei).
-- **`data/cve_enricher.py`** — Offline-friendly multi-source CPE 2.2→2.3 enrichment against **NIST NVD API v2.0 (`&isVulnerable`)** (or local NVD JSON feeds) + **CISA KEV** catalog + Nuclei-verified CVEs with SQLite caching (`--services-only` supported).
+- **`data/cve_enricher.py`** — Offline-friendly multi-source enrichment combining **NIST NVD API v2.0 (`&isVulnerable`)**, **OSV.dev / GHSA**, **CISA KEV**, **FIRST.org EPSS**, local **Exploit-DB**, and Nuclei-verified CVEs with SQLite caching (`--services-only` supported).
+- **`data/exploitdb_enricher.py`** — Standalone & integrated local **Exploit-DB / `searchsploit`** (`files_exploits.csv`) CVE cross-referencer elevating verified remote/webapp exploits into Dashboard #2 Quick Wins.
 - **`data/eol_enricher.py`** — Offline-friendly **endoflife.date** End-of-Life lifecycle enrichment across Nmap CPEs, HTTP/SMB NSE, WhatWeb, and Nuclei detections.
 - **`data/QuickStart.md`** & **`data/xml_Import_Unified.sh`** — Data pipeline recipes and shell import wrapper.
 - **`grafana-docker/docker-compose.yml`** — Grafana OSS container with `frser-sqlite-datasource` plugin and auto-provisioned datasource/dashboards.
@@ -49,7 +50,8 @@ The toolkit consists of three integrated components:
 - **Optional speed accelerators (recommended):**
   - **Masscan** (fastest `/8`–`/16` discovery & all-port sweeps with `sudo`): `brew install masscan` / `sudo apt install masscan`
   - **RustScan** (fast unprivileged all-port sweeps): `brew install rustscan`
-  - **WhatWeb & Nikto** (optional Phase 6 web checks via `--web-enum`): `brew install nikto` on macOS (missing `whatweb` is skipped gracefully while Nikto still runs) / `sudo apt install whatweb nikto` on Debian/Ubuntu
+  - **WhatWeb, Nikto & Nuclei** (optional Phase 6 web checks via `--web-enum` or `--whatweb`/`--nikto`/`--nuclei`): `brew install nikto nuclei` on macOS (missing `whatweb` is skipped gracefully) / `sudo apt install whatweb nikto` + ProjectDiscovery `nuclei` on Debian/Ubuntu
+  - **Exploit-DB / `searchsploit`** (optional local offline exploit index): `brew install exploitdb` / `sudo apt install exploitdb` (auto-cached from Exploit-DB GitLab CSV if not installed locally)
   - **dnspython** (faster zone-pruned DNS): `pip install dnspython`
 
 ### 2. Discover & Scan Private Subnets

@@ -49,13 +49,15 @@ nmap-did-what/
 ├── data/                                         # Ingestion, SQLite schema owner & offline-capable enrichers (pure stdlib)
 │   ├── UnifiedSecurityImporter.py                # Schema owner + single-transaction batch importer (Phase 4/5 XML, WhatWeb, Nikto, Nuclei)
 │   ├── intel_extractors.py                       # Shared false-positive filters & multi-source version extractors (HTTP/SMB NSE, WhatWeb, Nuclei)
-│   ├── cve_enricher.py                           # Multi-source CPE 2.2->2.3 + NIST NVD API v2.0 (&isVulnerable) / local JSON + CISA KEV enricher
+│   ├── cve_enricher.py                           # Multi-source NVD (&isVulnerable) + OSV.dev/GHSA + CISA KEV + FIRST.org EPSS + Exploit-DB enricher
+│   ├── exploitdb_enricher.py                     # Local Exploit-DB / searchsploit files_exploits.csv CVE cross-referencer
 │   ├── eol_enricher.py                           # endoflife.date OS/service/HTTP-NSE/WhatWeb/Nuclei End-of-Life (EOL) enricher
 │   ├── xml_Import_Unified.sh                     # Thin bash wrapper calling UnifiedSecurityImporter.py --dir
 │   ├── QuickStart.md                             # Data pipeline recipes, SQLite one-liners & cron automation
 │   ├── test_UnifiedSecurityImporter.py           # Offline unit tests (5 tests) for schema, Phase 4+5 merge, deltas, WhatWeb/Nikto
-│   ├── test_cve_enricher.py                      # Offline unit tests (3 tests) for CPE 2.2->2.3, CVSS, KEV, gzip NVD JSON & caching
-│   ├── test_eol_enricher.py                      # Offline unit tests (3 tests) for product mapping, cycle matching, EOL math & caching
+│   ├── test_cve_enricher.py                      # Offline unit tests (6 tests) for CPE/NVD/KEV/EPSS/OSV/GHSA & false-positive filters
+│   ├── test_exploitdb_enricher.py                # Offline unit tests (2 tests) for Exploit-DB CSV parsing & remote/verified priority
+│   ├── test_eol_enricher.py                      # Offline unit tests (4 tests) for product mapping, cycle matching, EOL math & Proxmox 3.0 filter
 │   └── nmap-to-sqlite.py / nmap-to-sqlite-NG.py / xml_Import*.sh  # Legacy importers (superseded by UnifiedSecurityImporter.py)
 │
 └── grafana-docker/                               # Self-hosted Grafana OSS + frser-sqlite-datasource stack
@@ -101,9 +103,10 @@ nmap-did-what/
   - **Phase 3 — Full TCP Port Discovery (`-p-`)**: Defaults to adaptive Nmap (`--max-retries 2`, `--defeat-rst-ratelimit`, `--initial-rtt-timeout 150ms`, `--max-rtt-timeout 400ms`, optional `--max-rate`/`--max-hostgroup`) for zero dropped ports on modern 1G LANs. Opt-in `--port-scanner masscan` (with per-host rate cap via `calc_safe_masscan_rate()`) or `--port-scanner rustscan` available for stateless/direct-L2 runs. Automatically falls back to `-sT` / `-sV -sC` when unprivileged.
   - **Phase 4 — Deep Service, OS & CPE Fingerprinting (`-A` / `-sV -sC`)**: Targets only discovered open ports per live host, producing `*_phase4_*.xml` with accurate OS matches, MAC/OUI vendor, service banners, and CPE 2.2 tags.
   - **Phase 5 — Targeted Service-Specific NSE Enumeration**: Batches all relevant security/inventory NSE scripts per host (e.g., `ssl-enum-ciphers`, `ssl-cert`, `ssh-auth-methods`, `ssh2-enum-algos`, `smb-protocols`, `smb-security-mode`, `smb-enum-shares`, `http-methods`, `http-headers`, `ftp-anon`, `mysql-empty-password`, `snmp-info`) into a single Nmap invocation per host (`*_phase5_NSE_*.xml`).
-  - **Phase 6 — Optional Web Enumeration (`--web-enum` / `--whatweb` / `--nikto`)**:
+  - **Phase 6 — Optional Web Enumeration (`--web-enum` / `--whatweb` / `--nikto` / `--nuclei`)**:
     - **6a WhatWeb**: Passive-leaning (`--aggression 1`) tech stack fingerprinting (`*_phase6_whatweb_*.json`). Missing `whatweb` binary emits a single warning and skips gracefully.
-    - **6b Nikto**: Bounded web hygiene checks (`-Tuning 123b -timeout 5 -maxtime 120s`, parallelized with `--nikto-workers`) outputting `*_phase6_nikto_*.json`.
+    - **6b Nikto**: Bounded web hygiene checks (`-Tuning 123b -timeout 5 -maxtime 3m`, parallelized with `--nikto-workers`) outputting `*_phase6_nikto_*.json`.
+    - **6c Nuclei**: Non-destructive tech/panel/misconfig/exposure checks (`-tags tech,panel,misconfig,exposure`, always excluding `-etags dos,fuzz,intrusive,brute-force`, `-no-interactsh` to prevent external OOB callbacks, `-rl 25`, `-jsonl`) outputting `*_phase6_nuclei_*.jsonl`. Missing `nuclei` binary warns once and skips gracefully.
 - **Execution & UX Contract**: Uses unbuffered binary `os.read()` in `run_command_live()`, thread-safe `PhaseHeartbeat` (`--stats-every 5s` Nmap progress parsing + Masscan progress parsing), and `start_new_session=True` so `Ctrl-C` kills the entire child process group cleanly with zero orphaned scanners.
 
 ### 3.3 Unified SQLite Importer & Schema Owner (`data/UnifiedSecurityImporter.py`)
@@ -122,13 +125,14 @@ nmap-did-what/
   - `v_search` — FTS5 full-text search index across host metadata, banners, scripts, and CVE IDs.
 - **Ingestion Contract**: `--dir` walks recursively (`rglob`), imports **all Phase 4 XMLs before Phase 5 XMLs**, deduplicates scans via `(start_time, command_line)`, merges Phase 5 NSE onto `assets.latest_host_id`, and commits in a single SQLite transaction with `PRAGMA journal_mode=WAL` and `busy_timeout`.
 
-### 3.4 CVE & CISA KEV Enricher (`data/cve_enricher.py`)
-- **Responsibility**: Map Nmap CPE 2.2 tags (`ports.cpe`, `assets.os_cpe`) to NIST NVD CVEs + CISA Known Exploited Vulnerabilities (KEV) with zero extra network traffic to scanned hosts.
+### 3.4 Multi-Source Vulnerability & Exploitability Enrichers (`data/cve_enricher.py` & `data/exploitdb_enricher.py`)
+- **Responsibility**: Enrich detected services/OSes with **NIST NVD (`&isVulnerable`)**, **OSV.dev / GHSA**, **CISA KEV**, **FIRST.org EPSS**, and **local Exploit-DB (`files_exploits.csv`)** with zero extra probe traffic to scanned hosts.
 - **Behavior**:
-  - Converts CPE 2.2 → CPE 2.3 and skips versionless wildcard CPEs by default (`--include-unversioned` opt-in) to prevent massive false-positive floods.
-  - Downloads and caches CISA KEV JSON (`data/cve_cache/cisa_kev.json`, 24h TTL) and queries NIST NVD API v2.0 once per unique uncached CPE (7-day SQLite TTL; polite 6.2s spacing without key, 0.65s with free `NVD_API_KEY`).
-  - Supports `--offline` (reuse cached SQLite/KEV only) and `--local-nvd-json` (`.json`/`.json.gz` air-gapped feeds).
-  - Rebuilds `asset_cves` cleanly on each run so patched/upgraded services automatically drop off the vulnerability queue, and indexes discovered CVE IDs into FTS5 `v_search`.
+  - Converts CPE 2.2 → CPE 2.3 (splitting OpenSSH `9.6p1` → `9.6:p1`), drops versionless/broad/bogus/ambiguous-OS CPEs, and drops NVD `Rejected`/`Disputed` CVEs by default.
+  - Queries **OSV.dev / GHSA** (`POST api.osv.dev/v1/query`, free/no key, 7-day SQLite cache) for modern OSS/web stacks (`Grafana`, `WordPress`, `jQuery`, `Bootstrap`, `Docker`, `Kubernetes`, `Nextcloud`, `Python`, `Node.js`, `OpenSSL`, `nginx`, `PHP`).
+  - Streams **FIRST.org EPSS** (`epss_scores-current.csv.gz`, 24h cache) line-by-line and stores scores *only* for CVEs present in SQLite (zero DB bloat).
+  - Cross-references **local Exploit-DB / `searchsploit`** (`files_exploits.csv`, auto-detecting Homebrew/Linux paths or caching from GitLab) to set `has_public_exploit`, `edb_ids`, `exploit_type` (`remote > webapps > local > dos`), and `exploit_verified`—automatically elevating verified remote/webapp exploits, CISA KEVs, and High EPSS (`>= 50%`) CVEs into Dashboard #2 Quick Wins as `CRITICAL`.
+  - Supports full air-gapped `--offline` execution (`--kev-file`, `--local-nvd-json`, `--epss-file`, `--local-osv-json`, `--exploitdb-csv`).
 
 ### 3.5 End-of-Life Lifecycle Enricher (`data/eol_enricher.py`)
 - **Responsibility**: Identify End-of-Life (`EOL`) and expiring (`EOL_SOON`, default ≤180 days) operating systems, network services, and web stacks via free no-auth `https://endoflife.date/api/<product>.json` feeds.

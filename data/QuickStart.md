@@ -10,7 +10,8 @@ This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatW
 |---|---|
 | `UnifiedSecurityImporter.py` | Batch-imports Phase 4/5 Nmap XMLs (merging Phase 5 NSE & `<hostscript>` SMB outputs cleanly) + Phase 6 WhatWeb/Nikto JSONs + optional Nuclei JSONL into SQLite. |
 | `intel_extractors.py` | Shared false-positive filters (bogus `pve-api-daemon/3.0`, broad major-only CPEs, ambiguous OS guesses) & multi-source version extractors (HTTP/SMB NSE, WhatWeb `plugins_json`, Nuclei). |
-| `cve_enricher.py` | Zero-dependency Python script that enriches Nmap CPEs, HTTP/SMB NSE, WhatWeb, and Nuclei findings with **NIST NVD (`&isVulnerable`)** + **CISA KEV** (cached locally in SQLite). |
+| `cve_enricher.py` | Zero-dependency Python script that enriches Nmap CPEs, HTTP/SMB NSE, WhatWeb, and Nuclei findings with **NIST NVD (`&isVulnerable`)**, **OSV.dev/GHSA**, **CISA KEV**, **FIRST.org EPSS**, and local **Exploit-DB** (cached locally in SQLite). |
+| `exploitdb_enricher.py` | Standalone or integrated local **Exploit-DB / `searchsploit`** (`files_exploits.csv`) cross-referencer flagging public & verified remote/webapp exploits. |
 | `eol_enricher.py` | Zero-dependency Python script that maps detected OSes, Nmap CPEs/service banners, and WhatWeb stacks to **endoflife.date** lifecycle feeds (free, no API key, cached in SQLite + JSON) to flag `EOL` and `EOL_SOON` software. |
 | `xml_Import_Unified.sh` | Thin shell wrapper around `UnifiedSecurityImporter.py --dir`. |
 | `test_*.py` | Offline unit test suites for importer, CVE/KEV enricher, and EOL enricher. |
@@ -90,6 +91,17 @@ python3 cve_enricher.py --db nmap_results.db --services-only --min-cvss 4.0
 
 # Refresh cached CPEs after upgrading to `&isVulnerable` + Disputed filtering
 python3 cve_enricher.py --db nmap_results.db --refresh-cpes
+
+# Run standalone local Exploit-DB / searchsploit cross-reference (auto-detects Homebrew/Linux CSV)
+python3 exploitdb_enricher.py --db nmap_results.db
+
+# Air-gapped run with local KEV + NVD + EPSS + OSV + Exploit-DB files
+python3 cve_enricher.py --db nmap_results.db --offline \
+  --kev-file /path/to/known_exploited_vulnerabilities.json \
+  --local-nvd-json /path/to/nvd_feeds_dir/ \
+  --epss-file /path/to/epss_scores-current.csv.gz \
+  --local-osv-json /path/to/osv_cache.json \
+  --exploitdb-csv /usr/share/exploitdb/files_exploits.csv
 
 # Air-gapped network using locally downloaded NVD JSON 2.0 (.json / .json.gz) + KEV JSON
 python3 cve_enricher.py --db nmap_results.db --offline \

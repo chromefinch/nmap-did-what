@@ -182,12 +182,17 @@ Every phase checks for existing output files before running. If you Ctrl-C a lon
 | `--phase3 SPEC` | `-p-` | Passed to VibeScan Phase 3 (e.g., `-p-`, `"--top-ports 5000"`, or `skip`). |
 | `--skip-ping-sweep` | off | Skip VibeScan Phase 2 (standard mode). |
 | `-j, --parallel-scans N` | `20` | VibeScan Phase 4/5/6a concurrent host workers. |
-| `--web-enum` | off | Phase 6: run both WhatWeb and Nikto against discovered HTTP/HTTPS services. |
+| `--web-enum` | off | Phase 6: run WhatWeb, Nikto, and Nuclei (gracefully skips any missing binary) against discovered HTTP/HTTPS services. |
 | `--whatweb` | off | Phase 6a: run WhatWeb (`--aggression 1`) on discovered HTTP/HTTPS services. |
 | `--nikto` | off | Phase 6b: run Nikto (`-Format json`) on discovered HTTP/HTTPS services. |
 | `--nikto-maxtime TIME` | `3m` | Max scan time per target URL for Nikto. |
 | `--nikto-tuning SPEC` | `123b` | Nikto `-Tuning` categories (`123b` = files/misconfig/info/software; `all` for every test). |
 | `--nikto-workers N` | `4` | Max concurrent Nikto workers. |
+| `--nuclei` | off | Phase 6c: run Nuclei (safe non-destructive `tech,panel,misconfig,exposure` templates, `-no-interactsh`, `-jsonl`) on HTTP/HTTPS services. |
+| `--nuclei-tags SPEC` | `tech,panel,misconfig,exposure` | Nuclei `-tags` filter (`dos,fuzz,intrusive,brute-force` are always excluded). |
+| `--nuclei-severity SPEC` | `info,low,medium,high,critical` | Nuclei `-severity` filter (includes `info` for tech/panel version extraction). |
+| `--nuclei-rate-limit N` | `25` | Max HTTP requests/sec per Nuclei worker. |
+| `--nuclei-workers N` | `4` | Max concurrent Nuclei workers. |
 | `--subnet-batch N` | `1` | `/24`s pooled together for Phases 4–6 (`1` = strict per-`/24` freshness for massive `/8` runs; `3`–`6` fills idle workers on sparse VLANs). |
 | `-o, --output-dir DIR` | `.` | Output directory (auto-created if missing). |
 | `--scan-title NAME` | auto | Prefix/title for VibeScan output files. |

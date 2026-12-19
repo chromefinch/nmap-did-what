@@ -503,7 +503,14 @@ def init_database(db_path="nmap_results.db", conn=None):
             is_kev INTEGER DEFAULT 0,
             kev_ransomware TEXT DEFAULT '',
             kev_due_date TEXT DEFAULT '',
-            kev_action TEXT DEFAULT ''
+            kev_action TEXT DEFAULT '',
+            epss_score REAL DEFAULT 0.0,
+            epss_percentile REAL DEFAULT 0.0,
+            has_public_exploit INTEGER DEFAULT 0,
+            edb_ids TEXT DEFAULT '',
+            exploit_type TEXT DEFAULT '',
+            exploit_verified INTEGER DEFAULT 0,
+            advisory_source TEXT DEFAULT 'NVD'
         );
 
         CREATE TABLE IF NOT EXISTS cpe_cache_meta (
@@ -516,6 +523,37 @@ def init_database(db_path="nmap_results.db", conn=None):
             cpe23 TEXT,
             cve_id TEXT,
             PRIMARY KEY(cpe23, cve_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS exploitdb_catalog (
+            edb_id INTEGER,
+            cve_id TEXT,
+            description TEXT DEFAULT '',
+            exploit_type TEXT DEFAULT '',
+            platform TEXT DEFAULT '',
+            verified INTEGER DEFAULT 0,
+            date_published TEXT DEFAULT '',
+            file_path TEXT DEFAULT '',
+            PRIMARY KEY(edb_id, cve_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS epss_scores (
+            cve_id TEXT PRIMARY KEY,
+            epss_score REAL DEFAULT 0.0,
+            epss_percentile REAL DEFAULT 0.0,
+            score_date TEXT DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS osv_cache_meta (
+            pkg_key TEXT PRIMARY KEY,
+            vuln_count INTEGER DEFAULT 0,
+            fetched_at INTEGER DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS osv_vuln_map (
+            pkg_key TEXT,
+            cve_id TEXT,
+            PRIMARY KEY(pkg_key, cve_id)
         );
 
         CREATE TABLE IF NOT EXISTS asset_cves (
@@ -533,6 +571,13 @@ def init_database(db_path="nmap_results.db", conn=None):
             severity TEXT DEFAULT 'UNKNOWN',
             is_kev INTEGER DEFAULT 0,
             kev_ransomware TEXT DEFAULT '',
+            epss_score REAL DEFAULT 0.0,
+            epss_percentile REAL DEFAULT 0.0,
+            has_public_exploit INTEGER DEFAULT 0,
+            edb_ids TEXT DEFAULT '',
+            exploit_type TEXT DEFAULT '',
+            exploit_verified INTEGER DEFAULT 0,
+            advisory_source TEXT DEFAULT 'NVD',
             description TEXT DEFAULT '',
             kev_action TEXT DEFAULT '',
             reference_url TEXT DEFAULT '',
@@ -595,7 +640,21 @@ def init_database(db_path="nmap_results.db", conn=None):
     _ensure_column(cursor, "nuclei_results", "extracted_results", "TEXT DEFAULT ''")
     _ensure_column(cursor, "nuclei_results", "cve_ids", "TEXT DEFAULT ''")
     _ensure_column(cursor, "nuclei_results", "import_ts", "INTEGER")
+    _ensure_column(cursor, "cve_catalog", "epss_score", "REAL DEFAULT 0.0")
+    _ensure_column(cursor, "cve_catalog", "epss_percentile", "REAL DEFAULT 0.0")
+    _ensure_column(cursor, "cve_catalog", "has_public_exploit", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "cve_catalog", "edb_ids", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "cve_catalog", "exploit_type", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "cve_catalog", "exploit_verified", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "cve_catalog", "advisory_source", "TEXT DEFAULT 'NVD'")
     _ensure_column(cursor, "asset_cves", "source", "TEXT DEFAULT 'nmap-cpe'")
+    _ensure_column(cursor, "asset_cves", "epss_score", "REAL DEFAULT 0.0")
+    _ensure_column(cursor, "asset_cves", "epss_percentile", "REAL DEFAULT 0.0")
+    _ensure_column(cursor, "asset_cves", "has_public_exploit", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "asset_cves", "edb_ids", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "asset_cves", "exploit_type", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "asset_cves", "exploit_verified", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "asset_cves", "advisory_source", "TEXT DEFAULT 'NVD'")
     _ensure_column(cursor, "nikto_results", "ip_int", "INTEGER DEFAULT 0")
     _ensure_column(cursor, "nikto_results", "subnet", "TEXT DEFAULT ''")
     _ensure_column(cursor, "nikto_results", "url", "TEXT DEFAULT ''")
@@ -683,7 +742,11 @@ def init_database(db_path="nmap_results.db", conn=None):
         CREATE INDEX IF NOT EXISTS idx_asset_cves_kev ON asset_cves(is_kev);
         CREATE INDEX IF NOT EXISTS idx_asset_cves_cvss ON asset_cves(cvss_score);
         CREATE INDEX IF NOT EXISTS idx_asset_cves_cve ON asset_cves(cve_id);
+        CREATE INDEX IF NOT EXISTS idx_asset_cves_exploit ON asset_cves(has_public_exploit);
+        CREATE INDEX IF NOT EXISTS idx_asset_cves_epss ON asset_cves(epss_score);
+        CREATE INDEX IF NOT EXISTS idx_exploitdb_cve ON exploitdb_catalog(cve_id);
         CREATE INDEX IF NOT EXISTS idx_cpe_map_cpe ON cpe_cve_map(cpe23);
+        CREATE INDEX IF NOT EXISTS idx_osv_map_pkg ON osv_vuln_map(pkg_key);
         CREATE INDEX IF NOT EXISTS idx_eol_cycles_product ON eol_cycles(product);
         CREATE INDEX IF NOT EXISTS idx_asset_eol_ip ON asset_eol(ip);
         CREATE INDEX IF NOT EXISTS idx_asset_eol_subnet ON asset_eol(subnet);

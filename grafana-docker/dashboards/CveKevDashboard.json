@@ -91,8 +91,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS kev FROM asset_cves c WHERE c.is_kev = 1 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS kev FROM asset_cves c WHERE c.is_kev = 1 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS kev FROM asset_cves c WHERE c.is_kev = 1 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS kev FROM asset_cves c WHERE c.is_kev = 1 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -105,7 +105,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Ransomware KEVs",
+      "title": "Public Exploit-DB Hits",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -160,8 +160,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS rw FROM asset_cves c WHERE c.is_kev = 1 AND lower(c.kev_ransomware) = 'known' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS rw FROM asset_cves c WHERE c.is_kev = 1 AND lower(c.kev_ransomware) = 'known' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS edb FROM asset_cves c WHERE c.has_public_exploit = 1 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS edb FROM asset_cves c WHERE c.has_public_exploit = 1 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -174,7 +174,7 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "CRITICAL (CVSS >= 9)",
+      "title": "High EPSS (>= 50%)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -229,8 +229,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS crit FROM asset_cves c WHERE c.severity = 'CRITICAL' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS crit FROM asset_cves c WHERE c.severity = 'CRITICAL' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS epss_hi FROM asset_cves c WHERE c.epss_score >= 0.50 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS epss_hi FROM asset_cves c WHERE c.epss_score >= 0.50 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -243,13 +243,82 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "HIGH (CVSS 7-8.9)",
+      "title": "CRITICAL (CVSS >= 9)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
       },
       "gridPos": {
         "x": 9,
+        "y": 0,
+        "w": 3,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COUNT(*) AS crit FROM asset_cves c WHERE c.severity = 'CRITICAL' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS crit FROM asset_cves c WHERE c.severity = 'CRITICAL' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "HIGH (CVSS 7-8.9)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 12,
         "y": 0,
         "w": 3,
         "h": 3
@@ -302,73 +371,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS high FROM asset_cves c WHERE c.severity = 'HIGH' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS high FROM asset_cves c WHERE c.severity = 'HIGH' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 5,
-      "type": "stat",
-      "title": "Unique CVEs",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 3,
-        "h": 3
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#5794F2",
-                "value": null
-              }
-            ]
-          },
-          "unit": "none"
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto",
-        "wideLayout": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "queryText": "SELECT COUNT(DISTINCT c.cve_id) AS uniq FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(DISTINCT c.cve_id) AS uniq FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS high FROM asset_cves c WHERE c.severity = 'HIGH' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS high FROM asset_cves c WHERE c.severity = 'HIGH' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -436,8 +440,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(DISTINCT c.ip) AS hosts FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(DISTINCT c.ip) AS hosts FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(DISTINCT c.ip) AS hosts FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(DISTINCT c.ip) AS hosts FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -450,7 +454,7 @@
     {
       "id": 7,
       "type": "stat",
-      "title": "Max CVSS Score",
+      "title": "OSV / GHSA Advisories",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -471,16 +475,8 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#4ecda7",
+                "color": "#B877D9",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 7
-              },
-              {
-                "color": "red",
-                "value": 9
               }
             ]
           },
@@ -509,8 +505,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COALESCE(MAX(c.cvss_score), 0.0) AS max_cvss FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COALESCE(MAX(c.cvss_score), 0.0) AS max_cvss FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS osv FROM asset_cves c WHERE c.advisory_source = 'OSV/GHSA' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS osv FROM asset_cves c WHERE c.advisory_source = 'OSV/GHSA' AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -523,7 +519,7 @@
     {
       "id": 8,
       "type": "stat",
-      "title": "Cached CPEs",
+      "title": "Max EPSS Probability",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -544,12 +540,20 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#73BF69",
+                "color": "#4ecda7",
                 "value": null
+              },
+              {
+                "color": "orange",
+                "value": 20
+              },
+              {
+                "color": "red",
+                "value": 50
               }
             ]
           },
-          "unit": "none"
+          "unit": "percent"
         },
         "overrides": []
       },
@@ -574,8 +578,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS cpes FROM cpe_cache_meta;\n",
-          "rawQueryText": "SELECT COUNT(*) AS cpes FROM cpe_cache_meta;\n",
+          "queryText": "SELECT ROUND(COALESCE(MAX(c.epss_score), 0.0) * 100.0, 1) AS max_epss FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT ROUND(COALESCE(MAX(c.epss_score), 0.0) * 100.0, 1) AS max_epss FROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -700,8 +704,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT c.severity, COUNT(*) AS count\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.severity\nORDER BY CASE c.severity WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 WHEN 'LOW' THEN 4 ELSE 5 END;\n",
-          "rawQueryText": "SELECT c.severity, COUNT(*) AS count\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.severity\nORDER BY CASE c.severity WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 WHEN 'LOW' THEN 4 ELSE 5 END;\n",
+          "queryText": "SELECT c.severity, COUNT(*) AS count\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.severity\nORDER BY CASE c.severity WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 WHEN 'LOW' THEN 4 ELSE 5 END;\n",
+          "rawQueryText": "SELECT c.severity, COUNT(*) AS count\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.severity\nORDER BY CASE c.severity WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 WHEN 'LOW' THEN 4 ELSE 5 END;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -770,8 +774,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT c.ip || CASE WHEN c.hostname != '' THEN ' (' || c.hostname || ')' ELSE '' END AS host, COUNT(DISTINCT c.cve_id) AS cves\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.ip\nORDER BY MAX(c.is_kev) DESC, MAX(c.cvss_score) DESC, cves DESC\nLIMIT 12;\n",
-          "rawQueryText": "SELECT c.ip || CASE WHEN c.hostname != '' THEN ' (' || c.hostname || ')' ELSE '' END AS host, COUNT(DISTINCT c.cve_id) AS cves\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.ip\nORDER BY MAX(c.is_kev) DESC, MAX(c.cvss_score) DESC, cves DESC\nLIMIT 12;\n",
+          "queryText": "SELECT c.ip || CASE WHEN c.hostname != '' THEN ' (' || c.hostname || ')' ELSE '' END AS host, COUNT(DISTINCT c.cve_id) AS cves\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.ip\nORDER BY MAX(c.is_kev) DESC, MAX(c.has_public_exploit) DESC, MAX(c.epss_score) DESC, MAX(c.cvss_score) DESC, cves DESC\nLIMIT 12;\n",
+          "rawQueryText": "SELECT c.ip || CASE WHEN c.hostname != '' THEN ' (' || c.hostname || ')' ELSE '' END AS host, COUNT(DISTINCT c.cve_id) AS cves\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.ip\nORDER BY MAX(c.is_kev) DESC, MAX(c.has_public_exploit) DESC, MAX(c.epss_score) DESC, MAX(c.cvss_score) DESC, cves DESC\nLIMIT 12;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -784,7 +788,7 @@
     {
       "id": 12,
       "type": "table",
-      "title": "Most Widespread CVEs (Patch Once, Fix Many)",
+      "title": "Most Widespread Exploitable CVEs (Patch Once, Fix Many)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -901,12 +905,81 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "epss_pct"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "dark-yellow",
+                      "value": 10
+                    },
+                    {
+                      "color": "dark-orange",
+                      "value": 30
+                    },
+                    {
+                      "color": "dark-red",
+                      "value": 50
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "exploit_db"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Search Exploit-DB",
+                    "url": "https://www.exploit-db.com/search?cve=${__data.fields.cve_id}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "affected_hosts"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 110
+                "value": 100
               },
               {
                 "id": "custom.cellOptions",
@@ -930,8 +1003,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  c.severity,\n  c.cvss_score,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  c.cve_id,\n  COUNT(DISTINCT c.ip) AS affected_hosts,\n  MIN(c.cpe23) AS sample_cpe\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.cve_id, c.severity, c.cvss_score, c.is_kev\nORDER BY c.is_kev DESC, c.cvss_score DESC, affected_hosts DESC\nLIMIT 25;\n",
-          "rawQueryText": "SELECT\n  c.severity,\n  c.cvss_score,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  c.cve_id,\n  COUNT(DISTINCT c.ip) AS affected_hosts,\n  MIN(c.cpe23) AS sample_cpe\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.cve_id, c.severity, c.cvss_score, c.is_kev\nORDER BY c.is_kev DESC, c.cvss_score DESC, affected_hosts DESC\nLIMIT 25;\n",
+          "queryText": "SELECT\n  c.severity,\n  c.cvss_score,\n  ROUND(MAX(COALESCE(c.epss_score, 0.0)) * 100.0, 1) AS epss_pct,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  CASE WHEN MAX(c.has_public_exploit) = 1 THEN 'EDB-' || MAX(c.edb_ids) ELSE '' END AS exploit_db,\n  c.cve_id,\n  COUNT(DISTINCT c.ip) AS affected_hosts\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.cve_id, c.severity, c.cvss_score, c.is_kev\nORDER BY c.is_kev DESC, MAX(c.has_public_exploit) DESC, MAX(c.epss_score) DESC, c.cvss_score DESC, affected_hosts DESC\nLIMIT 25;\n",
+          "rawQueryText": "SELECT\n  c.severity,\n  c.cvss_score,\n  ROUND(MAX(COALESCE(c.epss_score, 0.0)) * 100.0, 1) AS epss_pct,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  CASE WHEN MAX(c.has_public_exploit) = 1 THEN 'EDB-' || MAX(c.edb_ids) ELSE '' END AS exploit_db,\n  c.cve_id,\n  COUNT(DISTINCT c.ip) AS affected_hosts\nFROM asset_cves c WHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.cve_id, c.severity, c.cvss_score, c.is_kev\nORDER BY c.is_kev DESC, MAX(c.has_public_exploit) DESC, MAX(c.epss_score) DESC, c.cvss_score DESC, affected_hosts DESC\nLIMIT 25;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -944,7 +1017,7 @@
     {
       "id": 20,
       "type": "table",
-      "title": "CISA KEV \u2014 Actively Exploited Vulnerabilities (Remediate Immediately!)",
+      "title": "Priority Exploitable Queue \u2014 CISA KEV, Exploit-DB & High EPSS (>= 50%)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -983,36 +1056,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "cvss_score"
+              "options": "kev_status"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 90
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "port"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 65
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ransomware_use"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 120
+                "value": 95
               },
               {
                 "id": "custom.cellOptions",
@@ -1027,13 +1076,106 @@
                   {
                     "type": "value",
                     "options": {
-                      "Known": {
+                      "CISA KEV": {
                         "color": "dark-red",
                         "index": 0
                       }
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "epss_pct"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "dark-yellow",
+                      "value": 10
+                    },
+                    {
+                      "color": "dark-orange",
+                      "value": 30
+                    },
+                    {
+                      "color": "dark-red",
+                      "value": 50
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "exploit_db"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Search Exploit-DB",
+                    "url": "https://www.exploit-db.com/search?cve=${__data.fields.cve_id}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cvss_score"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "port"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
               }
             ]
           },
@@ -1072,8 +1214,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  c.cve_id,\n  c.cvss_score,\n  c.kev_ransomware AS ransomware_use,\n  c.ip,\n  c.subnet,\n  c.hostname,\n  c.port,\n  c.source,\n  c.service_info,\n  c.kev_action AS required_action,\n  c.reference_url\nFROM asset_cves c\nWHERE c.is_kev = 1 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE WHEN lower(c.kev_ransomware) = 'known' THEN 0 ELSE 1 END, c.cvss_score DESC, c.ip_int ASC;\n",
-          "rawQueryText": "SELECT\n  c.cve_id,\n  c.cvss_score,\n  c.kev_ransomware AS ransomware_use,\n  c.ip,\n  c.subnet,\n  c.hostname,\n  c.port,\n  c.source,\n  c.service_info,\n  c.kev_action AS required_action,\n  c.reference_url\nFROM asset_cves c\nWHERE c.is_kev = 1 AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE WHEN lower(c.kev_ransomware) = 'known' THEN 0 ELSE 1 END, c.cvss_score DESC, c.ip_int ASC;\n",
+          "queryText": "SELECT\n  c.cve_id,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  CASE WHEN c.has_public_exploit = 1 THEN 'EDB-' || c.edb_ids || CASE WHEN c.exploit_type != '' THEN ' (' || c.exploit_type || CASE WHEN c.exploit_verified = 1 THEN ', verified' ELSE '' END || ')' ELSE '' END ELSE '' END AS exploit_db,\n  ROUND(COALESCE(c.epss_score, 0.0) * 100.0, 1) AS epss_pct,\n  c.cvss_score,\n  c.ip,\n  c.subnet,\n  c.port,\n  c.source,\n  c.service_info,\n  COALESCE(NULLIF(c.kev_action, ''), c.description) AS action_or_summary,\n  c.reference_url\nFROM asset_cves c\nWHERE (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50) AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY c.is_kev DESC, (c.has_public_exploit AND c.exploit_verified) DESC, c.has_public_exploit DESC, c.epss_score DESC, c.cvss_score DESC, c.ip_int ASC;\n",
+          "rawQueryText": "SELECT\n  c.cve_id,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  CASE WHEN c.has_public_exploit = 1 THEN 'EDB-' || c.edb_ids || CASE WHEN c.exploit_type != '' THEN ' (' || c.exploit_type || CASE WHEN c.exploit_verified = 1 THEN ', verified' ELSE '' END || ')' ELSE '' END ELSE '' END AS exploit_db,\n  ROUND(COALESCE(c.epss_score, 0.0) * 100.0, 1) AS epss_pct,\n  c.cvss_score,\n  c.ip,\n  c.subnet,\n  c.port,\n  c.source,\n  c.service_info,\n  COALESCE(NULLIF(c.kev_action, ''), c.description) AS action_or_summary,\n  c.reference_url\nFROM asset_cves c\nWHERE (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50) AND ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY c.is_kev DESC, (c.has_public_exploit AND c.exploit_verified) DESC, c.has_public_exploit DESC, c.epss_score DESC, c.cvss_score DESC, c.ip_int ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1086,7 +1228,7 @@
     {
       "id": 21,
       "type": "table",
-      "title": "All Detected CVEs (Click IP for Host Deep-Dive)",
+      "title": "All Detected CVEs & OSV/GHSA Advisories (Sorted by Exploitability \u2014 Click IP for Deep-Dive)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -1203,12 +1345,81 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "cvss_score"
+              "options": "epss_pct"
             },
             "properties": [
               {
                 "id": "custom.width",
                 "value": 90
+              },
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "dark-yellow",
+                      "value": 10
+                    },
+                    {
+                      "color": "dark-orange",
+                      "value": 30
+                    },
+                    {
+                      "color": "dark-red",
+                      "value": 50
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "exploit_db"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Search Exploit-DB",
+                    "url": "https://www.exploit-db.com/search?cve=${__data.fields.cve_id}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cvss_score"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
               }
             ]
           },
@@ -1233,6 +1444,18 @@
               {
                 "id": "custom.width",
                 "value": 125
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "advisory_source"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
               }
             ]
           },
@@ -1271,8 +1494,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  c.severity,\n  c.cvss_score,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  c.cve_id,\n  c.ip,\n  c.subnet,\n  c.hostname,\n  c.port,\n  c.source,\n  c.service_info,\n  c.cpe23,\n  c.description,\n  c.reference_url\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY c.is_kev DESC, c.cvss_score DESC, c.ip_int ASC, c.port ASC;\n",
-          "rawQueryText": "SELECT\n  c.severity,\n  c.cvss_score,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  c.cve_id,\n  c.ip,\n  c.subnet,\n  c.hostname,\n  c.port,\n  c.source,\n  c.service_info,\n  c.cpe23,\n  c.description,\n  c.reference_url\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY c.is_kev DESC, c.cvss_score DESC, c.ip_int ASC, c.port ASC;\n",
+          "queryText": "SELECT\n  c.severity,\n  c.cvss_score,\n  ROUND(COALESCE(c.epss_score, 0.0) * 100.0, 1) AS epss_pct,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  CASE WHEN c.has_public_exploit = 1 THEN 'EDB-' || c.edb_ids || CASE WHEN c.exploit_type != '' THEN ' (' || c.exploit_type || ')' ELSE '' END ELSE '' END AS exploit_db,\n  c.cve_id,\n  COALESCE(c.advisory_source, 'NVD') AS advisory_source,\n  c.ip,\n  c.subnet,\n  c.port,\n  c.source,\n  c.service_info,\n  c.description,\n  c.reference_url\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY c.is_kev DESC, (c.has_public_exploit AND c.exploit_verified) DESC, c.has_public_exploit DESC, c.epss_score DESC, c.cvss_score DESC, c.ip_int ASC, c.port ASC;\n",
+          "rawQueryText": "SELECT\n  c.severity,\n  c.cvss_score,\n  ROUND(COALESCE(c.epss_score, 0.0) * 100.0, 1) AS epss_pct,\n  CASE WHEN c.is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  CASE WHEN c.has_public_exploit = 1 THEN 'EDB-' || c.edb_ids || CASE WHEN c.exploit_type != '' THEN ' (' || c.exploit_type || ')' ELSE '' END ELSE '' END AS exploit_db,\n  c.cve_id,\n  COALESCE(c.advisory_source, 'NVD') AS advisory_source,\n  c.ip,\n  c.subnet,\n  c.port,\n  c.source,\n  c.service_info,\n  c.description,\n  c.reference_url\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY c.is_kev DESC, (c.has_public_exploit AND c.exploit_verified) DESC, c.has_public_exploit DESC, c.epss_score DESC, c.cvss_score DESC, c.ip_int ASC, c.port ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1355,7 +1578,38 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "critical_cves"
+              "options": "exploitdb_hits"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "dark-red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "high_epss"
             },
             "properties": [
               {
@@ -1396,8 +1650,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  c.subnet,\n  COUNT(DISTINCT c.ip) AS vulnerable_hosts,\n  SUM(CASE WHEN c.is_kev = 1 THEN 1 ELSE 0 END) AS kev_findings,\n  SUM(CASE WHEN c.severity = 'CRITICAL' THEN 1 ELSE 0 END) AS critical_cves,\n  SUM(CASE WHEN c.severity = 'HIGH' THEN 1 ELSE 0 END) AS high_cves,\n  MAX(c.cvss_score) AS max_cvss\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.subnet\nORDER BY kev_findings DESC, critical_cves DESC, max_cvss DESC;\n",
-          "rawQueryText": "SELECT\n  c.subnet,\n  COUNT(DISTINCT c.ip) AS vulnerable_hosts,\n  SUM(CASE WHEN c.is_kev = 1 THEN 1 ELSE 0 END) AS kev_findings,\n  SUM(CASE WHEN c.severity = 'CRITICAL' THEN 1 ELSE 0 END) AS critical_cves,\n  SUM(CASE WHEN c.severity = 'HIGH' THEN 1 ELSE 0 END) AS high_cves,\n  MAX(c.cvss_score) AS max_cvss\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.subnet\nORDER BY kev_findings DESC, critical_cves DESC, max_cvss DESC;\n",
+          "queryText": "SELECT\n  c.subnet,\n  COUNT(DISTINCT c.ip) AS vulnerable_hosts,\n  SUM(CASE WHEN c.is_kev = 1 THEN 1 ELSE 0 END) AS kev_findings,\n  SUM(CASE WHEN c.has_public_exploit = 1 THEN 1 ELSE 0 END) AS exploitdb_hits,\n  SUM(CASE WHEN c.epss_score >= 0.50 THEN 1 ELSE 0 END) AS high_epss,\n  SUM(CASE WHEN c.severity = 'CRITICAL' THEN 1 ELSE 0 END) AS critical_cves,\n  MAX(c.cvss_score) AS max_cvss\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.subnet\nORDER BY kev_findings DESC, exploitdb_hits DESC, high_epss DESC, critical_cves DESC, max_cvss DESC;\n",
+          "rawQueryText": "SELECT\n  c.subnet,\n  COUNT(DISTINCT c.ip) AS vulnerable_hosts,\n  SUM(CASE WHEN c.is_kev = 1 THEN 1 ELSE 0 END) AS kev_findings,\n  SUM(CASE WHEN c.has_public_exploit = 1 THEN 1 ELSE 0 END) AS exploitdb_hits,\n  SUM(CASE WHEN c.epss_score >= 0.50 THEN 1 ELSE 0 END) AS high_epss,\n  SUM(CASE WHEN c.severity = 'CRITICAL' THEN 1 ELSE 0 END) AS critical_cves,\n  MAX(c.cvss_score) AS max_cvss\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.subnet\nORDER BY kev_findings DESC, exploitdb_hits DESC, high_epss DESC, critical_cves DESC, max_cvss DESC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1449,12 +1703,59 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "epss_pct"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "dark-yellow",
+                      "value": 10
+                    },
+                    {
+                      "color": "dark-orange",
+                      "value": 30
+                    },
+                    {
+                      "color": "dark-red",
+                      "value": 50
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "affected_hosts"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 115
+                "value": 110
               },
               {
                 "id": "custom.cellOptions",
@@ -1478,8 +1779,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  c.cpe23,\n  COUNT(DISTINCT c.ip) AS affected_hosts,\n  COUNT(DISTINCT c.cve_id) AS unique_cves,\n  SUM(CASE WHEN c.is_kev = 1 THEN 1 ELSE 0 END) AS kev_hits,\n  MAX(c.cvss_score) AS max_cvss\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.cpe23\nORDER BY kev_hits DESC, max_cvss DESC, affected_hosts DESC;\n",
-          "rawQueryText": "SELECT\n  c.cpe23,\n  COUNT(DISTINCT c.ip) AS affected_hosts,\n  COUNT(DISTINCT c.cve_id) AS unique_cves,\n  SUM(CASE WHEN c.is_kev = 1 THEN 1 ELSE 0 END) AS kev_hits,\n  MAX(c.cvss_score) AS max_cvss\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND ('${KevOnly}' = 'ALL' OR c.is_kev = 1)\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.cpe23\nORDER BY kev_hits DESC, max_cvss DESC, affected_hosts DESC;\n",
+          "queryText": "SELECT\n  c.cpe23,\n  COUNT(DISTINCT c.ip) AS affected_hosts,\n  COUNT(DISTINCT c.cve_id) AS unique_cves,\n  SUM(CASE WHEN c.is_kev = 1 THEN 1 ELSE 0 END) AS kev_hits,\n  SUM(CASE WHEN c.has_public_exploit = 1 THEN 1 ELSE 0 END) AS edb_hits,\n  ROUND(MAX(COALESCE(c.epss_score, 0.0)) * 100.0, 1) AS epss_pct,\n  MAX(c.cvss_score) AS max_cvss\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.cpe23\nORDER BY kev_hits DESC, edb_hits DESC, epss_pct DESC, max_cvss DESC, affected_hosts DESC;\n",
+          "rawQueryText": "SELECT\n  c.cpe23,\n  COUNT(DISTINCT c.ip) AS affected_hosts,\n  COUNT(DISTINCT c.cve_id) AS unique_cves,\n  SUM(CASE WHEN c.is_kev = 1 THEN 1 ELSE 0 END) AS kev_hits,\n  SUM(CASE WHEN c.has_public_exploit = 1 THEN 1 ELSE 0 END) AS edb_hits,\n  ROUND(MAX(COALESCE(c.epss_score, 0.0)) * 100.0, 1) AS epss_pct,\n  MAX(c.cvss_score) AS max_cvss\nFROM asset_cves c\nWHERE ('${Subnet}' = 'ALL' OR c.subnet = '${Subnet}')\n  AND ('${Severity}' = 'ALL' OR c.severity = '${Severity}')\n  AND (\n    '${KevOnly}' = 'ALL'\n    OR ('${KevOnly}' = 'CISA KEV Only' AND c.is_kev = 1)\n    OR ('${KevOnly}' = 'Has Public Exploit-DB' AND c.has_public_exploit = 1)\n    OR ('${KevOnly}' = 'High EPSS (>= 50%)' AND c.epss_score >= 0.50)\n    OR ('${KevOnly}' = 'Exploitable (KEV / EDB / EPSS>=50%)' AND (c.is_kev = 1 OR c.has_public_exploit = 1 OR c.epss_score >= 0.50))\n  )\n  AND ('${SearchTerm}' = '' OR (\n    c.cve_id LIKE '%' || '${SearchTerm}' || '%'\n    OR c.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR c.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR c.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR c.service_info LIKE '%' || '${SearchTerm}' || '%'\n    OR c.cpe23 LIKE '%' || '${SearchTerm}' || '%'\n    OR c.edb_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR c.advisory_source LIKE '%' || '${SearchTerm}' || '%'\n    OR c.description LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY c.cpe23\nORDER BY kev_hits DESC, edb_hits DESC, epss_pct DESC, max_cvss DESC, affected_hosts DESC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1496,8 +1797,10 @@
     "nmap-suite",
     "cve",
     "kev",
-    "vulnerabilities",
-    "nvd"
+    "exploitdb",
+    "epss",
+    "osv",
+    "vulnerabilities"
   ],
   "templating": {
     "list": [
@@ -1564,9 +1867,9 @@
       },
       {
         "name": "KevOnly",
-        "label": "CISA KEV",
+        "label": "Exploitability Filter",
         "type": "custom",
-        "query": "ALL,CISA KEV Only",
+        "query": "ALL,Exploitable (KEV / EDB / EPSS>=50%),CISA KEV Only,Has Public Exploit-DB,High EPSS (>= 50%)",
         "includeAll": false,
         "multi": false,
         "current": {
@@ -1582,8 +1885,23 @@
           },
           {
             "selected": false,
+            "text": "Exploitable (KEV / EDB / EPSS>=50%)",
+            "value": "Exploitable (KEV / EDB / EPSS>=50%)"
+          },
+          {
+            "selected": false,
             "text": "CISA KEV Only",
             "value": "CISA KEV Only"
+          },
+          {
+            "selected": false,
+            "text": "Has Public Exploit-DB",
+            "value": "Has Public Exploit-DB"
+          },
+          {
+            "selected": false,
+            "text": "High EPSS (>= 50%)",
+            "value": "High EPSS (>= 50%)"
           }
         ]
       },
@@ -1606,7 +1924,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "6. CVE & CISA KEV Vulnerability Management",
+  "title": "6. CVE, CISA KEV, Exploit-DB & EPSS",
   "uid": "nmap-cve-kev",
-  "version": 1
+  "version": 2
 }

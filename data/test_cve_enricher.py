@@ -266,11 +266,94 @@ class TestCveEnricher(unittest.TestCase):
             # Direct Nuclei CVE lands in asset_cves with source='nuclei-verified' and KEV flag!
             kev_file = tmp / "kev.json"
             kev_file.write_text(json.dumps(SAMPLE_KEV))
-            stats = enr.enrich_database(db_path=db_path, cache_dir=str(tmp / "c"), offline=True, kev_file=str(kev_file))
+            stats = enr.enrich_database(
+                db_path=db_path, cache_dir=str(tmp / "c"), offline=True,
+                kev_file=str(kev_file), skip_epss=True, skip_osv=True, skip_exploitdb=True,
+            )
             self.assertEqual(stats["kev_hits"], 1)
             conn = sqlite3.connect(db_path)
             row = conn.execute("SELECT cve_id, source, is_kev FROM asset_cves WHERE cve_id = 'CVE-2024-6387'").fetchone()
             self.assertEqual(row, ("CVE-2024-6387", "nuclei-verified", 1))
+            conn.close()
+
+    def test_epss_gzip_streaming_and_osv_ghsa_offline_enrichment(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            db_path = str(tmp / "epss_osv.db")
+            (tmp / "lab_phase4_HOST_192-168-99-10.xml").write_text(imp_tests.PHASE4_XML_SCAN1)
+            (tmp / "lab_phase6_whatweb.json").write_text(json.dumps([{
+                "target": "http://192.168.99.10:80",
+                "http_status": 200,
+                "plugins": {
+                    "jQuery": {"version": ["3.4.1"]},
+                    "Grafana": {"version": ["10.2.0"]},
+                },
+            }]))
+            imp.import_directory(str(tmp), db_path=db_path)
+
+            kev_file = tmp / "kev.json"
+            nvd_file = tmp / "nvd.json"
+            osv_file = tmp / "osv.json"
+            epss_gz = tmp / "epss_scores.csv.gz"
+
+            kev_file.write_text(json.dumps(SAMPLE_KEV))
+            nvd_file.write_text(json.dumps(SAMPLE_NVD))
+            osv_file.write_text(json.dumps({
+                "npm:jquery:3.4.1": {
+                    "vulns": [{
+                        "id": "GHSA-gxr4-xjj5-5px2",
+                        "aliases": ["CVE-2020-11022"],
+                        "summary": "jQuery XSS in htmlPrefilter.",
+                        "database_specific": {"severity": "MODERATE", "cvss_score": 6.1},
+                        "references": [{"url": "https://github.com/advisories/GHSA-gxr4-xjj5-5px2"}],
+                    }]
+                },
+                "Go:github.com/grafana/grafana:10.2.0": {
+                    "vulns": [{
+                        "id": "GHSA-graf-9999-test",
+                        "summary": "Grafana auth bypass advisory (GHSA-only, no CVE yet).",
+                        "database_specific": {"severity": "CRITICAL"},
+                    }]
+                },
+            }))
+            # Gzipped EPSS feed containing 1 irrelevant CVE (must NOT bloat DB) + 2 relevant CVEs
+            epss_csv = (
+                "#model_version:v2025.03.14,score_date:2026-12-18\n"
+                "cve,epss,percentile\n"
+                "CVE-1999-9999,0.001,0.05\n"
+                "CVE-2024-6387,0.942,0.999\n"
+                "CVE-2020-11022,0.725,0.981\n"
+            )
+            epss_gz.write_bytes(gzip.compress(epss_csv.encode("utf-8")))
+
+            stats = enr.enrich_database(
+                db_path=db_path,
+                cache_dir=str(tmp / "cache"),
+                offline=True,
+                kev_file=str(kev_file),
+                local_nvd_json=str(nvd_file),
+                local_osv_json=str(osv_file),
+                epss_file=str(epss_gz),
+                skip_exploitdb=True,
+            )
+            # 2 NVD CVEs + 2 OSV/GHSA advisories (CVE-2020-11022 + GHSA-graf-9999-test) = 4 total
+            self.assertEqual(stats["findings"], 4)
+            self.assertEqual(stats["high_epss"], 2)
+
+            conn = sqlite3.connect(db_path)
+            # Verify EPSS streaming ONLY stored relevant CVEs (NOT CVE-1999-9999!)
+            stored_epss = {r[0] for r in conn.execute("SELECT cve_id FROM epss_scores").fetchall()}
+            self.assertEqual(stored_epss, {"CVE-2024-6387", "CVE-2020-11022"})
+
+            # Verify OSV/GHSA advisories landed with advisory_source='OSV/GHSA' and EPSS applied
+            jq = conn.execute(
+                "SELECT cve_id, advisory_source, epss_score, severity FROM asset_cves WHERE cve_id = 'CVE-2020-11022'"
+            ).fetchone()
+            self.assertEqual(jq, ("CVE-2020-11022", "OSV/GHSA", 0.725, "MEDIUM"))
+            gh = conn.execute(
+                "SELECT cve_id, advisory_source, cvss_score, severity FROM asset_cves WHERE cve_id = 'GHSA-graf-9999-test'"
+            ).fetchone()
+            self.assertEqual(gh, ("GHSA-graf-9999-test", "OSV/GHSA", 9.5, "CRITICAL"))
             conn.close()
 
 
