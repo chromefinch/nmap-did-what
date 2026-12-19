@@ -1737,9 +1737,9 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
     )
     if firewall_friendly:
         if max_rate is None:
-            max_rate = 1000
+            max_rate = 2000
         if max_hostgroup is None:
-            max_hostgroup = 8
+            max_hostgroup = 16
 
     pacing_flags = []
     if max_rate:
@@ -2089,7 +2089,7 @@ def main():
     parser.add_argument("--fast-skip-p1", action="store_true",
                         help="Skip Phase 1 top-ports discovery when pre-discovered hosts exist (faster, may miss odd-port hosts).")
     parser.add_argument("--firewall-friendly", action="store_true",
-                        help="Protect stateful firewalls (OPNsense/pfSense/etc.): run lightweight host discovery before port scanning, default --max-hostgroup 8 and --max-rate 1000.")
+                        help="Protect stateful firewalls (OPNsense/pfSense/etc.): run lightweight host discovery before port scanning, default --max-hostgroup 16 and --max-rate 2000.")
     parser.add_argument("--max-rate", type=int, default=None,
                         help="Hard packet-rate ceiling (pps) passed to Nmap --max-rate.")
     parser.add_argument("--max-hostgroup", type=int, default=None,

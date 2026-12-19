@@ -402,17 +402,17 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
                 pre_discovered_hosts={"192.168.99.1"},
             )
 
-        # Command 1: lightweight -sn host discovery with --max-rate 1000 (NO blind -Pn --top-ports 1000!)
+        # Command 1: lightweight -sn host discovery with --max-rate 2000 (NO blind -Pn --top-ports 1000!)
         self.assertEqual(len(commands_seen), 2)
         self.assertIn("-sn", commands_seen[0])
         self.assertNotIn("--top-ports", commands_seen[0])
         self.assertIn("--max-rate", commands_seen[0])
-        self.assertEqual(commands_seen[0][commands_seen[0].index("--max-rate") + 1], "1000")
+        self.assertEqual(commands_seen[0][commands_seen[0].index("--max-rate") + 1], "2000")
 
-        # Command 2: Phase 3 -p- with --max-hostgroup 8, --max-rate 1000, and LAN-tuned RTTs
+        # Command 2: Phase 3 -p- with --max-hostgroup 16, --max-rate 2000, and LAN-tuned RTTs
         self.assertIn("-p-", commands_seen[1])
-        self.assertEqual(commands_seen[1][commands_seen[1].index("--max-hostgroup") + 1], "8")
-        self.assertEqual(commands_seen[1][commands_seen[1].index("--max-rate") + 1], "1000")
+        self.assertEqual(commands_seen[1][commands_seen[1].index("--max-hostgroup") + 1], "16")
+        self.assertEqual(commands_seen[1][commands_seen[1].index("--max-rate") + 1], "2000")
         self.assertIn("--initial-rtt-timeout", commands_seen[1])
         self.assertIn("--max-rtt-timeout", commands_seen[1])
         self.assertEqual(res["phase3_target_ips"], ["192.168.99.1", "192.168.99.20"])

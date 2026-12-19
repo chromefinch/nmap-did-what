@@ -1132,7 +1132,7 @@ def build_arg_parser():
     p.add_argument("--fast-skip-p1", action="store_true",
                    help="Skip VibeScan Phase 1 on subnets with Masscan hits (faster, may miss odd-port hosts).")
     p.add_argument("--firewall-friendly", action="store_true",
-                   help="Stateful-firewall safe mode (OPNsense/pfSense/VPNs): caps discovery rate <=2000 pps, runs host-discovery-first (~75x fewer dead-IP states), and sets Nmap --max-hostgroup 8 --max-rate 1000.")
+                   help="Stateful-firewall safe mode (OPNsense/pfSense/VPNs): caps discovery rate <=4000 pps, runs host-discovery-first (~75x fewer dead-IP states), and sets Nmap --max-hostgroup 16 --max-rate 2000.")
     p.add_argument("--max-rate", type=int, default=None,
                    help="Hard packet-rate ceiling (pps) for Nmap --max-rate and discovery.")
     p.add_argument("--max-hostgroup", type=int, default=None,
@@ -1303,11 +1303,11 @@ def main():
 
     effective_discovery_rate = args.scan_rate
     if args.firewall_friendly:
-        effective_discovery_rate = min(effective_discovery_rate, args.max_rate or 2000)
+        effective_discovery_rate = min(effective_discovery_rate, args.max_rate or 4000)
         print_yellow(
             f"[*] Firewall-friendly mode: discovery<={effective_discovery_rate} pps, "
-            f"host-discovery-first, Nmap max-hostgroup={args.max_hostgroup or 8}, "
-            f"max-rate={args.max_rate or 1000} pps"
+            f"host-discovery-first, Nmap max-hostgroup={args.max_hostgroup or 16}, "
+            f"max-rate={args.max_rate or 2000} pps"
         )
     elif args.max_rate:
         effective_discovery_rate = min(effective_discovery_rate, args.max_rate)
