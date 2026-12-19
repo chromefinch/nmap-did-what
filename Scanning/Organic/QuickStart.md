@@ -196,6 +196,8 @@ Every phase checks for existing output files before running. If you Ctrl-C a lon
 | `--nuclei-severity SPEC` | `info,low,medium,high,critical` | Nuclei `-severity` filter (includes `info` for tech/panel version extraction). |
 | `--nuclei-rate-limit N` | `25` | Max HTTP requests/sec per Nuclei worker. |
 | `--nuclei-workers N` | `4` | Max concurrent Nuclei workers. |
+| `--phase6-tmux` | off | Break Phase 6 (WhatWeb/Nikto/Nuclei) out into a detached tmux session (`p6_<title>`) with 1 bounded-concurrency worker window per tool so asset discovery continues to the next subnet immediately. |
+| `--phase6-tmux-wait` | off | With `--phase6-tmux`, wait at the end of the campaign until all queued tmux workers finish draining. |
 | `--subnet-batch N` | `1` | `/24`s pooled together for Phases 4–6 (`1` = strict per-`/24` freshness for massive `/8` runs; `3`–`6` fills idle workers on sparse VLANs). |
 | `-o, --output-dir DIR` | `.` | Output directory (auto-created if missing). |
 | `--scan-title NAME` | auto | Prefix/title for VibeScan output files. |

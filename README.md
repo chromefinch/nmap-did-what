@@ -65,7 +65,8 @@ cd Scanning/Organic
 sudo python3 organicScan.py -L subnets.txt --discover-only --write-subnets --scan-rate 2000
 
 # Run full inventory scan behind a stateful firewall (OPNsense/pfSense/corporate FW)
-sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --firewall-friendly --web-enum
+# Add --phase6-tmux to offload WhatWeb/Nikto/Nuclei into a detached tmux session so discovery never stalls
+sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --firewall-friendly --web-enum --phase6-tmux
 
 # Or run at full speed when scanning through a stateless rule / direct L2
 sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --scan-rate 5000 --web-enum

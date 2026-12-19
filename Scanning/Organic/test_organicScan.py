@@ -553,6 +553,79 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
         self.assertEqual(custom["p4_max"], "1250ms")
         self.assertEqual(custom["edge_max"], "1250ms")
 
+    def test_tmux_cmd_pins_socket_when_inside_tmux(self):
+        with mock.patch.dict(VibeScan.os.environ, {"TMUX": "/tmp/tmux-501/default,12345,0"}, clear=False):
+            self.assertEqual(
+                VibeScan.tmux_cmd("new-session", "-d", "-s", "p6_lab"),
+                ["tmux", "-S", "/tmp/tmux-501/default", "new-session", "-d", "-s", "p6_lab"],
+            )
+        env_no_tmux = {k: v for k, v in VibeScan.os.environ.items() if k != "TMUX"}
+        with mock.patch.dict(VibeScan.os.environ, env_no_tmux, clear=True):
+            self.assertEqual(
+                VibeScan.tmux_cmd("list-windows", "-t", "p6_lab"),
+                ["tmux", "list-windows", "-t", "p6_lab"],
+            )
+
+    def test_phase6_tmux_enqueue_and_worker_drain(self):
+        import argparse
+        tmux_calls = []
+
+        def fake_subproc(cmd, *args, **kwargs):
+            tmux_calls.append(cmd)
+            res = mock.MagicMock()
+            res.returncode = 0
+            res.stdout = ""
+            return res
+
+        def fake_which(name):
+            return f"/usr/bin/{name}" if name in ("nikto", "nuclei") else None
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            cli = argparse.Namespace(
+                web_enum=True, whatweb=False, nikto=False, nuclei=False,
+                phase6_tmux=True, force_overwrite=False, parallel_scans=10,
+                nikto_maxtime="2m", nikto_tuning="123b", nikto_workers=2,
+                nuclei_tags="tech,panel", nuclei_severity="info,high",
+                nuclei_rate_limit=20, nuclei_workers=2,
+            )
+            wt1 = [{"ip": "192.168.99.10", "port": 443, "scheme": "https", "url": "https://192.168.99.10"}]
+            wt2 = [
+                {"ip": "192.168.99.10", "port": 443, "scheme": "https", "url": "https://192.168.99.10"},  # duplicate
+                {"ip": "192.168.99.20", "port": 8006, "scheme": "https", "url": "https://192.168.99.20:8006"},
+            ]
+
+            with mock.patch.object(VibeScan, "tmux_available", return_value=True), \
+                 mock.patch.object(VibeScan.shutil, "which", side_effect=fake_which), \
+                 mock.patch.object(VibeScan.subprocess, "run", side_effect=fake_subproc):
+                s1 = VibeScan.enqueue_phase6_tmux(wt1, out_dir, "home_lab", cli)
+                s2 = VibeScan.enqueue_phase6_tmux(wt2, out_dir, "home_lab", cli)
+
+            self.assertEqual(s1, "p6_home_lab")
+            self.assertEqual(s2, "p6_home_lab")
+            # Session must be created only ONCE across both subnets (second subnet reuses running session!)
+            new_sessions = [c for c in tmux_calls if "new-session" in c]
+            new_windows = [c for c in tmux_calls if "new-window" in c]
+            send_keys = [c for c in tmux_calls if "send-keys" in c]
+            self.assertEqual(len(new_sessions), 1)
+            self.assertEqual(len(new_windows), 1)  # nikto in window 0, nuclei in window 1 (whatweb missing -> skipped)
+            self.assertEqual(len(send_keys), 2)
+            self.assertIn("--phase6-worker", " ".join(send_keys[0]))
+
+            # Drop DONE sentinel and run the nuclei worker directly to verify dedup + clean drain
+            qdir = out_dir / ".phase6_queue"
+            (qdir / "DONE").write_text("done\n")
+            processed = []
+
+            def fake_nuclei(wt, *args, **kwargs):
+                processed.append(wt["url"])
+                return wt["url"], "success", "out.jsonl"
+
+            with mock.patch.object(VibeScan, "run_nuclei", side_effect=fake_nuclei):
+                VibeScan.run_phase6_queue_worker("nuclei", str(qdir))
+
+            self.assertEqual(sorted(processed), ["https://192.168.99.10", "https://192.168.99.20:8006"])
+
 
 if __name__ == "__main__":
     unittest.main()

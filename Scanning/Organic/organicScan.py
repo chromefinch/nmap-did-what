@@ -58,6 +58,7 @@ def is_rfc1918(net):
 # --- VibeScan handoff (unmodified import) ---------------------------------------
 try:
     from VibeScan import (
+        finalize_phase6_tmux,
         process_single_target,
         process_subnet_batch,
         resolve_rtt_profile,
@@ -1070,30 +1071,35 @@ def run_vibescan(subnet_list, cli_args, discovered_hosts=None):
     )
     discovered_hosts = discovered_hosts or {}
 
-    if batch_size == 1:
-        for idx, net in enumerate(subnet_list, 1):
-            elapsed = format_elapsed(time.monotonic() - campaign_start)
-            print_green(f"\n=== [Subnet {idx}/{total} | Campaign Elapsed {elapsed}] {net} ===")
-            pre_hosts = discovered_hosts.get(str(net))
-            process_single_target(
-                net, cli_args, out_dir,
-                log, {}, pre_discovered_hosts=pre_hosts,
-            )
-            gc_collect()
-    else:
-        for start_i in range(0, total, batch_size):
-            chunk = subnet_list[start_i:start_i + batch_size]
-            end_i = min(total, start_i + len(chunk))
-            elapsed = format_elapsed(time.monotonic() - campaign_start)
-            print_green(
-                f"\n=== [Batch {start_i + 1}-{end_i}/{total} | Campaign Elapsed {elapsed}] "
-                f"{', '.join(str(c) for c in chunk)} ==="
-            )
-            process_subnet_batch(
-                chunk, cli_args, out_dir,
-                log, {}, discovered_hosts=discovered_hosts,
-            )
-            gc_collect()
+    sanitized_title = re.sub(r"[^\w\-.]", "_", cli_args.scan_title)
+    try:
+        if batch_size == 1:
+            for idx, net in enumerate(subnet_list, 1):
+                elapsed = format_elapsed(time.monotonic() - campaign_start)
+                print_green(f"\n=== [Subnet {idx}/{total} | Campaign Elapsed {elapsed}] {net} ===")
+                pre_hosts = discovered_hosts.get(str(net))
+                process_single_target(
+                    net, cli_args, out_dir,
+                    log, {}, pre_discovered_hosts=pre_hosts,
+                )
+                gc_collect()
+        else:
+            for start_i in range(0, total, batch_size):
+                chunk = subnet_list[start_i:start_i + batch_size]
+                end_i = min(total, start_i + len(chunk))
+                elapsed = format_elapsed(time.monotonic() - campaign_start)
+                print_green(
+                    f"\n=== [Batch {start_i + 1}-{end_i}/{total} | Campaign Elapsed {elapsed}] "
+                    f"{', '.join(str(c) for c in chunk)} ==="
+                )
+                process_subnet_batch(
+                    chunk, cli_args, out_dir,
+                    log, {}, discovered_hosts=discovered_hosts,
+                )
+                gc_collect()
+    finally:
+        if getattr(cli_args, "phase6_tmux", False):
+            finalize_phase6_tmux(out_dir, sanitized_title, wait=getattr(cli_args, "phase6_tmux_wait", False))
 
     print_green(f"\n[*] All {total} subnet(s) completed in {format_elapsed(time.monotonic() - campaign_start)}.")
 
@@ -1159,6 +1165,10 @@ def build_arg_parser():
                    help="Max requests/sec per Nuclei worker (default 25).")
     p.add_argument("--nuclei-workers", type=int, default=4,
                    help="Max concurrent Nuclei workers (default 4).")
+    p.add_argument("--phase6-tmux", action="store_true",
+                   help="Break Phase 6 (WhatWeb/Nikto/Nuclei) out into a detached tmux session so asset discovery continues without waiting.")
+    p.add_argument("--phase6-tmux-wait", action="store_true",
+                   help="With --phase6-tmux, wait at the end of the campaign until all queued Phase 6 tmux workers finish draining.")
     p.add_argument("--subnet-batch", type=int, default=1,
                    help="Number of /24s pooled together for Phases 4-6 (default 1 = strict per-/24 freshness; 3-6 fills idle threads on sparse VLANs).")
     p.add_argument("--gw-ports", default="22,80,443,135,139,389,445,3389,8000,8080",
@@ -1327,6 +1337,8 @@ def main():
         nuclei_severity=args.nuclei_severity,
         nuclei_rate_limit=args.nuclei_rate_limit,
         nuclei_workers=args.nuclei_workers,
+        phase6_tmux=args.phase6_tmux,
+        phase6_tmux_wait=args.phase6_tmux_wait,
         subnet_batch=args.subnet_batch,
         parallel_scans=args.parallel_scans,
         output_dir=str(Path(args.output_dir).resolve()),
