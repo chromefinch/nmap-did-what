@@ -1736,10 +1736,10 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
         getattr(cli_args, "max_rtt_timeout", None),
     )
     if firewall_friendly:
-        if max_rate is None:
-            max_rate = 2000
-        if max_hostgroup is None:
-            max_hostgroup = 16
+        # Leave Masscan out in firewall-friendly mode; let Nmap run at full adaptive -T4 speed
+        # unless the user explicitly passed --max-rate / --max-hostgroup.
+        if port_scanner_pref in ("masscan", "auto"):
+            port_scanner_pref = "nmap"
 
     pacing_flags = []
     if max_rate:
@@ -1749,7 +1749,11 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
     
     print_blue(f"\n--- Starting Analysis of {target_subnet_or_ip} ---")
     if firewall_friendly:
-        print_purple(f"[*] Firewall-friendly pacing: host-discovery-first, max-hostgroup={max_hostgroup}, max-rate={max_rate} pps")
+        cap_note = (
+            f", max-hostgroup={max_hostgroup or 'adaptive'}, max-rate={max_rate or 'adaptive'}"
+            if (max_rate or max_hostgroup) else ", Nmap adaptive speed (no Masscan)"
+        )
+        print_purple(f"[*] Firewall-friendly mode: host-discovery-first + RST-storm filter{cap_note}")
     log.info(f"Target Start: {target_subnet_or_ip}")
 
     results_agg = {
@@ -2089,7 +2093,7 @@ def main():
     parser.add_argument("--fast-skip-p1", action="store_true",
                         help="Skip Phase 1 top-ports discovery when pre-discovered hosts exist (faster, may miss odd-port hosts).")
     parser.add_argument("--firewall-friendly", action="store_true",
-                        help="Protect stateful firewalls (OPNsense/pfSense/etc.): run lightweight host discovery before port scanning, default --max-hostgroup 16 and --max-rate 2000.")
+                        help="Protect stateful firewalls (OPNsense/pfSense/etc.): skips Masscan, runs lightweight host discovery + RST-storm filtering first (~75x fewer dead-IP states), and lets Nmap run at full adaptive speed.")
     parser.add_argument("--max-rate", type=int, default=None,
                         help="Hard packet-rate ceiling (pps) passed to Nmap --max-rate.")
     parser.add_argument("--max-hostgroup", type=int, default=None,

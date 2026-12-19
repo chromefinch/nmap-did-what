@@ -1132,7 +1132,7 @@ def build_arg_parser():
     p.add_argument("--fast-skip-p1", action="store_true",
                    help="Skip VibeScan Phase 1 on subnets with Masscan hits (faster, may miss odd-port hosts).")
     p.add_argument("--firewall-friendly", action="store_true",
-                   help="Stateful-firewall safe mode (OPNsense/pfSense/VPNs): caps discovery rate <=4000 pps, runs host-discovery-first (~75x fewer dead-IP states), and sets Nmap --max-hostgroup 16 --max-rate 2000.")
+                   help="Stateful-firewall safe mode (OPNsense/pfSense/VPNs): disables Masscan (uses Nmap edge discovery), runs host-discovery-first + RST-storm filter (~75x fewer dead-IP states), and lets Nmap run at full adaptive speed.")
     p.add_argument("--max-rate", type=int, default=None,
                    help="Hard packet-rate ceiling (pps) for Nmap --max-rate and discovery.")
     p.add_argument("--max-hostgroup", type=int, default=None,
@@ -1302,12 +1302,24 @@ def main():
     print_blue(f"[*] Scope        : {scope}")
 
     effective_discovery_rate = args.scan_rate
+    effective_discovery_engine = args.discovery_engine
+    effective_port_scanner = args.port_scanner
     if args.firewall_friendly:
-        effective_discovery_rate = min(effective_discovery_rate, args.max_rate or 4000)
+        if effective_discovery_engine in ("auto", "masscan"):
+            effective_discovery_engine = "nmap"
+        if effective_port_scanner in ("auto", "masscan"):
+            effective_port_scanner = "nmap"
+        if args.max_rate:
+            effective_discovery_rate = min(effective_discovery_rate, args.max_rate)
+        cap_parts = []
+        if args.max_hostgroup:
+            cap_parts.append(f"max-hostgroup={args.max_hostgroup}")
+        if args.max_rate:
+            cap_parts.append(f"max-rate={args.max_rate} pps")
+        cap_str = ", ".join(cap_parts) if cap_parts else "Nmap adaptive speed"
         print_yellow(
-            f"[*] Firewall-friendly mode: discovery<={effective_discovery_rate} pps, "
-            f"host-discovery-first, Nmap max-hostgroup={args.max_hostgroup or 16}, "
-            f"max-rate={args.max_rate or 2000} pps"
+            f"[*] Firewall-friendly mode: Masscan disabled (nmap discovery), "
+            f"host-discovery-first + RST-storm filter, {cap_str}"
         )
     elif args.max_rate:
         effective_discovery_rate = min(effective_discovery_rate, args.max_rate)
@@ -1322,7 +1334,7 @@ def main():
         ignore_port=None,
         skip_ping_sweep=args.skip_ping_sweep,
         phase3=args.phase3,
-        port_scanner=args.port_scanner,
+        port_scanner=effective_port_scanner,
         scan_rate=effective_discovery_rate,
         fast_skip_p1=args.fast_skip_p1,
         firewall_friendly=args.firewall_friendly,
@@ -1368,7 +1380,7 @@ def main():
         max_unknowns=args.max_unknowns,
         ttl_max_hops=args.ttl_max_hops,
         stats=stats,
-        discovery_engine=args.discovery_engine,
+        discovery_engine=effective_discovery_engine,
         scan_rate=effective_discovery_rate,
         dns_mode=args.dns_mode,
         edge_octets=edge_octets,

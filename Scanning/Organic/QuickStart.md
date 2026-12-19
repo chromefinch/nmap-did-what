@@ -72,14 +72,23 @@ Outputs `hot_warm_subnets.txt`, `cold_subnets.txt`, and the summary report witho
 ---
 
 ### Use Case 2: Home Lab Behind a Stateful Firewall (OPNsense / pfSense — No Router Changes)
-If scanning across VLANs fills up your router's PF state table, add **`--firewall-friendly`**. It runs lightweight multi-probe host discovery (`nmap -sn`, ~14 probes/IP instead of 1,000 `-Pn` SYNs per dead IP → **~75× fewer dead-IP states**), caps discovery rate `<=4000` pps, and paces Phase 3 with `--max-hostgroup 16 --max-rate 2000`:
+If scanning across VLANs fills up your router's PF state table, add **`--firewall-friendly`**. It disables Masscan (avoiding orphaned stateless `SYN_SENT` floods), runs lightweight multi-probe host discovery first (`nmap -sn`, ~14 probes/IP instead of 1,000 `-Pn` SYNs per dead IP → **~75× fewer dead-IP states** + RST-storm filtering), and lets Nmap run at full adaptive `-T4` speed on confirmed-live hosts (add explicit `--max-rate` / `--max-hostgroup` only if you want extra throttling):
 
 ```bash
-# Full 65,535-port inventory + Nikto/WhatWeb, safe for OPNsense state tables
-# (Add --subnet-batch 4 on small/sparse home VLANs to keep Phase 4-6 workers busy without going stale)
+# Full 65,535-port inventory + Nuclei/WhatWeb, safe for OPNsense state tables
+# (Add --subnet-batch 4 on small/sparse home VLANs and --phase6-tmux to keep discovery moving)
 sudo python3 organicScan.py -L my_home_subnets.txt \
   --scan-title home_lab -o ./results \
-  --firewall-friendly --subnet-batch 4 --web-enum
+  --firewall-friendly --subnet-batch 4 --web-enum --fingerprintx --phase6-tmux
+```
+
+**RustScan "Happy Medium" on Silent-`DROP` Subnets:** Adaptive Nmap (`--port-scanner nmap`, default) is already very fast on LAN hosts that return `RST` on closed ports (~5–15s/host) and never drops open ports under congestion. On subnets full of hosts running **silent-`DROP` firewalls** (e.g., Windows Firewall dropping all closed ports), Phase 3 `-p-` can still take ~1–2 min/host with Nmap. Pairing `--firewall-friendly` with **`--port-scanner rustscan`** keeps host-discovery-first (no Masscan dead-IP flood) while using RustScan's batched OS `connect()` sockets (`-b 1000`) to sweep silent-`DROP` hosts faster—at the trade-off of slightly burstier state spikes and a small risk of missed ports if a switch/FW buffer drops packets:
+
+```bash
+# Faster Phase 3 on silent-DROP subnets (host-discovery-first + RustScan Phase 3, no Masscan)
+sudo python3 organicScan.py -L my_home_subnets.txt \
+  --scan-title home_lab_rs -o ./results \
+  --firewall-friendly --port-scanner rustscan --web-enum --fingerprintx --phase6-tmux
 ```
 
 For faster **weekly/routine** inventory runs through a stateful firewall (top 5,000 ports instead of all 65,535):
@@ -209,7 +218,7 @@ Once attached (prefix is **`Ctrl-b`**):
 | `--discovery-engine` | `auto` | Active subnet discovery backend: `auto` (`masscan` if root + RST edge fallback), `masscan`, `nmap`, or `socket`. |
 | `--port-scanner` | `nmap` | Phase 3 port scanner for VibeScan: `nmap` (default for maximum accuracy), or opt-in `masscan`, `rustscan`, `auto`. |
 | `--scan-rate N` | `2000` | Packet rate (pps) for `masscan` discovery / `nmap` edge discovery (auto-capped per host if `masscan` is opted into for Phase 3). |
-| `--firewall-friendly` | off | Stateful-firewall safe mode: discovery `<=4000` pps, host-discovery-first (~75× fewer dead-IP states), Nmap `--max-hostgroup 16 --max-rate 2000`. |
+| `--firewall-friendly` | off | Stateful-firewall safe mode: disables Masscan (uses Nmap edge discovery), runs host-discovery-first + RST-storm filter (~75× fewer dead-IP states), and lets Nmap run at full adaptive speed. |
 | `--max-rate N` | none | Hard packet-rate ceiling (pps) passed to Nmap `--max-rate` and discovery. |
 | `--max-hostgroup N` | none | Max hosts scanned simultaneously per Nmap Phase 1/3 batch. |
 | `--latency-profile MODE` | `lan` | Nmap RTT timeout profile: `lan` (150–500ms), `vpn` (300–1000ms), or `wan` (500–2000ms) for high-latency links. |
