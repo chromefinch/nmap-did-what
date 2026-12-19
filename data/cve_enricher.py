@@ -28,7 +28,20 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from UnifiedSecurityImporter import init_database  # noqa: E402
+from UnifiedSecurityImporter import init_database, ip_to_int, ip_to_subnet24  # noqa: E402
+from intel_extractors import (  # noqa: E402
+    WHATWEB_TECH_TO_SLUG,
+    extract_http_nse_intel,
+    extract_nuclei_cve_ids,
+    extract_nuclei_version_intel,
+    extract_smb_nse_intel,
+    extract_whatweb_plugins_intel,
+    is_ambiguous_os_cpes,
+    is_bogus_cpe,
+    is_broad_cpe,
+    normalize_cpe23_for_nvd,
+    slug_version_to_cpe23,
+)
 
 CISA_KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
@@ -50,7 +63,7 @@ def cpe_22_to_23(cpe_str):
             return None
         while len(parts) < 13:
             parts.append("*")
-        return ":".join(parts[:13])
+        return normalize_cpe23_for_nvd(":".join(parts[:13]))
     if not raw.startswith("cpe:/"):
         return None
     body = raw[5:]  # strip 'cpe:/'
@@ -64,7 +77,7 @@ def cpe_22_to_23(cpe_str):
     fields = [part] + [t.strip() if t.strip() else "*" for t in tokens[1:7]]
     while len(fields) < 11:
         fields.append("*")
-    return "cpe:2.3:" + ":".join(fields[:11])
+    return normalize_cpe23_for_nvd("cpe:2.3:" + ":".join(fields[:11]))
 
 
 def cpe23_has_version(cpe23):
@@ -136,19 +149,31 @@ def _score_to_severity(score):
     return "UNKNOWN"
 
 
-def parse_nvd_cve_item(vuln_wrapper):
-    """Parse one item from NVD v2.0 `vulnerabilities[]` into a normalized CVE dict."""
+def parse_nvd_cve_item(vuln_wrapper, include_disputed=False):
+    """Parse one item from NVD v2.0 `vulnerabilities[]` into a normalized CVE dict.
+    Always drops Rejected/Deferred CVEs, and drops Disputed CVEs unless `include_disputed=True`."""
     cve = vuln_wrapper.get("cve") if isinstance(vuln_wrapper, dict) and "cve" in vuln_wrapper else vuln_wrapper
     if not isinstance(cve, dict):
+        return None
+    status = (cve.get("vulnStatus") or "").strip().lower()
+    if status in ("rejected", "deferred"):
+        return None
+    if not include_disputed and status == "disputed":
+        return None
+    # Also catch older NVD entries marked ** DISPUTED ** / ** REJECT ** in English description
+    descs = cve.get("descriptions") or []
+    desc = next((d.get("value", "") for d in descs if d.get("lang") == "en"), "")
+    if not desc and descs:
+        desc = descs[0].get("value", "")
+    desc_upper = desc.upper()
+    if "** REJECT **" in desc_upper:
+        return None
+    if not include_disputed and "** DISPUTED **" in desc_upper:
         return None
     cve_id = (cve.get("id") or "").strip()
     if not cve_id:
         return None
     score, cvss_ver, severity = extract_cvss(cve)
-    descs = cve.get("descriptions") or []
-    desc = next((d.get("value", "") for d in descs if d.get("lang") == "en"), "")
-    if not desc and descs:
-        desc = descs[0].get("value", "")
     refs = cve.get("references") or []
     ref_url = refs[0].get("url", "") if refs else f"https://nvd.nist.gov/vuln/detail/{cve_id}"
     published = (cve.get("published") or "")[:10]
@@ -291,8 +316,8 @@ def upsert_cve_catalog(cursor, cve_dict):
     )
 
 
-def fetch_nvd_cves_for_cpe(cpe23, api_key=None):
-    """Query NIST NVD API v2.0 for all CVEs matching `cpe23` (handles pagination)."""
+def fetch_nvd_cves_for_cpe(cpe23, api_key=None, include_disputed=False):
+    """Query NIST NVD API v2.0 for CVEs where `cpe23` is actually vulnerable (`&isVulnerable`)."""
     headers = {"apiKey": api_key} if api_key else {}
     start_idx = 0
     per_page = 2000
@@ -303,10 +328,11 @@ def fetch_nvd_cves_for_cpe(cpe23, api_key=None):
             "startIndex": start_idx,
             "resultsPerPage": per_page,
         })
-        data = _http_get_json(f"{NVD_API_URL}?{params}", headers=headers, timeout=30)
+        # NVD API v2.0 requires `isVulnerable` as a valueless query flag (drops "running on OS" noise!)
+        data = _http_get_json(f"{NVD_API_URL}?{params}&isVulnerable", headers=headers, timeout=30)
         vulns = data.get("vulnerabilities") or []
         for item in vulns:
-            parsed = parse_nvd_cve_item(item)
+            parsed = parse_nvd_cve_item(item, include_disputed=include_disputed)
             if parsed:
                 all_cves.append(parsed)
         total = int(data.get("totalResults") or 0)
@@ -342,7 +368,7 @@ def _cpe_matches_criteria(asset_cpe23, criteria_cpe23):
     return c[5] == a[5]
 
 
-def ingest_local_nvd_json(conn, local_path, target_cpe23s):
+def ingest_local_nvd_json(conn, local_path, target_cpe23s, include_disputed=False):
     """Air-gapped offline matching: scan local NVD JSON 2.0 file(s) (.json or .json.gz)
     for CVEs matching `target_cpe23s`."""
     p = Path(local_path)
@@ -357,7 +383,7 @@ def ingest_local_nvd_json(conn, local_path, target_cpe23s):
         raw = gzip.decompress(f.read_bytes()) if f.suffix == ".gz" else f.read_bytes()
         data = json.loads(raw.decode("utf-8", errors="replace"))
         for item in data.get("vulnerabilities") or []:
-            parsed = parse_nvd_cve_item(item)
+            parsed = parse_nvd_cve_item(item, include_disputed=include_disputed)
             if not parsed:
                 continue
             criteria_set = _extract_cpe23_criteria(item)
@@ -387,10 +413,53 @@ def ingest_local_nvd_json(conn, local_path, target_cpe23s):
 # ==========================================
 # ASSET ENRICHMENT & MATERIALIZATION
 # ==========================================
-def collect_asset_cpes(conn, include_unversioned=False):
-    """Collect all (asset_info, port, service_info, cpe22, cpe23) tuples from latest assets & open ports."""
+def collect_asset_cpes(
+    conn,
+    include_unversioned=False,
+    services_only=False,
+    include_broad_cpes=False,
+    include_os_guesses=False,
+):
+    """
+    Collect deduplicated (ip, ip_int, subnet, hostname, host_id, port, service_info, cpe22, cpe23, source)
+    tuples from:
+      1. Nmap open-port CPEs (`ports.cpe`)
+      2. High-confidence Nmap OS CPEs (`assets.os_cpe`, unless `--services-only` or ambiguous fan-out)
+      3. Nmap HTTP & SMB NSE scripts (`script_results`: http-server-header, http-headers, http-generator, smb-os-discovery)
+      4. WhatWeb versioned technologies & `plugins_json` (e.g., PHP, WordPress, Proxmox `pvemanagerlib.js?ver=...`)
+      5. Nuclei version-detection templates (`nuclei_results.extracted_results`)
+
+    Returns (rows, skipped_stats_dict).
+    """
     cursor = conn.cursor()
-    rows = []
+    seen_keys = {}  # (ip, port, cpe23) -> row tuple (keeps highest-confidence source)
+    SOURCE_RANK = {
+        "nuclei-version": 5,
+        "smb-nse": 4,
+        "http-nse": 4,
+        "whatweb": 3,
+        "nmap-cpe": 2,
+        "os-cpe": 1,
+    }
+    skipped = {"bogus": 0, "broad": 0, "ambiguous_os": 0, "unversioned": 0}
+
+    def _consider(ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe22, cpe23, source):
+        if not cpe23:
+            return
+        if not include_unversioned and not cpe23_has_version(cpe23):
+            skipped["unversioned"] += 1
+            return
+        bogus, _ = is_bogus_cpe(cpe23)
+        if bogus:
+            skipped["bogus"] += 1
+            return
+        if not include_broad_cpes and is_broad_cpe(cpe23):
+            skipped["broad"] += 1
+            return
+        key = (ip, int(port or 0), cpe23)
+        prev = seen_keys.get(key)
+        if prev is None or SOURCE_RANK.get(source, 0) > SOURCE_RANK.get(prev[9], 0):
+            seen_keys[key] = (ip, ip_int or 0, subnet or "", hostname or "", host_id, int(port or 0), svc_info, cpe22, cpe23, source)
 
     # 1. Service-level CPEs from latest open ports
     svc_rows = cursor.execute(
@@ -404,23 +473,148 @@ def collect_asset_cpes(conn, include_unversioned=False):
     ).fetchall()
     for ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe_csv in svc_rows:
         for cpe22, cpe23 in parse_cpe_list(cpe_csv):
-            if include_unversioned or cpe23_has_version(cpe23):
-                rows.append((ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe22, cpe23))
+            _consider(ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe22, cpe23, "nmap-cpe")
 
-    # 2. OS-level CPEs from assets
-    os_rows = cursor.execute(
+    # 2. High-confidence OS-level CPEs from assets (skipped when --services-only or ambiguous multi-guess fan-out)
+    if not services_only:
+        os_rows = cursor.execute(
+            """
+            SELECT ip, ip_int, subnet, hostname, latest_host_id,
+                   COALESCE(os, ''), COALESCE(os_cpe, ''), COALESCE(os_accuracy, 0)
+            FROM assets
+            WHERE os_cpe IS NOT NULL AND os_cpe != ''
+            """
+        ).fetchall()
+        for ip, ip_int, subnet, hostname, host_id, os_name, os_cpe_csv, os_acc in os_rows:
+            parsed_cpes = parse_cpe_list(os_cpe_csv)
+            if not include_os_guesses and is_ambiguous_os_cpes(parsed_cpes, os_accuracy=os_acc):
+                skipped["ambiguous_os"] += len(parsed_cpes)
+                continue
+            for cpe22, cpe23 in parsed_cpes:
+                _consider(ip, ip_int, subnet, hostname, host_id, 0, f"OS: {os_name}", cpe22, cpe23, "os-cpe")
+
+    # 3. Nmap HTTP & SMB NSE scripts (much higher precision than OS TCP/IP guesses!)
+    nse_rows = cursor.execute(
         """
-        SELECT ip, ip_int, subnet, hostname, latest_host_id, COALESCE(os, ''), COALESCE(os_cpe, '')
-        FROM assets
-        WHERE os_cpe IS NOT NULL AND os_cpe != ''
+        SELECT a.ip, a.ip_int, a.subnet, a.hostname, a.latest_host_id,
+               CAST(p.port AS INTEGER), sr.script_id, COALESCE(sr.output, '')
+        FROM script_results sr
+        JOIN ports p ON sr.port_id = p.id
+        JOIN assets a ON p.host_id = a.latest_host_id
+        WHERE p.state = 'open'
+          AND sr.script_id IN (
+            'http-server-header', 'http-headers', 'http-generator',
+            'http-title', 'http-enum', 'smb-os-discovery'
+          )
         """
     ).fetchall()
-    for ip, ip_int, subnet, hostname, host_id, os_name, os_cpe_csv in os_rows:
-        for cpe22, cpe23 in parse_cpe_list(os_cpe_csv):
-            if include_unversioned or cpe23_has_version(cpe23):
-                rows.append((ip, ip_int, subnet, hostname, host_id, 0, f"OS: {os_name}", cpe22, cpe23))
+    for ip, ip_int, subnet, hostname, host_id, port, sid, out in nse_rows:
+        for slug, ver, label in extract_http_nse_intel(sid, out):
+            cpe23 = slug_version_to_cpe23(slug, ver)
+            if cpe23:
+                _consider(ip, ip_int, subnet, hostname, host_id, port, label, "", cpe23, "http-nse")
+        for slug, ver, label in extract_smb_nse_intel(sid, out):
+            cpe23 = slug_version_to_cpe23(slug, ver)
+            if cpe23:
+                _consider(ip, ip_int, subnet, hostname, host_id, port, label, "", cpe23, "smb-nse")
 
-    return rows
+    # 4. WhatWeb versioned technologies + plugins_json (e.g. PHP, WordPress, Proxmox JS version)
+    ww_tech_rows = cursor.execute(
+        """
+        SELECT w.ip, COALESCE(a.ip_int, w.ip_int, 0), COALESCE(a.subnet, w.subnet, ''),
+               COALESCE(a.hostname, ''), a.latest_host_id, CAST(COALESCE(w.port, 0) AS INTEGER),
+               t.technology, COALESCE(t.version, ''), COALESCE(w.url, '')
+        FROM whatweb_technologies t
+        JOIN whatweb_results w ON t.whatweb_id = w.id
+        LEFT JOIN assets a ON w.ip = a.ip
+        WHERE t.version IS NOT NULL AND t.version != ''
+        """
+    ).fetchall()
+    for ip, ip_int, subnet, hostname, host_id, port, tech, ver, url in ww_tech_rows:
+        slug = WHATWEB_TECH_TO_SLUG.get((tech or "").strip().lower())
+        if not slug:
+            continue
+        cpe23 = slug_version_to_cpe23(slug, ver)
+        if cpe23:
+            _consider(ip, ip_int, subnet, hostname, host_id, port, f"WhatWeb: {tech} {ver}", "", cpe23, "whatweb")
+
+    ww_plugin_rows = cursor.execute(
+        """
+        SELECT w.ip, COALESCE(a.ip_int, w.ip_int, 0), COALESCE(a.subnet, w.subnet, ''),
+               COALESCE(a.hostname, ''), a.latest_host_id, CAST(COALESCE(w.port, 0) AS INTEGER),
+               COALESCE(w.plugins_json, '')
+        FROM whatweb_results w
+        LEFT JOIN assets a ON w.ip = a.ip
+        WHERE w.plugins_json IS NOT NULL AND w.plugins_json != '' AND w.plugins_json != '{}'
+        """
+    ).fetchall()
+    for ip, ip_int, subnet, hostname, host_id, port, pjson in ww_plugin_rows:
+        for slug, ver, label in extract_whatweb_plugins_intel(pjson):
+            cpe23 = slug_version_to_cpe23(slug, ver)
+            if cpe23:
+                _consider(ip, ip_int, subnet, hostname, host_id, port, label, "", cpe23, "whatweb")
+
+    # 5. Nuclei version-detection templates (`extracted_results`)
+    nu_rows = cursor.execute(
+        """
+        SELECT n.ip, COALESCE(a.ip_int, 0), COALESCE(a.subnet, ''), COALESCE(a.hostname, ''),
+               a.latest_host_id, CAST(COALESCE(n.port, 0) AS INTEGER),
+               COALESCE(n.template_id, ''), COALESCE(n.template_name, ''),
+               COALESCE(n.extracted_results, ''), COALESCE(n.description, '')
+        FROM nuclei_results n
+        LEFT JOIN assets a ON n.ip = a.ip
+        WHERE n.ip IS NOT NULL AND n.ip != ''
+          AND n.extracted_results IS NOT NULL AND n.extracted_results != ''
+        """
+    ).fetchall()
+    for ip, ip_int, subnet, hostname, host_id, port, tid, tname, ext, desc in nu_rows:
+        ip_int = ip_int or ip_to_int(ip)
+        subnet = subnet or ip_to_subnet24(ip)
+        for slug, ver, label in extract_nuclei_version_intel(tid, tname, ext, desc):
+            cpe23 = slug_version_to_cpe23(slug, ver)
+            if cpe23:
+                _consider(ip, ip_int, subnet, hostname, host_id, port, label, "", cpe23, "nuclei-version")
+
+    return list(seen_keys.values()), skipped
+
+
+def collect_nuclei_direct_cves(conn):
+    """Collect directly verified CVE hits from `nuclei_results` (highest precision, zero CPE guessing)."""
+    rows = conn.execute(
+        """
+        SELECT n.ip, COALESCE(a.ip_int, 0), COALESCE(a.subnet, ''), COALESCE(a.hostname, ''),
+               a.latest_host_id, CAST(COALESCE(n.port, 0) AS INTEGER),
+               COALESCE(n.template_id, ''), COALESCE(n.template_name, ''),
+               COALESCE(n.severity, 'medium'), COALESCE(n.description, ''),
+               COALESCE(n.matched_at, ''), COALESCE(n.cve_ids, '')
+        FROM nuclei_results n
+        LEFT JOIN assets a ON n.ip = a.ip
+        WHERE n.ip IS NOT NULL AND n.ip != ''
+        """
+    ).fetchall()
+    out = []
+    for ip, ip_int, subnet, hostname, host_id, port, tid, tname, sev, desc, matched_at, cve_csv in rows:
+        cids = extract_nuclei_cve_ids(tid, cve_csv)
+        if not cids:
+            continue
+        ip_int = ip_int or ip_to_int(ip)
+        subnet = subnet or ip_to_subnet24(ip)
+        for cid in cids:
+            out.append({
+                "ip": ip,
+                "ip_int": ip_int,
+                "subnet": subnet,
+                "hostname": hostname,
+                "host_id": host_id,
+                "port": port,
+                "template_id": tid,
+                "template_name": tname,
+                "severity": (sev or "MEDIUM").upper(),
+                "description": desc or tname,
+                "matched_at": matched_at,
+                "cve_id": cid,
+            })
+    return out
 
 
 def enrich_database(
@@ -434,9 +628,13 @@ def enrich_database(
     kev_file=None,
     local_nvd_json=None,
     include_unversioned=False,
+    services_only=False,
+    include_broad_cpes=False,
+    include_os_guesses=False,
+    include_disputed=False,
     min_cvss=0.0,
 ):
-    """Run full CPE -> CVE + CISA KEV enrichment on `db_path` and materialize `asset_cves`."""
+    """Run full multi-source CPE -> CVE + CISA KEV + Nuclei-verified CVE enrichment on `db_path`."""
     cache_dir = Path(cache_dir) if cache_dir else (Path(db_path).resolve().parent / "cve_cache")
     api_key = api_key or os.environ.get("NVD_API_KEY")
 
@@ -447,15 +645,24 @@ def enrich_database(
         # 1. Sync CISA KEV catalog
         sync_cisa_kev(conn, cache_dir, kev_file=kev_file, offline=offline, refresh=refresh_kev)
 
-        # 2. Collect all versioned CPEs from latest assets & open ports
-        asset_cpe_rows = collect_asset_cpes(conn, include_unversioned=include_unversioned)
+        # 2. Collect high-precision CPEs from Nmap, HTTP/SMB NSE, WhatWeb, and Nuclei
+        asset_cpe_rows, skipped = collect_asset_cpes(
+            conn,
+            include_unversioned=include_unversioned,
+            services_only=services_only,
+            include_broad_cpes=include_broad_cpes,
+            include_os_guesses=include_os_guesses,
+        )
         unique_cpes = sorted({r[8] for r in asset_cpe_rows})
-        print(f"[*] Found {len(unique_cpes)} unique versioned CPE(s) across {len(asset_cpe_rows)} asset/port occurrence(s).")
+        print(
+            f"[*] Found {len(unique_cpes)} unique high-confidence CPE(s) across {len(asset_cpe_rows)} observation(s) "
+            f"(filtered: {skipped['bogus']} bogus, {skipped['broad']} broad, {skipped['ambiguous_os']} ambiguous-OS, {skipped['unversioned']} unversioned)."
+        )
 
-        # 3. Populate CPE -> CVE mappings (local NVD JSON, cached SQLite, or NVD API v2.0)
+        # 3. Populate CPE -> CVE mappings (local NVD JSON, cached SQLite, or NVD API v2.0 with &isVulnerable)
         cursor = conn.cursor()
         if local_nvd_json and unique_cpes:
-            ingest_local_nvd_json(conn, local_nvd_json, unique_cpes)
+            ingest_local_nvd_json(conn, local_nvd_json, unique_cpes, include_disputed=include_disputed)
         elif unique_cpes and not offline:
             ttl_secs = max(0, int(cache_ttl_days)) * 86400
             now = int(time.time())
@@ -476,10 +683,10 @@ def enrich_database(
             if to_fetch:
                 delay = 0.65 if api_key else 6.2
                 key_note = "API key detected (fast rate)" if api_key else "no NVD_API_KEY (6.2s/req polite rate)"
-                print(f"[*] Querying NIST NVD API v2.0 for {len(to_fetch)} uncached CPE(s) — {key_note}...")
+                print(f"[*] Querying NIST NVD API v2.0 (&isVulnerable) for {len(to_fetch)} uncached CPE(s) — {key_note}...")
                 for idx, cpe23 in enumerate(to_fetch, 1):
                     try:
-                        cves = fetch_nvd_cves_for_cpe(cpe23, api_key=api_key)
+                        cves = fetch_nvd_cves_for_cpe(cpe23, api_key=api_key, include_disputed=include_disputed)
                         cursor.execute("DELETE FROM cpe_cve_map WHERE cpe23 = ?", (cpe23,))
                         for c in cves:
                             upsert_cve_catalog(cursor, c)
@@ -517,7 +724,7 @@ def enrich_database(
         inserted = 0
         fts_by_host = {}
 
-        for ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe22, cpe23 in asset_cpe_rows:
+        for ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe22, cpe23, source in asset_cpe_rows:
             cves = cursor.execute(
                 """
                 SELECT c.cve_id, c.cvss_score, c.severity, c.is_kev, c.kev_ransomware,
@@ -534,19 +741,62 @@ def enrich_database(
                     INSERT OR IGNORE INTO asset_cves (
                         ip, ip_int, subnet, hostname, port, service_info, cpe22, cpe23,
                         cve_id, cvss_score, severity, is_kev, kev_ransomware,
-                        description, kev_action, reference_url, enriched_ts
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        description, kev_action, reference_url, source, enriched_ts
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         ip, ip_int, subnet, hostname, port, svc_info, cpe22, cpe23,
                         cve_id, score, sev, is_kev, kev_rw,
-                        desc, kev_act, ref_url, now_ms,
+                        desc, kev_act, ref_url, source, now_ms,
                     ),
                 )
                 if cursor.rowcount:
                     inserted += 1
                     if host_id:
                         fts_by_host.setdefault(host_id, set()).add(cve_id)
+
+        # 6. Merge directly verified Nuclei CVE templates (highest-confidence active checks!)
+        sev_to_default_cvss = {"CRITICAL": 9.5, "HIGH": 7.8, "MEDIUM": 5.5, "LOW": 3.0, "INFO": 0.0}
+        for hit in collect_nuclei_direct_cves(conn):
+            cid = hit["cve_id"]
+            cat = cursor.execute(
+                "SELECT cvss_score, severity, is_kev, kev_ransomware, description, kev_action, reference_url FROM cve_catalog WHERE cve_id = ?",
+                (cid,),
+            ).fetchone()
+            kev = cursor.execute(
+                "SELECT known_ransomware_use, required_action FROM cisa_kev WHERE cve_id = ?",
+                (cid,),
+            ).fetchone()
+            if cat:
+                score, sev, is_kev, kev_rw, desc, kev_act, ref_url = cat
+            else:
+                sev = hit["severity"] if hit["severity"] in sev_to_default_cvss else "MEDIUM"
+                score = sev_to_default_cvss.get(sev, 5.5)
+                is_kev = 1 if kev else 0
+                kev_rw = kev[0] if kev else ""
+                kev_act = kev[1] if kev else ""
+                desc = hit["description"]
+                ref_url = f"https://nvd.nist.gov/vuln/detail/{cid}"
+            if score < float(min_cvss):
+                continue
+            cursor.execute(
+                """
+                INSERT OR IGNORE INTO asset_cves (
+                    ip, ip_int, subnet, hostname, port, service_info, cpe22, cpe23,
+                    cve_id, cvss_score, severity, is_kev, kev_ransomware,
+                    description, kev_action, reference_url, source, enriched_ts
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    hit["ip"], hit["ip_int"], hit["subnet"], hit["hostname"], hit["port"],
+                    f"Nuclei: {hit['template_name'] or hit['template_id']}", "", f"nuclei:{hit['template_id']}",
+                    cid, score, sev, is_kev, kev_rw, desc, kev_act, ref_url, "nuclei-verified", now_ms,
+                ),
+            )
+            if cursor.rowcount:
+                inserted += 1
+                if hit["host_id"]:
+                    fts_by_host.setdefault(hit["host_id"], set()).add(cid)
 
         for host_id, cve_ids in fts_by_host.items():
             cursor.execute(
@@ -606,7 +856,11 @@ def main():
     parser.add_argument("--refresh-cpes", action="store_true", help="Ignore CPE cache TTL and re-query NVD for all CPEs.")
     parser.add_argument("--cache-ttl-days", type=int, default=7, help="Days to reuse cached NVD results per unique CPE.")
     parser.add_argument("--min-cvss", type=float, default=0.0, help="Only store findings with CVSS >= this threshold (e.g. 4.0).")
+    parser.add_argument("--services-only", action="store_true", help="Skip OS-fingerprint CPEs completely; enrich only service, HTTP/SMB NSE, WhatWeb, and Nuclei detections.")
     parser.add_argument("--include-unversioned", action="store_true", help="Also query CPEs lacking a version string (noisy; off by default).")
+    parser.add_argument("--include-broad-cpes", action="store_true", help="Also query coarse major-only CPEs like samba:4 or lwip:1 (noisy; off by default).")
+    parser.add_argument("--include-os-guesses", action="store_true", help="Also query low-confidence multi-guess Nmap OS CPEs (noisy; off by default).")
+    parser.add_argument("--include-disputed", action="store_true", help="Include NVD Disputed CVEs (filtered out by default to reduce false positives).")
     args = parser.parse_args()
 
     enrich_database(
@@ -620,6 +874,10 @@ def main():
         kev_file=args.kev_file,
         local_nvd_json=args.local_nvd_json,
         include_unversioned=args.include_unversioned,
+        services_only=args.services_only,
+        include_broad_cpes=args.include_broad_cpes,
+        include_os_guesses=args.include_os_guesses,
+        include_disputed=args.include_disputed,
         min_cvss=args.min_cvss,
     )
 

@@ -140,6 +140,139 @@ class TestCveEnricher(unittest.TestCase):
             self.assertEqual(stats2["findings"], 1)
             self.assertEqual(stats2["kev_hits"], 1)
 
+    def test_false_positive_filters_and_openssh_and_nvd_isvulnerable(self):
+        from unittest.mock import patch
+
+        # 1. OpenSSH portable CPE splits p-release into CPE 2.3 update field
+        self.assertEqual(
+            enr.cpe_22_to_23("cpe:/a:openbsd:openssh:10.0p2"),
+            "cpe:2.3:a:openbsd:openssh:10.0:p2:*:*:*:*:*:*",
+        )
+
+        # 2. Rejected & Disputed NVD entries are dropped by default
+        disputed = {
+            "cve": {
+                "id": "CVE-2025-9999",
+                "vulnStatus": "Disputed",
+                "descriptions": [{"lang": "en", "value": "** DISPUTED ** Something."}],
+                "metrics": {"cvssMetricV31": [{"type": "Primary", "cvssData": {"baseScore": 5.3, "baseSeverity": "MEDIUM"}}]},
+            }
+        }
+        rejected = {
+            "cve": {
+                "id": "CVE-2025-8888",
+                "vulnStatus": "Rejected",
+                "descriptions": [{"lang": "en", "value": "** REJECT ** Duplicate."}],
+            }
+        }
+        self.assertIsNone(enr.parse_nvd_cve_item(rejected))
+        self.assertIsNone(enr.parse_nvd_cve_item(disputed))
+        self.assertIsNotNone(enr.parse_nvd_cve_item(disputed, include_disputed=True))
+
+        # 3. NVD query includes valueless `&isVulnerable` flag
+        captured_urls = []
+
+        def fake_get(url, headers=None, timeout=30):
+            captured_urls.append(url)
+            return {"totalResults": 0, "vulnerabilities": []}
+
+        with patch.object(enr, "_http_get_json", side_effect=fake_get):
+            enr.fetch_nvd_cves_for_cpe("cpe:2.3:a:openbsd:openssh:10.0:p2:*:*:*:*:*:*")
+        self.assertEqual(len(captured_urls), 1)
+        self.assertTrue(captured_urls[0].endswith("&isVulnerable"), captured_urls[0])
+
+    def test_multi_source_http_smb_whatweb_nuclei_and_bogus_suppression(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            db_path = str(tmp / "intel.db")
+            # XML with bogus Proxmox 3.0 CPE, broad samba:4, low-confidence 88% OS guesses, AND real HTTP/SMB NSE scripts
+            xml = """<?xml version="1.0"?>
+<nmaprun scanner="nmap" args="nmap -A 192.168.99.50" start="1700000500">
+  <host starttime="1700000501" endtime="1700000510">
+    <status state="up" reason="arp-response"/>
+    <address addr="192.168.99.50" addrtype="ipv4"/>
+    <ports>
+      <port protocol="tcp" portid="8006"><state state="open"/>
+        <service name="http" product="Proxmox Virtual Environment" version="3.0">
+          <cpe>cpe:/a:proxmox:proxmox_virtual_environment:3.0</cpe>
+        </service>
+        <script id="http-headers" output="Server: pve-api-daemon/3.0&#10;X-Jenkins: 2.440.1&#10;X-Powered-By: PHP/8.2.12"/>
+      </port>
+      <port protocol="tcp" portid="445"><state state="open"/>
+        <service name="microsoft-ds" product="Samba" version="4">
+          <cpe>cpe:/a:samba:samba:4</cpe>
+        </service>
+      </port>
+    </ports>
+    <hostscript>
+      <script id="smb-os-discovery" output="OS: Windows 6.1 (Samba 4.19.5-Ubuntu)"/>
+    </hostscript>
+    <os>
+      <osmatch name="Cisco IOS 12.2" accuracy="88"><osclass><cpe>cpe:/o:cisco:ios:12.2</cpe></osclass></osmatch>
+      <osmatch name="Google Android 10" accuracy="86"><osclass><cpe>cpe:/o:google:android:10</cpe></osclass></osmatch>
+    </os>
+  </host>
+  <runstats><finished elapsed="5.0"/><hosts up="1" down="0" total="1"/></runstats>
+</nmaprun>
+"""
+            (tmp / "lab_phase4_HOST_192-168-99-50.xml").write_text(xml)
+            # WhatWeb leaks the real Proxmox VE 9.2.1 JS asset version!
+            (tmp / "lab_phase6_whatweb.json").write_text(json.dumps([{
+                "target": "https://192.168.99.50:8006",
+                "http_status": 200,
+                "plugins": {
+                    "Script": {"string": ["/pve2/js/pvemanagerlib.js?ver=9.2.1"]},
+                    "Title": {"string": ["Proxmox Virtual Environment"]},
+                },
+            }]))
+            # Nuclei confirms a real CVE directly + extracts Grafana 10.4.1
+            (tmp / "lab_nuclei.jsonl").write_text(
+                json.dumps({
+                    "template-id": "CVE-2024-6387",
+                    "host": "https://192.168.99.50:8006",
+                    "matched-at": "https://192.168.99.50:8006",
+                    "ip": "192.168.99.50",
+                    "info": {"name": "Verified CVE Test", "severity": "high", "classification": {"cve-id": ["CVE-2024-6387"]}},
+                }) + "\n" +
+                json.dumps({
+                    "template-id": "grafana-detect",
+                    "host": "http://192.168.99.50:3000",
+                    "matched-at": "http://192.168.99.50:3000/login",
+                    "ip": "192.168.99.50",
+                    "extracted-results": ["10.4.1"],
+                    "info": {"name": "Grafana Panel Detect", "severity": "info"},
+                }) + "\n"
+            )
+            imp.import_directory(str(tmp), db_path=db_path)
+
+            conn = sqlite3.connect(db_path)
+            cpes, skipped = enr.collect_asset_cpes(conn)
+            cpe_set = {r[8] for r in cpes}
+            # Bogus proxmox:3.0, broad samba:4, and low-accuracy 88% Cisco/Android OS guesses must ALL be excluded!
+            self.assertNotIn("cpe:2.3:a:proxmox:proxmox_virtual_environment:3.0:*:*:*:*:*:*:*", cpe_set)
+            self.assertNotIn("cpe:2.3:a:samba:samba:4:*:*:*:*:*:*:*", cpe_set)
+            self.assertNotIn("cpe:2.3:o:cisco:ios:12.2:*:*:*:*:*:*:*", cpe_set)
+            self.assertGreaterEqual(skipped["bogus"], 1)
+            self.assertGreaterEqual(skipped["broad"], 1)
+
+            # High-precision HTTP NSE, SMB NSE, WhatWeb JS, and Nuclei versions MUST be discovered!
+            self.assertIn("cpe:2.3:a:proxmox:proxmox_virtual_environment:9.2.1:*:*:*:*:*:*:*", cpe_set)
+            self.assertIn("cpe:2.3:a:jenkins:jenkins:2.440.1:*:*:*:*:*:*:*", cpe_set)
+            self.assertIn("cpe:2.3:a:php:php:8.2.12:*:*:*:*:*:*:*", cpe_set)
+            self.assertIn("cpe:2.3:a:samba:samba:4.19.5:*:*:*:*:*:*:*", cpe_set)
+            self.assertIn("cpe:2.3:a:grafana:grafana:10.4.1:*:*:*:*:*:*:*", cpe_set)
+            conn.close()
+
+            # Direct Nuclei CVE lands in asset_cves with source='nuclei-verified' and KEV flag!
+            kev_file = tmp / "kev.json"
+            kev_file.write_text(json.dumps(SAMPLE_KEV))
+            stats = enr.enrich_database(db_path=db_path, cache_dir=str(tmp / "c"), offline=True, kev_file=str(kev_file))
+            self.assertEqual(stats["kev_hits"], 1)
+            conn = sqlite3.connect(db_path)
+            row = conn.execute("SELECT cve_id, source, is_kev FROM asset_cves WHERE cve_id = 'CVE-2024-6387'").fetchone()
+            self.assertEqual(row, ("CVE-2024-6387", "nuclei-verified", 1))
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

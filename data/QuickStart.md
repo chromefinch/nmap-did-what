@@ -8,8 +8,9 @@ This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatW
 
 | Script | Purpose |
 |---|---|
-| `UnifiedSecurityImporter.py` | Batch-imports Phase 4/5 Nmap XMLs (merging Phase 5 NSE onto Phase 4 hosts cleanly) + Phase 6 WhatWeb/Nikto JSONs + optional Nuclei JSONL into SQLite. |
-| `cve_enricher.py` | Zero-dependency Python script that converts Nmap CPE 2.2 tags (`ports.cpe`, `assets.os_cpe`) to CPE 2.3 and enriches them with **NIST NVD CVSS** + **CISA KEV** (cached locally in SQLite). |
+| `UnifiedSecurityImporter.py` | Batch-imports Phase 4/5 Nmap XMLs (merging Phase 5 NSE & `<hostscript>` SMB outputs cleanly) + Phase 6 WhatWeb/Nikto JSONs + optional Nuclei JSONL into SQLite. |
+| `intel_extractors.py` | Shared false-positive filters (bogus `pve-api-daemon/3.0`, broad major-only CPEs, ambiguous OS guesses) & multi-source version extractors (HTTP/SMB NSE, WhatWeb `plugins_json`, Nuclei). |
+| `cve_enricher.py` | Zero-dependency Python script that enriches Nmap CPEs, HTTP/SMB NSE, WhatWeb, and Nuclei findings with **NIST NVD (`&isVulnerable`)** + **CISA KEV** (cached locally in SQLite). |
 | `eol_enricher.py` | Zero-dependency Python script that maps detected OSes, Nmap CPEs/service banners, and WhatWeb stacks to **endoflife.date** lifecycle feeds (free, no API key, cached in SQLite + JSON) to flag `EOL` and `EOL_SOON` software. |
 | `xml_Import_Unified.sh` | Thin shell wrapper around `UnifiedSecurityImporter.py --dir`. |
 | `test_*.py` | Offline unit test suites for importer, CVE/KEV enricher, and EOL enricher. |
@@ -83,6 +84,12 @@ python3 cve_enricher.py --db nmap_results.db --offline
 
 # Only store Medium+ vulnerabilities (CVSS >= 4.0) to reduce noise
 python3 cve_enricher.py --db nmap_results.db --min-cvss 4.0
+
+# High-signal service/web-only mode (skips Nmap -O OS-fingerprint CPEs completely)
+python3 cve_enricher.py --db nmap_results.db --services-only --min-cvss 4.0
+
+# Refresh cached CPEs after upgrading to `&isVulnerable` + Disputed filtering
+python3 cve_enricher.py --db nmap_results.db --refresh-cpes
 
 # Air-gapped network using locally downloaded NVD JSON 2.0 (.json / .json.gz) + KEV JSON
 python3 cve_enricher.py --db nmap_results.db --offline \

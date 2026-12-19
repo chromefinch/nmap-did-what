@@ -48,8 +48,9 @@ nmap-did-what/
 │
 ├── data/                                         # Ingestion, SQLite schema owner & offline-capable enrichers (pure stdlib)
 │   ├── UnifiedSecurityImporter.py                # Schema owner + single-transaction batch importer (Phase 4/5 XML, WhatWeb, Nikto, Nuclei)
-│   ├── cve_enricher.py                           # CPE 2.2->2.3 normalizer + NIST NVD API v2.0 / local JSON + CISA KEV enricher
-│   ├── eol_enricher.py                           # endoflife.date OS/service/WhatWeb End-of-Life (EOL) enricher
+│   ├── intel_extractors.py                       # Shared false-positive filters & multi-source version extractors (HTTP/SMB NSE, WhatWeb, Nuclei)
+│   ├── cve_enricher.py                           # Multi-source CPE 2.2->2.3 + NIST NVD API v2.0 (&isVulnerable) / local JSON + CISA KEV enricher
+│   ├── eol_enricher.py                           # endoflife.date OS/service/HTTP-NSE/WhatWeb/Nuclei End-of-Life (EOL) enricher
 │   ├── xml_Import_Unified.sh                     # Thin bash wrapper calling UnifiedSecurityImporter.py --dir
 │   ├── QuickStart.md                             # Data pipeline recipes, SQLite one-liners & cron automation
 │   ├── test_UnifiedSecurityImporter.py           # Offline unit tests (5 tests) for schema, Phase 4+5 merge, deltas, WhatWeb/Nikto
@@ -175,8 +176,10 @@ Tested on **macOS (Apple Silicon, Python 3.15, Homebrew `nmap`/`masscan`/`rustsc
    - Use binary unbuffered `os.read()` in `run_command_live()` so Nmap/Masscan carriage-return (`\r`) progress updates flush live without blocking.
    - Launch child scanners with `start_new_session=True` and terminate process groups cleanly on `KeyboardInterrupt`.
 6. **Versioned CPE & Zero-Noise Enrichment Invariant**:
-   - `cve_enricher.py` skips versionless CPEs (`cpe:2.3:o:linux:linux_kernel:*:*:...`) by default; querying versionless CPEs against NVD returns thousands of irrelevant historical CVEs.
-   - `eol_enricher.py` skips ambiguous Nmap version ranges (`4.15 - 5.6`) and uses boundary-safe longest-prefix cycle matching (`10.0` must never match cycle `1`).
+   - `UnifiedSecurityImporter.py` only stores OS CPEs from the single top `<osmatch>` with `accuracy >= 95%` (preventing multi-guess OS fan-out like 9 Cisco IOS + 7 Android versions on ambiguous IoT/routers), and attaches `<hostscript>` outputs (`smb-os-discovery`, `smb-protocols`, `smb-security-mode`) cleanly to port `445`/`139`.
+   - `cve_enricher.py` appends NVD API v2.0's valueless `&isVulnerable` flag (dropping non-vulnerable "running on OS" noise), drops `Rejected`/`Disputed` CVEs by default, normalizes OpenSSH portable `9.6p1` → `9.6:p1`, and skips versionless, coarse major-only (`samba:4`, `lwip:1`), ambiguous multi-OS-guess, and known bogus Nmap CPEs (`proxmox_virtual_environment:3.0` from `pve-api-daemon/3.0`).
+   - `intel_extractors.py` feeds higher-precision versions from Nmap HTTP/SMB NSE scripts (`http-headers`, `http-server-header`, `http-generator`, `smb-os-discovery`), WhatWeb (`whatweb_technologies` + `plugins_json`, including real Proxmox `pvemanagerlib.js?ver=...`), and Nuclei (`extracted_results` + direct verified CVE templates) into both `cve_enricher.py` and `eol_enricher.py`.
+   - `eol_enricher.py` skips ambiguous Nmap version ranges (`4.15 - 5.6`) and bogus `proxmox-ve` `3.0` banners, and uses boundary-safe longest-prefix cycle matching (`10.0` must never match cycle `1`).
 7. **SQLite WAL & Grafana Provisioning Invariant**:
    - Never use `${DS_SQLITE}` template placeholders in provisioned Grafana dashboard JSONs—always bind panels and variables explicitly to `{"type": "frser-sqlite-datasource", "uid": "sqlite-nmap"}`.
    - Always keep `pathOptions: "_busy_timeout=5000"` in `datasource.yml` and `PRAGMA journal_mode=WAL` in `UnifiedSecurityImporter.py`.

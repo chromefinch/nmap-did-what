@@ -26,8 +26,17 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from UnifiedSecurityImporter import init_database  # noqa: E402
+from UnifiedSecurityImporter import init_database, ip_to_int, ip_to_subnet24  # noqa: E402
 from cve_enricher import parse_cpe_list  # noqa: E402
+from intel_extractors import (  # noqa: E402
+    _is_bogus_slug_version,
+    extract_http_nse_intel,
+    extract_nuclei_version_intel,
+    extract_smb_nse_intel,
+    extract_whatweb_plugins_intel,
+    is_ambiguous_os_cpes,
+    is_bogus_cpe,
+)
 
 EOL_API_BASE = "https://endoflife.date/api"
 USER_AGENT = "nmap-did-what-eol-enricher/1.0 (open-source asset inventory)"
@@ -104,6 +113,7 @@ CPE_TO_EOL_SLUG = {
     ("openbsd", "openbsd"): "openbsd",
     ("vmware", "esxi"): "esxi",
     ("proxmox", "virtual_environment"): "proxmox-ve",
+    ("proxmox", "proxmox_virtual_environment"): "proxmox-ve",
     ("netgate", "pfsense"): "pfsense",
     ("pfsense", "pfsense"): "pfsense",
     ("opnsense", "opnsense"): "opnsense",
@@ -221,6 +231,9 @@ def clean_version(ver):
 def cpe23_to_eol_candidate(cpe23):
     """Map a CPE 2.3 string to (product_slug, detected_version) or None."""
     if not cpe23 or not cpe23.startswith("cpe:2.3:"):
+        return None
+    bogus, _ = is_bogus_cpe(cpe23)
+    if bogus:
         return None
     parts = cpe23.split(":")
     if len(parts) < 7:
@@ -504,18 +517,26 @@ def load_cycles_for_product(conn, product):
 # ==========================================
 def collect_asset_software(conn):
     """
-    Collect deduplicated software/OS candidates from latest assets, open ports, and WhatWeb.
-    Returns list of dicts with keys:
-      ip, ip_int, subnet, hostname, host_id, port, source, product, detected_version, service_info
+    Collect deduplicated software/OS candidates from Nmap CPEs, high-confidence OS detections,
+    Nmap HTTP/SMB NSE scripts, WhatWeb technologies + plugins_json, and Nuclei version templates.
+    Automatically filters out bogus Nmap signatures (e.g., Proxmox pve-api-daemon/3.0) and
+    ambiguous multi-guess OS CPEs.
     """
     cursor = conn.cursor()
-    # Keyed by (ip, port, product) -> best candidate (prefer CPE > WhatWeb > banner, then longer version)
-    SOURCE_RANK = {"cpe": 3, "whatweb": 2, "banner": 1}
+    # Keyed by (ip, port, product) -> best candidate (prefer Nuclei > HTTP/SMB NSE > CPE > WhatWeb > banner)
+    SOURCE_RANK = {
+        "nuclei": 6,
+        "smb-nse": 5,
+        "http-nse": 5,
+        "cpe": 4,
+        "whatweb": 3,
+        "banner": 1,
+    }
     best = {}
 
     def _register(ip, ip_int, subnet, hostname, host_id, port, source, product, version, service_info):
         ver = clean_version(version)
-        if not product or not ver:
+        if not product or not ver or _is_bogus_slug_version(product, ver):
             return
         key = (ip, int(port or 0), product)
         score = (SOURCE_RANK.get(source, 0), len(ver))
@@ -553,23 +574,48 @@ def collect_asset_software(conn):
         for slug, ver in extract_banner_eol_candidates(svc_info):
             _register(ip, ip_int, subnet, hostname, host_id, port, "banner", slug, ver, svc_info)
 
-    # 2. Asset OS: OS CPEs + OS banner fallback (port=0)
+    # 2. Asset OS: high-confidence OS CPEs + OS banner fallback (port=0)
     os_rows = cursor.execute(
         """
-        SELECT ip, ip_int, subnet, hostname, latest_host_id, COALESCE(os, ''), COALESCE(os_cpe, '')
+        SELECT ip, ip_int, subnet, hostname, latest_host_id,
+               COALESCE(os, ''), COALESCE(os_cpe, ''), COALESCE(os_accuracy, 0)
         FROM assets
         """
     ).fetchall()
-    for ip, ip_int, subnet, hostname, host_id, os_name, os_cpe_csv in os_rows:
+    for ip, ip_int, subnet, hostname, host_id, os_name, os_cpe_csv, os_acc in os_rows:
         svc_label = f"OS: {os_name}" if os_name else "OS"
-        for _, cpe23 in parse_cpe_list(os_cpe_csv):
-            cand = cpe23_to_eol_candidate(cpe23)
-            if cand:
-                _register(ip, ip_int, subnet, hostname, host_id, 0, "cpe", cand[0], cand[1], svc_label)
-        for slug, ver in extract_banner_eol_candidates(os_name):
-            _register(ip, ip_int, subnet, hostname, host_id, 0, "banner", slug, ver, svc_label)
+        parsed_os = parse_cpe_list(os_cpe_csv)
+        if not is_ambiguous_os_cpes(parsed_os, os_accuracy=os_acc):
+            for _, cpe23 in parsed_os:
+                cand = cpe23_to_eol_candidate(cpe23)
+                if cand:
+                    _register(ip, ip_int, subnet, hostname, host_id, 0, "cpe", cand[0], cand[1], svc_label)
+        if not os_acc or int(os_acc) >= 95:
+            for slug, ver in extract_banner_eol_candidates(os_name):
+                _register(ip, ip_int, subnet, hostname, host_id, 0, "banner", slug, ver, svc_label)
 
-    # 3. WhatWeb detected technologies with versions
+    # 3. Nmap HTTP & SMB NSE scripts (high-precision headers, generators, smb-os-discovery)
+    nse_rows = cursor.execute(
+        """
+        SELECT a.ip, a.ip_int, a.subnet, a.hostname, a.latest_host_id,
+               CAST(p.port AS INTEGER), sr.script_id, COALESCE(sr.output, '')
+        FROM script_results sr
+        JOIN ports p ON sr.port_id = p.id
+        JOIN assets a ON p.host_id = a.latest_host_id
+        WHERE p.state = 'open'
+          AND sr.script_id IN (
+            'http-server-header', 'http-headers', 'http-generator',
+            'http-title', 'http-enum', 'smb-os-discovery'
+          )
+        """
+    ).fetchall()
+    for ip, ip_int, subnet, hostname, host_id, port, sid, out in nse_rows:
+        for slug, ver, label in extract_http_nse_intel(sid, out):
+            _register(ip, ip_int, subnet, hostname, host_id, port, "http-nse", slug, ver, label)
+        for slug, ver, label in extract_smb_nse_intel(sid, out):
+            _register(ip, ip_int, subnet, hostname, host_id, port, "smb-nse", slug, ver, label)
+
+    # 4. WhatWeb detected technologies + plugins_json (including Proxmox JS ver, X-Powered-By, MetaGenerator)
     ww_rows = cursor.execute(
         """
         SELECT w.ip, COALESCE(a.ip_int, w.ip_int, 0), COALESCE(a.subnet, w.subnet, ''),
@@ -588,6 +634,39 @@ def collect_asset_software(conn):
                 ip, ip_int, subnet, hostname, host_id, port,
                 "whatweb", cand[0], cand[1], f"WhatWeb: {tech} {ver} ({url})" if url else f"WhatWeb: {tech} {ver}",
             )
+
+    ww_plugin_rows = cursor.execute(
+        """
+        SELECT w.ip, COALESCE(a.ip_int, w.ip_int, 0), COALESCE(a.subnet, w.subnet, ''),
+               COALESCE(a.hostname, ''), a.latest_host_id, CAST(COALESCE(w.port, 0) AS INTEGER),
+               COALESCE(w.plugins_json, '')
+        FROM whatweb_results w
+        LEFT JOIN assets a ON w.ip = a.ip
+        WHERE w.plugins_json IS NOT NULL AND w.plugins_json != '' AND w.plugins_json != '{}'
+        """
+    ).fetchall()
+    for ip, ip_int, subnet, hostname, host_id, port, pjson in ww_plugin_rows:
+        for slug, ver, label in extract_whatweb_plugins_intel(pjson):
+            _register(ip, ip_int, subnet, hostname, host_id, port, "whatweb", slug, ver, label)
+
+    # 5. Nuclei version-detection templates (`extracted_results`)
+    nu_rows = cursor.execute(
+        """
+        SELECT n.ip, COALESCE(a.ip_int, 0), COALESCE(a.subnet, ''), COALESCE(a.hostname, ''),
+               a.latest_host_id, CAST(COALESCE(n.port, 0) AS INTEGER),
+               COALESCE(n.template_id, ''), COALESCE(n.template_name, ''),
+               COALESCE(n.extracted_results, ''), COALESCE(n.description, '')
+        FROM nuclei_results n
+        LEFT JOIN assets a ON n.ip = a.ip
+        WHERE n.ip IS NOT NULL AND n.ip != ''
+          AND n.extracted_results IS NOT NULL AND n.extracted_results != ''
+        """
+    ).fetchall()
+    for ip, ip_int, subnet, hostname, host_id, port, tid, tname, ext, desc in nu_rows:
+        ip_int = ip_int or ip_to_int(ip)
+        subnet = subnet or ip_to_subnet24(ip)
+        for slug, ver, label in extract_nuclei_version_intel(tid, tname, ext, desc):
+            _register(ip, ip_int, subnet, hostname, host_id, port, "nuclei", slug, ver, label)
 
     results = []
     for item in best.values():

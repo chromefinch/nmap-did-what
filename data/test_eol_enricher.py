@@ -183,6 +183,63 @@ class TestEolEnricher(unittest.TestCase):
             self.assertEqual(stats2["supported"], 1)
             self.assertEqual(stats2["eol_hosts"], 3)
 
+    def test_proxmox_30_suppressed_and_real_version_extracted_from_whatweb_and_nse(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            db_path = str(tmp / "pve.db")
+            xml = """<?xml version="1.0"?>
+<nmaprun scanner="nmap" args="nmap -A 192.168.99.60" start="1700000600">
+  <host starttime="1700000601" endtime="1700000610">
+    <status state="up" reason="arp-response"/>
+    <address addr="192.168.99.60" addrtype="ipv4"/>
+    <ports>
+      <port protocol="tcp" portid="8006"><state state="open"/>
+        <service name="https" product="Proxmox Virtual Environment" version="3.0">
+          <cpe>cpe:/a:proxmox:proxmox_virtual_environment:3.0</cpe>
+        </service>
+        <script id="http-headers" output="Server: pve-api-daemon/3.0&#10;X-Powered-By: PHP/7.4.3"/>
+      </port>
+    </ports>
+  </host>
+  <runstats><finished elapsed="3.0"/><hosts up="1" down="0" total="1"/></runstats>
+</nmaprun>
+"""
+            (tmp / "lab_phase4_HOST_192-168-99-60.xml").write_text(xml)
+            (tmp / "lab_phase6_whatweb.json").write_text(json.dumps([{
+                "target": "https://192.168.99.60:8006",
+                "http_status": 200,
+                "plugins": {
+                    "Script": {"string": ["/pve2/js/pvemanagerlib.js?ver=9.2"]},
+                },
+            }]))
+            imp.import_directory(str(tmp), db_path=db_path)
+
+            eol_dir = tmp / "eol"
+            eol_dir.mkdir()
+            (eol_dir / "proxmox-ve.json").write_text(json.dumps([
+                {"cycle": "9", "releaseDate": "2025-08-01", "eol": "2028-08-31", "latest": "9.2", "lts": False},
+                {"cycle": "3", "releaseDate": "2013-05-20", "eol": "2016-12-31", "latest": "3.4", "lts": False},
+            ]))
+            (eol_dir / "php.json").write_text(json.dumps(SAMPLE_PHP_EOL))
+
+            stats = eol.enrich_eol_database(
+                db_path=db_path,
+                cache_dir=str(tmp / "cache"),
+                local_eol_dir=str(eol_dir),
+                offline=True,
+                reference_date="2026-01-01",
+            )
+            # Proxmox 3.0 must NOT show up as EOL; real Proxmox 9.2 from WhatWeb JS is SUPPORTED; PHP 7.4.3 from http-headers is EOL!
+            self.assertEqual(stats["matched"], 2)
+            self.assertEqual(stats["eol"], 1)
+            self.assertEqual(stats["supported"], 1)
+
+            conn = sqlite3.connect(db_path)
+            rows = dict(conn.execute("SELECT product, detected_version || ':' || eol_status FROM asset_eol").fetchall())
+            self.assertEqual(rows["proxmox-ve"], "9.2:SUPPORTED")
+            self.assertEqual(rows["php"], "7.4.3:EOL")
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,12 +14,16 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlparse
+
+MIN_OS_CPE_ACCURACY = 95
+_CVE_ID_RE = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.I)
 
 
 # ==========================================
@@ -195,17 +199,30 @@ def parse_nmap_xml(xml_file):
             host_info["os_detection"] = {}
             osmatch_nodes = os_node.findall("osmatch")
             if osmatch_nodes:
+                def _acc_int(om):
+                    try:
+                        return int(om.get("accuracy") or 0)
+                    except Exception:
+                        return 0
+
+                osmatch_nodes_sorted = sorted(osmatch_nodes, key=_acc_int, reverse=True)
                 host_info["os_detection"]["osmatches"] = [
                     {"name": om.get("name"), "accuracy": om.get("accuracy")}
-                    for om in osmatch_nodes
+                    for om in osmatch_nodes_sorted
                 ]
-            os_cpes = []
-            for osclass in os_node.findall(".//osclass"):
-                for cpe_node in osclass.findall("cpe"):
-                    if cpe_node.text and cpe_node.text not in os_cpes:
-                        os_cpes.append(cpe_node.text)
-            if os_cpes:
-                host_info["os_detection"]["cpes"] = os_cpes
+                top_om = osmatch_nodes_sorted[0]
+                top_acc = _acc_int(top_om)
+                host_info["os_detection"]["accuracy"] = top_acc
+                # Only record OS CPEs from the single highest-accuracy osmatch when confidence >= 95%
+                # (prevents Nmap's 5-10 low-confidence OS guesses from flooding CVE/EOL dashboards).
+                if top_acc >= MIN_OS_CPE_ACCURACY:
+                    os_cpes = []
+                    for osclass in top_om.findall("osclass"):
+                        for cpe_node in osclass.findall("cpe"):
+                            if cpe_node.text and cpe_node.text not in os_cpes:
+                                os_cpes.append(cpe_node.text)
+                    if os_cpes:
+                        host_info["os_detection"]["cpes"] = os_cpes
 
         ports_info = []
         ports_node = host_node.find("ports")
@@ -268,6 +285,17 @@ def parse_nmap_xml(xml_file):
 
         if ports_info:
             host_info["ports"] = ports_info
+
+        hostscript_node = host_node.find("hostscript")
+        if hostscript_node is not None:
+            hscripts = []
+            for script_node in hostscript_node.findall("script"):
+                parsed_script = _parse_script_node(script_node)
+                if parsed_script:
+                    hscripts.append(parsed_script)
+            if hscripts:
+                host_info["hostscripts"] = hscripts
+
         if host_info.get("ip_address"):
             hosts_data.append(host_info)
 
@@ -327,6 +355,7 @@ def init_database(db_path="nmap_results.db", conn=None):
             vendor TEXT DEFAULT '',
             os TEXT,
             os_cpe TEXT DEFAULT '',
+            os_accuracy INTEGER DEFAULT 0,
             start_time INTEGER,
             end_time INTEGER,
             ports_tested INTEGER,
@@ -346,6 +375,7 @@ def init_database(db_path="nmap_results.db", conn=None):
             vendor TEXT DEFAULT '',
             os TEXT DEFAULT 'Unknown',
             os_cpe TEXT DEFAULT '',
+            os_accuracy INTEGER DEFAULT 0,
             status TEXT DEFAULT 'up',
             latest_host_id INTEGER,
             latest_scan_id INTEGER,
@@ -386,11 +416,14 @@ def init_database(db_path="nmap_results.db", conn=None):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             target TEXT,
             ip TEXT,
+            port INTEGER DEFAULT 0,
             template_id TEXT,
             template_name TEXT,
             severity TEXT,
             matched_at TEXT,
             description TEXT,
+            extracted_results TEXT DEFAULT '',
+            cve_ids TEXT DEFAULT '',
             import_ts INTEGER,
             import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
@@ -503,6 +536,7 @@ def init_database(db_path="nmap_results.db", conn=None):
             description TEXT DEFAULT '',
             kev_action TEXT DEFAULT '',
             reference_url TEXT DEFAULT '',
+            source TEXT DEFAULT 'nmap-cpe',
             enriched_ts INTEGER DEFAULT 0,
             UNIQUE(ip, port, cpe23, cve_id)
         );
@@ -554,8 +588,14 @@ def init_database(db_path="nmap_results.db", conn=None):
     _ensure_column(cursor, "hosts", "mac", "TEXT DEFAULT ''")
     _ensure_column(cursor, "hosts", "vendor", "TEXT DEFAULT ''")
     _ensure_column(cursor, "hosts", "os_cpe", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "hosts", "os_accuracy", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "assets", "os_accuracy", "INTEGER DEFAULT 0")
     _ensure_column(cursor, "ports", "cpe", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nuclei_results", "port", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "nuclei_results", "extracted_results", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nuclei_results", "cve_ids", "TEXT DEFAULT ''")
     _ensure_column(cursor, "nuclei_results", "import_ts", "INTEGER")
+    _ensure_column(cursor, "asset_cves", "source", "TEXT DEFAULT 'nmap-cpe'")
     _ensure_column(cursor, "nikto_results", "ip_int", "INTEGER DEFAULT 0")
     _ensure_column(cursor, "nikto_results", "subnet", "TEXT DEFAULT ''")
     _ensure_column(cursor, "nikto_results", "url", "TEXT DEFAULT ''")
@@ -681,10 +721,47 @@ def _extract_script_metadata(scripts):
     return http_title, ssl_common_name, ssl_issuer, rows
 
 
+def _attach_hostscripts(cursor, host_id, hostscripts):
+    """Attach Nmap <hostscript> outputs (e.g., smb-os-discovery, smb-protocols, smb-security-mode)
+    onto the host's matching open SMB/NetBIOS port (445/139) or first open port so Dashboard 2/4
+    and enrichers see them without creating fake ports."""
+    if not hostscripts:
+        return []
+    fts_tokens = []
+    # Pick target port_id for SMB/NetBIOS scripts (prefer 445, then 139, then first open port)
+    smb_port = cursor.execute(
+        "SELECT id FROM ports WHERE host_id = ? AND state = 'open' AND CAST(port AS INTEGER) IN (445, 139) "
+        "ORDER BY CASE CAST(port AS INTEGER) WHEN 445 THEN 0 ELSE 1 END LIMIT 1",
+        (host_id,),
+    ).fetchone()
+    any_port = smb_port or cursor.execute(
+        "SELECT id FROM ports WHERE host_id = ? AND state = 'open' ORDER BY CAST(port AS INTEGER) ASC LIMIT 1",
+        (host_id,),
+    ).fetchone()
+    if not any_port:
+        return []
+
+    for script in hostscripts:
+        sid = script.get("id") or ""
+        out = script.get("output") or ""
+        if not sid or not out:
+            continue
+        target_port_id = smb_port[0] if (smb_port and (sid.startswith("smb") or sid.startswith("nbstat"))) else any_port[0]
+        cursor.execute(
+            """
+            INSERT INTO script_results (port_id, script_id, output) VALUES (?, ?, ?)
+            ON CONFLICT(port_id, script_id) DO UPDATE SET output = excluded.output
+            """,
+            (target_port_id, sid, out),
+        )
+        fts_tokens.append(f"{sid} {out}")
+    return fts_tokens
+
+
 def _upsert_asset(cursor, host_row):
     """Upsert deduplicated current asset inventory row, preserving first_seen & non-empty fields."""
     existing = cursor.execute(
-        "SELECT hostname, mac, vendor, os, os_cpe, first_seen, last_seen FROM assets WHERE ip = ?",
+        "SELECT hostname, mac, vendor, os, os_cpe, os_accuracy, first_seen, last_seen FROM assets WHERE ip = ?",
         (host_row["ip"],),
     ).fetchone()
 
@@ -693,17 +770,21 @@ def _upsert_asset(cursor, host_row):
     vendor = host_row["vendor"]
     os_name = host_row["os"]
     os_cpe = host_row["os_cpe"]
+    os_accuracy = int(host_row.get("os_accuracy") or 0)
     first_seen = host_row["start_time"]
     last_seen = host_row["end_time"]
 
     if existing:
-        ex_host, ex_mac, ex_vendor, ex_os, ex_cpe, ex_first, ex_last = existing
+        ex_host, ex_mac, ex_vendor, ex_os, ex_cpe, ex_acc, ex_first, ex_last = existing
+        ex_acc = int(ex_acc or 0)
         hostname = hostname or ex_host or ""
         mac = mac or ex_mac or ""
         vendor = vendor or ex_vendor or ""
         if (not os_name or os_name == "Unknown") and ex_os and ex_os != "Unknown":
             os_name = ex_os
-        os_cpe = os_cpe or ex_cpe or ""
+            os_accuracy = ex_acc
+        if not os_cpe and ex_cpe and ex_acc >= MIN_OS_CPE_ACCURACY:
+            os_cpe = ex_cpe
         if ex_first and (not first_seen or ex_first < first_seen):
             first_seen = ex_first
         if ex_last and (not last_seen or ex_last > last_seen):
@@ -712,10 +793,10 @@ def _upsert_asset(cursor, host_row):
     cursor.execute(
         """
         INSERT INTO assets (
-            ip, ip_int, subnet, hostname, mac, vendor, os, os_cpe, status,
+            ip, ip_int, subnet, hostname, mac, vendor, os, os_cpe, os_accuracy, status,
             latest_host_id, latest_scan_id, ports_tested, ports_open, ports_closed, ports_filtered,
             first_seen, last_seen
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(ip) DO UPDATE SET
             ip_int = excluded.ip_int,
             subnet = excluded.subnet,
@@ -724,6 +805,7 @@ def _upsert_asset(cursor, host_row):
             vendor = excluded.vendor,
             os = excluded.os,
             os_cpe = excluded.os_cpe,
+            os_accuracy = excluded.os_accuracy,
             status = excluded.status,
             latest_host_id = excluded.latest_host_id,
             latest_scan_id = excluded.latest_scan_id,
@@ -743,6 +825,7 @@ def _upsert_asset(cursor, host_row):
             vendor,
             os_name or "Unknown",
             os_cpe,
+            os_accuracy,
             host_row["status"],
             host_row["host_id"],
             host_row["scan_id"],
@@ -825,6 +908,7 @@ def _merge_phase5_host(cursor, host, scan_start_time):
             fts_tokens.append(f"{sid} {out}")
         fts_tokens.extend([http_title, ssl_cn, ssl_issuer])
 
+    fts_tokens.extend(_attach_hostscripts(cursor, host_id, host.get("hostscripts")))
     content = " ".join(filter(None, fts_tokens))
     if content:
         cursor.execute("INSERT INTO v_search (host_id, content) VALUES (?, ?)", (host_id, content))
@@ -884,6 +968,7 @@ def import_nmap(parsed_data, db_path="nmap_results.db", conn=None, force_phase5=
         os_det = host.get("os_detection") or {}
         os_name = os_det["osmatches"][0].get("name", "Unknown") if os_det.get("osmatches") else "Unknown"
         os_cpe = ", ".join(os_det.get("cpes", []))
+        os_accuracy = int(os_det.get("accuracy") or 0)
 
         try:
             h_start = int(host.get("starttime") or scan_start_time) * 1000
@@ -915,9 +1000,9 @@ def import_nmap(parsed_data, db_path="nmap_results.db", conn=None, force_phase5=
         cursor.execute(
             """
             INSERT INTO hosts (
-                scan_id, ip, ip_int, subnet, hostname, mac, vendor, os, os_cpe,
+                scan_id, ip, ip_int, subnet, hostname, mac, vendor, os, os_cpe, os_accuracy,
                 start_time, end_time, ports_tested, ports_open, ports_closed, ports_filtered, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 scan_id,
@@ -929,6 +1014,7 @@ def import_nmap(parsed_data, db_path="nmap_results.db", conn=None, force_phase5=
                 vendor,
                 os_name,
                 os_cpe,
+                os_accuracy,
                 h_start,
                 h_end,
                 host.get("ports_tested", 0),
@@ -1017,6 +1103,13 @@ def import_nmap(parsed_data, db_path="nmap_results.db", conn=None, force_phase5=
                         (host_id, old_port),
                     )
 
+        hscript_fts = _attach_hostscripts(cursor, host_id, host.get("hostscripts"))
+        if hscript_fts:
+            cursor.execute(
+                "INSERT INTO v_search (host_id, content) VALUES (?, ?)",
+                (host_id, " ".join(hscript_fts)),
+            )
+
         _upsert_asset(
             cursor,
             {
@@ -1028,6 +1121,7 @@ def import_nmap(parsed_data, db_path="nmap_results.db", conn=None, force_phase5=
                 "vendor": vendor,
                 "os": os_name,
                 "os_cpe": os_cpe,
+                "os_accuracy": os_accuracy,
                 "status": status_state,
                 "host_id": host_id,
                 "scan_id": scan_id,
@@ -1066,6 +1160,10 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False):
 
     whatweb_files = sorted(f for f in folder_path.rglob("*.json") if "whatweb" in f.name.lower())
     nikto_files = sorted(f for f in folder_path.rglob("*.json") if "nikto" in f.name.lower())
+    nuclei_files = sorted(
+        f for f in list(folder_path.rglob("*.jsonl")) + list(folder_path.rglob("*.json"))
+        if "nuclei" in f.name.lower()
+    )
 
     counts = {
         "imported": 0,
@@ -1074,6 +1172,7 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False):
         "invalid": 0,
         "whatweb": 0,
         "nikto": 0,
+        "nuclei": 0,
     }
     conn = sqlite3.connect(db_path, timeout=30.0)
     try:
@@ -1088,62 +1187,110 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False):
             counts["whatweb"] += import_whatweb(str(ww_file), db_path=db_path, conn=conn)
         for nk_file in nikto_files:
             counts["nikto"] += import_nikto(str(nk_file), db_path=db_path, conn=conn)
+        for nu_file in nuclei_files:
+            counts["nuclei"] += import_nuclei(str(nu_file), db_path=db_path, conn=conn)
         conn.commit()
     finally:
         conn.close()
 
+    nuclei_part = f", {counts['nuclei']} Nuclei finding(s)" if counts["nuclei"] else ""
     print(
         f"[SUCCESS] Batch import from {folder}: "
         f"{counts['imported']} Phase 4 imported, "
         f"{counts['merged_phase5']} Phase 5 merged, "
         f"{counts['whatweb']} WhatWeb target(s), "
-        f"{counts['nikto']} Nikto finding(s), "
+        f"{counts['nikto']} Nikto finding(s){nuclei_part}, "
         f"{counts['duplicate']} duplicates skipped, "
         f"{counts['invalid']} invalid."
     )
     return counts
 
 
-def import_nuclei(jsonl_file, db_path="nmap_results.db"):
-    """Parses Nuclei JSONL output and imports into SQLite with deduplication."""
-    print(f"[*] Importing Nuclei scan from {jsonl_file}...")
-    conn = sqlite3.connect(db_path, timeout=30.0)
+def import_nuclei(jsonl_file, db_path="nmap_results.db", conn=None):
+    """Parses Nuclei JSONL/JSON output and imports into SQLite with deduplication,
+    preserving `port`, `extracted-results` (software versions), and `cve-id` classifications."""
+    own_conn = conn is None
+    if own_conn:
+        print(f"[*] Importing Nuclei scan from {jsonl_file}...")
+        conn = sqlite3.connect(db_path, timeout=30.0)
+        init_database(db_path, conn=conn)
     cursor = conn.cursor()
     now_ms = int(time.time() * 1000)
     count = 0
     try:
-        with open(jsonl_file, "r", encoding="utf-8") as f:
-            for line in f:
-                if not line.strip():
-                    continue
-                try:
-                    data = json.loads(line)
-                    target = data.get("host", "")
-                    ip = data.get("ip", "")
-                    info = data.get("info", {})
-                    template_id = data.get("template-id", "")
-                    template_name = info.get("name", "")
-                    severity = info.get("severity", "info")
-                    desc = info.get("description", "")
-                    matched_at = data.get("matched-at", "")
-                    cursor.execute(
-                        """
-                        INSERT OR IGNORE INTO nuclei_results
-                            (target, ip, template_id, template_name, severity, matched_at, description, import_ts)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (target, ip, template_id, template_name, severity, matched_at, desc, now_ms),
-                    )
-                    if cursor.rowcount:
-                        count += 1
-                except Exception as e:
-                    print(f"  [!] Skipped invalid JSON line: {e}")
-        conn.commit()
-        print(f"[SUCCESS] Imported {count} new Nuclei findings.")
+        records = _load_json_records(jsonl_file)
+        for data in records:
+            try:
+                target = str(data.get("host") or "").strip()
+                ip = str(data.get("ip") or "").strip()
+                info = data.get("info") or {}
+                template_id = str(data.get("template-id") or "").strip()
+                template_name = str(info.get("name") or "").strip()
+                severity = str(info.get("severity") or "info").strip()
+                desc = str(info.get("description") or "").strip()
+                matched_at = str(data.get("matched-at") or target).strip()
+
+                # Derive port from matched_at or target URL
+                port = 0
+                for candidate_url in (matched_at, target):
+                    if not candidate_url:
+                        continue
+                    parsed_u = urlparse(candidate_url if "://" in candidate_url else f"http://{candidate_url}")
+                    if parsed_u.port:
+                        port = int(parsed_u.port)
+                        break
+                    if parsed_u.scheme == "https":
+                        port = 443
+                        break
+                    if parsed_u.scheme == "http":
+                        port = 80
+                        break
+                if not ip and target:
+                    parsed_t = urlparse(target if "://" in target else f"http://{target}")
+                    host_cand = parsed_t.hostname or ""
+                    if ip_to_int(host_cand):
+                        ip = host_cand
+
+                extracted = data.get("extracted-results") or []
+                if isinstance(extracted, str):
+                    extracted = [extracted]
+                extracted_str = ", ".join(str(x).strip() for x in extracted if str(x).strip())
+
+                # Collect CVE IDs from info.classification.cve-id + template_id
+                cves = []
+                classification = info.get("classification") or {}
+                raw_cves = classification.get("cve-id") or []
+                if isinstance(raw_cves, str):
+                    raw_cves = [raw_cves]
+                for item in list(raw_cves) + _CVE_ID_RE.findall(template_id):
+                    cid = str(item).strip().upper()
+                    if cid.startswith("CVE-") and cid not in cves:
+                        cves.append(cid)
+                cve_str = ", ".join(cves)
+
+                cursor.execute(
+                    """
+                    INSERT OR IGNORE INTO nuclei_results
+                        (target, ip, port, template_id, template_name, severity, matched_at,
+                         description, extracted_results, cve_ids, import_ts)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (target, ip, port, template_id, template_name, severity, matched_at,
+                     desc, extracted_str, cve_str, now_ms),
+                )
+                if cursor.rowcount:
+                    count += 1
+            except Exception as e:
+                print(f"  [!] Skipped invalid Nuclei record: {e}")
+        if own_conn:
+            conn.commit()
+            print(f"[SUCCESS] Imported {count} new Nuclei findings.")
     except Exception as e:
         print(f"[ERROR] Failed to process Nuclei file: {e}")
     finally:
-        conn.close()
+        if own_conn:
+            conn.close()
+    return count
 
 
 _WHATWEB_IGNORED_PLUGINS = {

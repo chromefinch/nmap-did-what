@@ -1212,8 +1212,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  severity,\n  cvss_score,\n  CASE WHEN is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  cve_id,\n  port,\n  service_info,\n  cpe23,\n  CASE WHEN kev_action != '' THEN kev_action ELSE description END AS details_or_action,\n  reference_url\nFROM asset_cves\nWHERE ip = '${Host}'\nORDER BY is_kev DESC, cvss_score DESC, port ASC;\n",
-          "rawQueryText": "SELECT\n  severity,\n  cvss_score,\n  CASE WHEN is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  cve_id,\n  port,\n  service_info,\n  cpe23,\n  CASE WHEN kev_action != '' THEN kev_action ELSE description END AS details_or_action,\n  reference_url\nFROM asset_cves\nWHERE ip = '${Host}'\nORDER BY is_kev DESC, cvss_score DESC, port ASC;\n",
+          "queryText": "SELECT\n  severity,\n  cvss_score,\n  CASE WHEN is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  cve_id,\n  port,\n  source,\n  service_info,\n  cpe23,\n  CASE WHEN kev_action != '' THEN kev_action ELSE description END AS details_or_action,\n  reference_url\nFROM asset_cves\nWHERE ip = '${Host}'\nORDER BY is_kev DESC, cvss_score DESC, port ASC;\n",
+          "rawQueryText": "SELECT\n  severity,\n  cvss_score,\n  CASE WHEN is_kev = 1 THEN 'CISA KEV' ELSE '' END AS kev_status,\n  cve_id,\n  port,\n  source,\n  service_info,\n  cpe23,\n  CASE WHEN kev_action != '' THEN kev_action ELSE description END AS details_or_action,\n  reference_url\nFROM asset_cves\nWHERE ip = '${Host}'\nORDER BY is_kev DESC, cvss_score DESC, port ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
