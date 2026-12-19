@@ -872,7 +872,9 @@ def init_database(db_path="nmap_results.db", conn=None):
     legacy_ips = cursor.execute(
         """
         SELECT h.ip, h.ip_int, h.subnet, h.hostname, h.mac, h.vendor, h.os, h.os_cpe,
-               h.status, h.id, h.scan_id, h.ports_tested, h.ports_open, h.ports_closed,
+               h.status, h.id,
+               CASE WHEN EXISTS (SELECT 1 FROM scans s WHERE s.id = h.scan_id) THEN h.scan_id ELSE NULL END,
+               h.ports_tested, h.ports_open, h.ports_closed,
                h.ports_filtered, h.start_time, h.end_time
         FROM hosts h
         WHERE h.id IN (SELECT MAX(id) FROM hosts GROUP BY ip)

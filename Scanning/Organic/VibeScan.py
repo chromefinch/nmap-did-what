@@ -98,11 +98,11 @@ class PhaseHeartbeat:
         with self._lock:
             self.active.add(str(item))
 
-    def mark_done(self, item=None):
+    def mark_done(self, item=None, count=1):
         with self._lock:
             if item is not None:
                 self.active.discard(str(item))
-            self.completed += 1
+            self.completed = min(self.total, self.completed + int(count))
             self._render_locked(final=False)
 
     def _render_locked(self, final=False):
@@ -351,7 +351,7 @@ def run_fast_port_scan(ips, engine, rate, output_dir_path, basename, phase3_spec
                 "--wait", "8",
                 "-oG", str(raw_gnmap),
             ]
-            run_command_live(cmd, label=f"Phase 3 masscan ({len(ips)} IPs @ {safe_rate} pps)", cwd=str(output_dir_path))
+            run_command_live(cmd, label=f"Phase 3 Port Disco (masscan, {len(ips)} IPs @ {safe_rate} pps)", cwd=str(output_dir_path))
             host_ports = parse_masscan_gnmap(str(raw_gnmap))
             write_synthetic_gnmap(host_ports, gnmap_out)
             return host_ports
@@ -360,39 +360,43 @@ def run_fast_port_scan(ips, engine, rate, output_dir_path, basename, phase3_spec
             # Chunk into batches of 64 hosts to avoid ulimit/socket saturation
             combined = defaultdict(set)
             chunk_size = 64
-            for i in range(0, len(ips), chunk_size):
-                chunk = ips[i:i + chunk_size]
-                chunk_file = output_dir_path / f"{basename}_rs_{i}.tmp"
-                try:
-                    chunk_file.write_text("\n".join(chunk) + "\n", encoding="utf-8")
-                    cmd = [
-                        "rustscan",
-                        "-a", str(chunk_file),
-                        "-g",
-                        "--no-banner",
-                        "-n",
-                        "-u", "5000",
-                        "-b", "1000",
-                        "-t", "2000",
-                        "--tries", "2",
-                        "--scan-order", "random",
-                    ]
-                    if spec_kind == "range":
-                        cmd.extend(["-r", spec_val])
-                    else:
-                        cmd.extend(["-p", spec_val])
-                    stdout, _ = run_command(
-                        cmd,
-                        cwd=str(output_dir_path),
-                        check=False,
-                        description=f"Phase 3 (rustscan): {len(chunk)} IPs",
-                        capture_output=True,
-                    )
-                    for ip, ports in parse_rustscan_greppable(stdout).items():
-                        combined[ip].update(ports)
-                finally:
-                    if chunk_file.exists():
-                        chunk_file.unlink()
+            with PhaseHeartbeat("Phase 3 Port Disco (rustscan)", len(ips)) as hb:
+                for i in range(0, len(ips), chunk_size):
+                    chunk = ips[i:i + chunk_size]
+                    chunk_file = output_dir_path / f"{basename}_rs_{i}.tmp"
+                    chunk_label = f"{chunk[0]}..{chunk[-1]}" if len(chunk) > 1 else chunk[0]
+                    hb.mark_active(chunk_label)
+                    try:
+                        chunk_file.write_text("\n".join(chunk) + "\n", encoding="utf-8")
+                        cmd = [
+                            "rustscan",
+                            "-a", str(chunk_file),
+                            "-g",
+                            "--no-banner",
+                            "-n",
+                            "-u", "5000",
+                            "-b", "1000",
+                            "-t", "2000",
+                            "--tries", "2",
+                            "--scan-order", "random",
+                        ]
+                        if spec_kind == "range":
+                            cmd.extend(["-r", spec_val])
+                        else:
+                            cmd.extend(["-p", spec_val])
+                        stdout, _ = run_command(
+                            cmd,
+                            cwd=str(output_dir_path),
+                            check=False,
+                            description=f"Phase 3 Port Disco (rustscan): {len(chunk)} IPs",
+                            capture_output=True,
+                        )
+                        for ip, ports in parse_rustscan_greppable(stdout).items():
+                            combined[ip].update(ports)
+                    finally:
+                        hb.mark_done(chunk_label, count=len(chunk))
+                        if chunk_file.exists():
+                            chunk_file.unlink()
             host_ports = {ip: sorted(ports) for ip, ports in combined.items() if ports}
             write_synthetic_gnmap(host_ports, gnmap_out)
             return host_ports
@@ -1475,7 +1479,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
             getattr(cli_args, "latency_profile", "lan"),
             getattr(cli_args, "max_rtt_timeout", None),
         )
-        with PhaseHeartbeat("Phase 4 DeepScan", len(ips_for_p4)) as hb, \
+        with PhaseHeartbeat("Phase 4 Deep Service/OS Scan", len(ips_for_p4)) as hb, \
              ThreadPoolExecutor(max_workers=cli_args.parallel_scans) as executor:
             def _p4_task(target_ip):
                 hb.mark_active(target_ip)
@@ -1516,7 +1520,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
         print_green(f"    Found {total_services} service(s) across {len(nse_by_host)} host(s) for batched NSE.")
         print_blue(f"    Running Phase 5 Batched Host Scans ({cli_args.parallel_scans} threads)...")
 
-        with PhaseHeartbeat("Phase 5 NSE", len(nse_by_host)) as hb, \
+        with PhaseHeartbeat("Phase 5 Targeted NSE", len(nse_by_host)) as hb, \
              ThreadPoolExecutor(max_workers=cli_args.parallel_scans) as executor:
             def _p5_task(target_ip, svcs):
                 hb.mark_active(target_ip)
@@ -1577,12 +1581,12 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
             if want_whatweb:
                 if not shutil.which("whatweb"):
                     if not getattr(cli_args, "_warned_missing_whatweb", False):
-                        print_yellow("    [!] WhatWeb not found on PATH; gracefully skipping Phase 6a (Nikto will still run).")
+                        print_yellow("    [!] WhatWeb not found on PATH; gracefully skipping Phase 6a (other enabled Phase 6 tools will still run).")
                         setattr(cli_args, "_warned_missing_whatweb", True)
                 else:
                     ww_workers = min(cli_args.parallel_scans, len(web_targets))
                     print_blue(f"    Phase 6a (WhatWeb): fingerprinting {len(web_targets)} URL(s) ({ww_workers} threads)...")
-                    with PhaseHeartbeat("Phase 6a WhatWeb", len(web_targets)) as hb, \
+                    with PhaseHeartbeat("Phase 6a WhatWeb Fingerprint", len(web_targets)) as hb, \
                          ThreadPoolExecutor(max_workers=ww_workers) as executor:
                         def _ww_task(wt):
                             hb.mark_active(wt["url"])
@@ -1613,7 +1617,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                     nikto_tuning = getattr(cli_args, "nikto_tuning", "123b")
                     nikto_workers = min(max(1, int(getattr(cli_args, "nikto_workers", 4))), len(web_targets))
                     print_blue(f"    Phase 6b (Nikto): scanning {len(web_targets)} URL(s) ({nikto_workers} threads, maxtime={nikto_maxtime}, tuning={nikto_tuning})...")
-                    with PhaseHeartbeat("Phase 6b Nikto", len(web_targets)) as hb, \
+                    with PhaseHeartbeat("Phase 6b Nikto Web Scan", len(web_targets)) as hb, \
                          ThreadPoolExecutor(max_workers=nikto_workers) as executor:
                         def _nk_task(wt):
                             hb.mark_active(wt["url"])
@@ -1653,7 +1657,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                         f"    Phase 6c (Nuclei): scanning {len(web_targets)} URL(s) "
                         f"({nuclei_workers} threads, tags={nuclei_tags}, rl={nuclei_rl}/s)..."
                     )
-                    with PhaseHeartbeat("Phase 6c Nuclei", len(web_targets)) as hb, \
+                    with PhaseHeartbeat("Phase 6c Nuclei Web Scan", len(web_targets)) as hb, \
                          ThreadPoolExecutor(max_workers=nuclei_workers) as executor:
                         def _nu_task(wt):
                             hb.mark_active(wt["url"])
@@ -1690,7 +1694,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                 fpx_workers = min(max(1, min(cli_args.parallel_scans, 8)), len(non_web_targets))
                 fpx_summary = {"success": 0, "skipped_exists": 0, "empty": 0, "failed": 0}
                 print_blue(f"    Phase 6d (fingerprintx): fingerprinting non-web services on {len(non_web_targets)} host(s) ({fpx_workers} threads, timeout={fpx_timeout}ms)...")
-                with PhaseHeartbeat("Phase 6d fingerprintx", len(non_web_targets)) as hb, \
+                with PhaseHeartbeat("Phase 6d Fingerprintx Non-Web", len(non_web_targets)) as hb, \
                      ThreadPoolExecutor(max_workers=fpx_workers) as executor:
                     def _fpx_task(ht):
                         hb.mark_active(ht["ip"])
@@ -1802,7 +1806,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                 + [target_subnet_or_ip, "-oA", str(main_output_dir_path / p2_basename)]
             )
             try:
-                run_command_live(p2_cmd, label=f"Host discovery ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
+                run_command_live(p2_cmd, label=f"Phase 1 Host Disco -sn ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
                 if p2_xml.exists():
                     phase2_live_ips, rst_storm, p2_stats = parse_xml_live_hosts_smart(str(p2_xml), target_subnet_or_ip)
                 elif p2_gnmap.exists():
@@ -1834,7 +1838,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                     + [target_subnet_or_ip, "--top-ports", "100", "-oA", str(main_output_dir_path / verify_basename)]
                 )
                 try:
-                    run_command_live(v_cmd, label=f"Open-port verify ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
+                    run_command_live(v_cmd, label=f"Phase 1 RST-Verify ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
                     if verify_gnmap.exists():
                         phase1_gnmap_path = str(verify_gnmap)
                         phase1_filtered_ips.update(parse_gnmap_filter_no_open(str(verify_gnmap), cli_args.ignore_port))
@@ -1861,7 +1865,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                        "-oA", str(main_output_dir_path / phase1_basename)]
                 )
                 try:
-                    run_command_live(p1_cmd, label=f"Phase 1 live-only ({len(live_union)} IPs)", cwd=str(main_output_dir_path))
+                    run_command_live(p1_cmd, label=f"Phase 1 Host Disco live-only ({len(live_union)} IPs)", cwd=str(main_output_dir_path))
                     if phase1_gnmap.exists():
                         phase1_gnmap_path = str(phase1_gnmap)
                 except Exception as e:
@@ -1898,7 +1902,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                 ]
             )
             try:
-                run_command_live(p1_cmd, label=f"Phase 1 ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
+                run_command_live(p1_cmd, label=f"Phase 1 Host Disco ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
                 if phase1_gnmap.exists(): phase1_gnmap_path = str(phase1_gnmap)
                 else:
                     print_red(f"[!] Phase 1 output missing for {target_subnet_or_ip}")
@@ -1931,7 +1935,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                     + [target_subnet_or_ip, "-oA", str(main_output_dir_path / p2_basename)]
                 )
                 try:
-                    run_command_live(p2_cmd, label=f"Phase 2 ping ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
+                    run_command_live(p2_cmd, label=f"Phase 2 Ping Sweep ({target_subnet_or_ip})", cwd=str(main_output_dir_path))
                     if p2_xml.exists():
                         phase2_live_ips, rst_storm, p2_stats = parse_xml_live_hosts_smart(str(p2_xml), target_subnet_or_ip)
                         if rst_storm:
@@ -1965,7 +1969,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
         else:
             p3_engine = resolve_port_scanner(port_scanner_pref, firewall_friendly=firewall_friendly)
             if p3_engine in ("masscan", "rustscan"):
-                print_blue(f"    Phase 3: Fast port scan ({p3_engine}) on {len(ips_for_phase3)} IP(s)...")
+                print_blue(f"    Phase 3 Port Disco ({p3_engine}): scanning {len(ips_for_phase3)} live IP(s)...")
                 fast_host_ports = run_fast_port_scan(
                     ips_for_phase3, p3_engine, scan_rate, main_output_dir_path, p3_basename, cli_args.phase3
                 )
@@ -1996,7 +2000,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                 )
                 
                 try:
-                    run_command_live(p3_cmd, label=f"Phase 3 ports ({len(ips_for_phase3)} IPs)", cwd=str(main_output_dir_path))
+                    run_command_live(p3_cmd, label=f"Phase 3 Port Disco (nmap, {len(ips_for_phase3)} IPs)", cwd=str(main_output_dir_path))
                     if p3_gnmap.exists(): phase3_gnmap_path = str(p3_gnmap)
                 except Exception as e: log.error(f"Phase 3 failed: {e}")
                 finally: 

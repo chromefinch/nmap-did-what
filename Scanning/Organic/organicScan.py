@@ -564,7 +564,7 @@ def masscan_discover_subnets(subnets, ports, rate=2000, wait=5, retries=1):
         try:
             if log:
                 log.info(f"EXEC masscan discovery: {' '.join(cmd)}")
-            run_command_live(cmd, label=f"Masscan discovery ({len(net_objs)} /24s @ {rate} pps)", check=False)
+            run_command_live(cmd, label=f"Phase 0 Subnet Disco (masscan, {len(net_objs)} /24s @ {rate} pps)", check=False)
             found = parse_masscan_discovery_gnmap(str(out_gnmap))
             return {net: ips for net, ips in found.items() if net in allowed_24s}
         except Exception as exc:
@@ -607,7 +607,7 @@ def nmap_edge_discover(subnets, ports, rate=2000, edge_octets=None, max_rtt_time
         try:
             if log:
                 log.info(f"EXEC nmap edge discovery ({len(flat)} IPs)")
-            run_command_live(cmd, label=f"Nmap edge check ({len(flat)} IPs)", check=False)
+            run_command_live(cmd, label=f"Phase 0 Subnet Disco (nmap edge check, {len(flat)} IPs)", check=False)
             live = parse_nmap_discovery_gnmap(str(out_gnmap))
         except Exception as exc:
             if log:
@@ -740,7 +740,7 @@ def ttl_sweep(cold_subnets, budget, local_gw, max_workers=50):
             return net_str
         return None
 
-    with PhaseHeartbeat("TTL route-inference", len(cold_subnets)) as hb, \
+    with PhaseHeartbeat("Phase 0 TTL Route Inference", len(cold_subnets)) as hb, \
          ThreadPoolExecutor(max_workers=min(max_workers, len(cold_subnets) or 1)) as ex:
         futs = {ex.submit(probe, net_str): net_str for net_str in cold_subnets}
         for fut in as_completed(futs):
@@ -821,7 +821,7 @@ def organic_spread(ctx, scope, dns_rate, gateway_ports, gw_timeout,
     to_reverse = [n for n in classes.subnets if n not in confirmed] if (servers and dns_mode != "off") else []
     if to_reverse:
         print_blue(f"[*] Reverse-DNS sweep ({dns_mode}) over {len(to_reverse)} /24(s) (rate {dns_rate}/s) ...")
-        with PhaseHeartbeat(f"Reverse-DNS ({dns_mode})", len(to_reverse)) as hb, \
+        with PhaseHeartbeat(f"Phase 0 Reverse-DNS ({dns_mode})", len(to_reverse)) as hb, \
              ThreadPoolExecutor(max_workers=min(50, len(to_reverse) or 1)) as ex:
             futs = {ex.submit(_reverse_sweep, n, resolver, dns_mode, edge_octets): n for n in to_reverse}
             for fut in as_completed(futs):
