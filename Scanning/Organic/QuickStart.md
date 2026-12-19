@@ -72,7 +72,7 @@ Outputs `hot_warm_subnets.txt`, `cold_subnets.txt`, and the summary report witho
 ---
 
 ### Use Case 2: Home Lab Behind a Stateful Firewall (OPNsense / pfSense — No Router Changes)
-If scanning across VLANs fills up your router's PF state table, add **`--firewall-friendly`**. It runs lightweight multi-probe host discovery (`nmap -sn`, ~14 probes/IP instead of 1,000 `-Pn` SYNs per dead IP → **~75× fewer dead-IP states**), caps discovery rate `<=1000` pps, and paces Phase 3 with `--max-hostgroup 4 --max-rate 500`:
+If scanning across VLANs fills up your router's PF state table, add **`--firewall-friendly`**. It runs lightweight multi-probe host discovery (`nmap -sn`, ~14 probes/IP instead of 1,000 `-Pn` SYNs per dead IP → **~75× fewer dead-IP states**), caps discovery rate `<=2000` pps, and paces Phase 3 with `--max-hostgroup 8 --max-rate 1000`:
 
 ```bash
 # Full 65,535-port inventory + Nikto/WhatWeb, safe for OPNsense state tables
@@ -209,7 +209,7 @@ Once attached (prefix is **`Ctrl-b`**):
 | `--discovery-engine` | `auto` | Active subnet discovery backend: `auto` (`masscan` if root + RST edge fallback), `masscan`, `nmap`, or `socket`. |
 | `--port-scanner` | `nmap` | Phase 3 port scanner for VibeScan: `nmap` (default for maximum accuracy), or opt-in `masscan`, `rustscan`, `auto`. |
 | `--scan-rate N` | `2000` | Packet rate (pps) for `masscan` discovery / `nmap` edge discovery (auto-capped per host if `masscan` is opted into for Phase 3). |
-| `--firewall-friendly` | off | Stateful-firewall safe mode: discovery `<=1000` pps, host-discovery-first (~75× fewer dead-IP states), Nmap `--max-hostgroup 4 --max-rate 500`. |
+| `--firewall-friendly` | off | Stateful-firewall safe mode: discovery `<=2000` pps, host-discovery-first (~75× fewer dead-IP states), Nmap `--max-hostgroup 8 --max-rate 1000`. |
 | `--max-rate N` | none | Hard packet-rate ceiling (pps) passed to Nmap `--max-rate` and discovery. |
 | `--max-hostgroup N` | none | Max hosts scanned simultaneously per Nmap Phase 1/3 batch. |
 | `--latency-profile MODE` | `lan` | Nmap RTT timeout profile: `lan` (150–500ms), `vpn` (300–1000ms), or `wan` (500–2000ms) for high-latency links. |
