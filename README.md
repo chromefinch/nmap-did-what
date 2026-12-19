@@ -39,6 +39,20 @@ The toolkit consists of three integrated components:
 - **`grafana-docker/docker-compose.yml`** — Grafana OSS container with `frser-sqlite-datasource` plugin and auto-provisioned datasource/dashboards.
 - **`grafana-docker/dashboards/`** — Auto-provisioned 7-dashboard suite (`UnifiedSecurityDashboard.json`, `QuickWinsSecurityPosture.json`, `WebAttackSurfaceDashboard.json`, `HostDeepDiveDashboard.json`, `ExposedManagementDashboard.json`, `CveKevDashboard.json`, `EndOfLifeDashboard.json`); legacy dashboards archived under `grafana-docker/dashboards-archive/`.
 
+### How the Scan Phases Work
+
+`organicScan.py` prunes dead subnets first, then drives `VibeScan.py` through 6 progressive phases so heavy scans only touch confirmed-live hosts and open ports:
+
+| Phase | Engine / Tool | What It Does |
+|---|---|---|
+| **Phase 0 — Subnet Discovery & Pruning** (`organicScan.py`) | Zone-pruned reverse DNS + Masscan / Nmap edge check (+ optional `--ttl`) | Classifies candidate `/24`s into **Hot / Warm / Cold** across large supernets (up to `/8`) or `-L` lists, dropping dead/unrouted subnets before deep scanning starts. |
+| **Phase 1 — Top-Port Host Discovery** | Nmap (`--top-ports 1000`, `-Pn`) | Finds live hosts on each Hot/Warm `/24` and unions them with any Masscan hits. *(In `--firewall-friendly` mode, replaced by lightweight `nmap -sn` multi-probe discovery with RST-storm filtering to avoid filling stateful firewall tables.)* |
+| **Phase 2 — Ping Sweep** | Nmap (`-sn`) | Optional ICMP/ARP sweep (skipped with `--skip-ping-sweep` or in `--firewall-friendly` mode) to catch live hosts that have none of the top 1,000 ports open. |
+| **Phase 3 — All-Port Discovery** | Nmap `-p-` (default), or opt-in `masscan` / `rustscan` | Sweeps **all 65,535 TCP ports** (or custom `--phase3` spec) **only on live hosts** from Phases 1–2, using adaptive Nmap pacing by default so no ports are dropped. |
+| **Phase 4 — Deep Service & OS Scan** | Nmap `-A` (root) or `-sV -sC` (non-root) | Runs in parallel (`-j 20`) against **only each host's discovered open ports** to capture service versions, CPEs, OS fingerprints, MAC/vendor, and default scripts. *Imported into SQLite.* |
+| **Phase 5 — Targeted NSE Scripts** | Nmap `--script` (batched 1 run per host) | Inspects Phase 4 services and runs service-specific read-only NSE checks (HTTP titles/headers/methods, TLS certs/ciphers, SMB signing/SMBv1/OS discovery, SSH algos, DBs, SNMP, etc.). *Merged into Phase 4 SQLite records.* |
+| **Phase 6 — Web Stack & Exposure Checks** *(opt-in)* | **6a** WhatWeb, **6b** Nikto, **6c** Nuclei (`--web-enum`) | Targets only confirmed HTTP/HTTPS services from Phase 4 for tech fingerprinting, server misconfigurations, and safe non-destructive Nuclei checks. Add `--phase6-tmux` to run Phase 6 in background `tmux` windows so Phases 1–5 keep moving. *Imported into SQLite.* |
+
 ---
 
 ## Quick Start

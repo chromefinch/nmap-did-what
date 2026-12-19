@@ -13,6 +13,24 @@ Hot + Warm subnets are handed off to `VibeScan.py` (unless `--discover-only` is 
 
 ---
 
+## How the Scan Phases Work
+
+Each phase narrows the target set for the next so dead IPs and closed ports never waste scan time or firewall states:
+
+| Phase | Tool / Mode | What It Does | Output / Downstream Use |
+|---|---|---|---|
+| **Pre-Scan (Organic Spread)** | `organicScan.py` (DNS `zone-prune` + Masscan/Nmap edge probe + optional `--ttl`) | Prunes dead/unrouted `/24`s across a supernet (`-s`) or VLAN list (`-L`) into **Hot**, **Warm**, and **Cold** buckets. | `hot_warm_subnets.txt`, `cold_subnets.txt`, tracking report |
+| **Phase 1 — Initial Host Discovery** | Standard: Nmap `--top-ports 1000` (`-Pn`)<br>`--firewall-friendly`: Nmap `-sn` multi-probe + RST-storm filter | Discovers live IPs inside each Hot/Warm `/24` and unions any Masscan-discovered hosts. `--firewall-friendly` uses ~14 probes/IP instead of 1,000 SYNs to avoid OPNsense/pfSense state-table exhaustion. | Feeds live IP list into Phases 2–3 |
+| **Phase 2 — Ping Sweep** | Nmap `-sn` *(skipped with `--skip-ping-sweep` or `--firewall-friendly`)* | Catches ICMP/ARP-responsive hosts that did not answer any top-1,000 TCP port. | Merged into live IP list for Phase 3 |
+| **Phase 3 — Full Port Discovery** | Nmap `-p-` *(default for zero dropped ports)* or opt-in `masscan` / `rustscan` | Scans **all 65,535 TCP ports** (or custom `--phase3` spec, e.g., `--top-ports 5000`) **only on live hosts** from Phases 1–2. | Exact `IP -> open ports` map for Phase 4 |
+| **Phase 4 — Deep Service & OS Scan** | Nmap `-A` (root) / `-sV -sC` (unprivileged), `-j` workers | Fingerprints **only open ports per live IP** to collect service banners, versions, CPEs, OS detection, MAC/vendor, and default NSE scripts. | `*_phase4_DeepScan_HOST_<ip>.xml` *(imported into SQLite)* |
+| **Phase 5 — Batched Targeted NSE** | Nmap `--script` (1 batched run per host), `-j` workers | Reads Phase 4 services and runs tailored read-only NSE checks per host (HTTP headers/methods/titles, TLS certs/ciphers, SMBv1/signing/OS info, SSH auth/algos, open DBs, etc.). | `*_phase5_NSE_HOST_<ip>.xml` *(merged onto Phase 4 SQLite rows)* |
+| **Phase 6 — Web Enumeration** *(opt-in)* | **6a** WhatWeb (`--whatweb`)<br>**6b** Nikto (`--nikto`)<br>**6c** Nuclei (`--nuclei`)<br>*(all 3 via `--web-enum`)* | Runs only against verified HTTP/HTTPS services from Phase 4 (ignoring non-web TLS ports like LDAPS/IMAPS). Add `--phase6-tmux` to offload Phase 6 into detached `tmux` worker windows so Phases 1–5 advance immediately to the next subnet. | `*_phase6_{whatweb,nikto}_*.json`, `*_phase6_nuclei_*.jsonl` *(imported into SQLite)* |
+
+> **Resumable by design:** Every phase skips hosts/URLs whose output file already exists (unless `-f/--force-overwrite` is passed), and you can batch-import results into SQLite/Grafana even while a multi-subnet scan is still running.
+
+---
+
 ## 1. Requirements
 
 - **Python 3**
