@@ -202,7 +202,7 @@ def recompute_all_subnets(conn, subnet_entries=None):
         return 0
     cursor = conn.cursor()
     updated = 0
-    for table in ("assets", "hosts", "whatweb_results", "whatweb_technologies", "nikto_results", "asset_cves", "asset_eol"):
+    for table in ("assets", "hosts", "whatweb_results", "whatweb_technologies", "nuclei_results", "fingerprintx_results", "asset_apps", "nikto_results", "asset_cves", "asset_eol"):
         try:
             ips = [r[0] for r in cursor.execute(f"SELECT DISTINCT ip FROM {table} WHERE ip IS NOT NULL AND ip != ''").fetchall()]
         except sqlite3.OperationalError:
@@ -500,6 +500,10 @@ def init_database(db_path="nmap_results.db", conn=None):
             os TEXT DEFAULT 'Unknown',
             os_cpe TEXT DEFAULT '',
             os_accuracy INTEGER DEFAULT 0,
+            device_role TEXT DEFAULT '',
+            detected_apps TEXT DEFAULT '',
+            identity_confidence TEXT DEFAULT '',
+            identity_source TEXT DEFAULT '',
             status TEXT DEFAULT 'up',
             latest_host_id INTEGER,
             latest_scan_id INTEGER,
@@ -540,12 +544,17 @@ def init_database(db_path="nmap_results.db", conn=None):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             target TEXT,
             ip TEXT,
+            ip_int INTEGER DEFAULT 0,
+            subnet TEXT DEFAULT '',
             port INTEGER DEFAULT 0,
             template_id TEXT,
             template_name TEXT,
+            matcher_name TEXT DEFAULT '',
             severity TEXT,
+            tags TEXT DEFAULT '',
             matched_at TEXT,
             description TEXT,
+            remediation TEXT DEFAULT '',
             extracted_results TEXT DEFAULT '',
             cve_ids TEXT DEFAULT '',
             import_ts INTEGER,
@@ -591,6 +600,37 @@ def init_database(db_path="nmap_results.db", conn=None):
             technology TEXT,
             version TEXT DEFAULT '',
             FOREIGN KEY(whatweb_id) REFERENCES whatweb_results(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS fingerprintx_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ip TEXT,
+            ip_int INTEGER DEFAULT 0,
+            subnet TEXT DEFAULT '',
+            port INTEGER DEFAULT 0,
+            transport TEXT DEFAULT 'tcp',
+            protocol TEXT DEFAULT '',
+            version TEXT DEFAULT '',
+            tls INTEGER DEFAULT 0,
+            banner TEXT DEFAULT '',
+            metadata_json TEXT DEFAULT '{}',
+            import_ts INTEGER,
+            import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS asset_apps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ip TEXT,
+            ip_int INTEGER DEFAULT 0,
+            subnet TEXT DEFAULT '',
+            port INTEGER DEFAULT 0,
+            app_name TEXT DEFAULT '',
+            app_category TEXT DEFAULT '',
+            version TEXT DEFAULT '',
+            confidence TEXT DEFAULT '',
+            source TEXT DEFAULT '',
+            url TEXT DEFAULT '',
+            updated_ts INTEGER
         );
 
         CREATE TABLE IF NOT EXISTS gowitness_results (
@@ -759,8 +799,17 @@ def init_database(db_path="nmap_results.db", conn=None):
     _ensure_column(cursor, "hosts", "os_cpe", "TEXT DEFAULT ''")
     _ensure_column(cursor, "hosts", "os_accuracy", "INTEGER DEFAULT 0")
     _ensure_column(cursor, "assets", "os_accuracy", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "assets", "device_role", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "assets", "detected_apps", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "assets", "identity_confidence", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "assets", "identity_source", "TEXT DEFAULT ''")
     _ensure_column(cursor, "ports", "cpe", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nuclei_results", "ip_int", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "nuclei_results", "subnet", "TEXT DEFAULT ''")
     _ensure_column(cursor, "nuclei_results", "port", "INTEGER DEFAULT 0")
+    _ensure_column(cursor, "nuclei_results", "matcher_name", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nuclei_results", "tags", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "nuclei_results", "remediation", "TEXT DEFAULT ''")
     _ensure_column(cursor, "nuclei_results", "extracted_results", "TEXT DEFAULT ''")
     _ensure_column(cursor, "nuclei_results", "cve_ids", "TEXT DEFAULT ''")
     _ensure_column(cursor, "nuclei_results", "import_ts", "INTEGER")
@@ -793,8 +842,18 @@ def init_database(db_path="nmap_results.db", conn=None):
         "DELETE FROM script_results WHERE id NOT IN (SELECT MAX(id) FROM script_results GROUP BY port_id, script_id)"
     )
     cursor.execute(
-        "DELETE FROM nuclei_results WHERE id NOT IN (SELECT MAX(id) FROM nuclei_results GROUP BY target, template_id, matched_at)"
+        "DELETE FROM nuclei_results WHERE id NOT IN (SELECT MAX(id) FROM nuclei_results GROUP BY target, template_id, matched_at, COALESCE(matcher_name, ''))"
     )
+    # Upgrade legacy 3-column idx_nuclei_dedup to 4-column (includes matcher_name so multi-tech/header hits aren't dropped)
+    nuc_idx_cols = [r[2] for r in cursor.execute("PRAGMA index_info(idx_nuclei_dedup)").fetchall()]
+    if nuc_idx_cols and "matcher_name" not in nuc_idx_cols:
+        cursor.execute("DROP INDEX IF EXISTS idx_nuclei_dedup")
+    # Backfill ip_int & subnet on legacy nuclei_results rows
+    for nid, nip in cursor.execute("SELECT id, ip FROM nuclei_results WHERE ip IS NOT NULL AND ip != '' AND (subnet IS NULL OR subnet = '')").fetchall():
+        cursor.execute(
+            "UPDATE nuclei_results SET ip_int = ?, subnet = ? WHERE id = ?",
+            (ip_to_int(nip), ip_to_subnet24(nip), nid),
+        )
     cursor.execute(
         "DELETE FROM nikto_results WHERE id NOT IN (SELECT MAX(id) FROM nikto_results GROUP BY ip, port, COALESCE(uri, ''), vulnerability)"
     )
@@ -842,6 +901,7 @@ def init_database(db_path="nmap_results.db", conn=None):
         CREATE INDEX IF NOT EXISTS idx_hosts_time ON hosts(start_time, end_time);
         CREATE INDEX IF NOT EXISTS idx_hosts_subnet ON hosts(subnet);
         CREATE INDEX IF NOT EXISTS idx_assets_subnet ON assets(subnet);
+        CREATE INDEX IF NOT EXISTS idx_assets_role ON assets(device_role);
         CREATE INDEX IF NOT EXISTS idx_assets_last_seen ON assets(last_seen);
         CREATE INDEX IF NOT EXISTS idx_assets_ip_int ON assets(ip_int);
         CREATE INDEX IF NOT EXISTS idx_ports_host_id ON ports(host_id);
@@ -850,7 +910,17 @@ def init_database(db_path="nmap_results.db", conn=None):
         CREATE INDEX IF NOT EXISTS idx_scripts_port_id ON script_results(port_id);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_scripts_unique ON script_results(port_id, script_id);
         CREATE INDEX IF NOT EXISTS idx_nuclei_ip ON nuclei_results(ip);
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_nuclei_dedup ON nuclei_results(target, template_id, matched_at);
+        CREATE INDEX IF NOT EXISTS idx_nuclei_subnet ON nuclei_results(subnet);
+        CREATE INDEX IF NOT EXISTS idx_nuclei_severity ON nuclei_results(severity);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_nuclei_dedup ON nuclei_results(target, template_id, matched_at, matcher_name);
+        CREATE INDEX IF NOT EXISTS idx_fpx_ip ON fingerprintx_results(ip);
+        CREATE INDEX IF NOT EXISTS idx_fpx_subnet ON fingerprintx_results(subnet);
+        CREATE INDEX IF NOT EXISTS idx_fpx_protocol ON fingerprintx_results(protocol);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_fpx_dedup ON fingerprintx_results(ip, port, transport, protocol);
+        CREATE INDEX IF NOT EXISTS idx_asset_apps_ip ON asset_apps(ip);
+        CREATE INDEX IF NOT EXISTS idx_asset_apps_subnet ON asset_apps(subnet);
+        CREATE INDEX IF NOT EXISTS idx_asset_apps_cat ON asset_apps(app_category);
+        CREATE INDEX IF NOT EXISTS idx_asset_apps_name ON asset_apps(app_name);
         CREATE INDEX IF NOT EXISTS idx_nikto_ip ON nikto_results(ip);
         CREATE INDEX IF NOT EXISTS idx_nikto_subnet ON nikto_results(subnet);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_nikto_dedup ON nikto_results(ip, port, uri, vulnerability);
@@ -1352,6 +1422,10 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False, s
         f for f in list(folder_path.rglob("*.jsonl")) + list(folder_path.rglob("*.json"))
         if "nuclei" in f.name.lower()
     )
+    fpx_files = sorted(
+        f for f in list(folder_path.rglob("*.jsonl")) + list(folder_path.rglob("*.json"))
+        if "fingerprintx" in f.name.lower()
+    )
 
     counts = {
         "imported": 0,
@@ -1361,6 +1435,7 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False, s
         "whatweb": 0,
         "nikto": 0,
         "nuclei": 0,
+        "fingerprintx": 0,
     }
     conn = sqlite3.connect(db_path, timeout=30.0)
     try:
@@ -1379,17 +1454,24 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False, s
             counts["nikto"] += import_nikto(str(nk_file), db_path=db_path, conn=conn)
         for nu_file in nuclei_files:
             counts["nuclei"] += import_nuclei(str(nu_file), db_path=db_path, conn=conn)
+        for fpx_file in fpx_files:
+            counts["fingerprintx"] += import_fingerprintx(str(fpx_file), db_path=db_path, conn=conn)
+        from device_identifier import refresh_device_identities
+        id_stats = refresh_device_identities(db_path=db_path, conn=conn)
+        counts["identified_nuclei"] = id_stats["nuclei_high"]
+        counts["asset_apps"] = id_stats["apps_recorded"]
         conn.commit()
     finally:
         conn.close()
 
     nuclei_part = f", {counts['nuclei']} Nuclei finding(s)" if counts["nuclei"] else ""
+    fpx_part = f", {counts['fingerprintx']} fingerprintx service(s)" if counts["fingerprintx"] else ""
     print(
         f"[SUCCESS] Batch import from {folder}: "
         f"{counts['imported']} Phase 4 imported, "
         f"{counts['merged_phase5']} Phase 5 merged, "
         f"{counts['whatweb']} WhatWeb target(s), "
-        f"{counts['nikto']} Nikto finding(s){nuclei_part}, "
+        f"{counts['nikto']} Nikto finding(s){nuclei_part}{fpx_part}, "
         f"{counts['duplicate']} duplicates skipped, "
         f"{counts['invalid']} invalid."
     )
@@ -1417,30 +1499,42 @@ def import_nuclei(jsonl_file, db_path="nmap_results.db", conn=None):
                 info = data.get("info") or {}
                 template_id = str(data.get("template-id") or "").strip()
                 template_name = str(info.get("name") or "").strip()
-                severity = str(info.get("severity") or "info").strip()
+                matcher_name = str(data.get("matcher-name") or "").strip()
+                severity = str(info.get("severity") or "info").strip().lower()
+                raw_tags = info.get("tags") or []
+                if isinstance(raw_tags, str):
+                    raw_tags = [t.strip() for t in raw_tags.split(",") if t.strip()]
+                tags_str = ", ".join(str(t).strip() for t in raw_tags if str(t).strip())
                 desc = str(info.get("description") or "").strip()
+                remediation = str(info.get("remediation") or "").strip()
                 matched_at = str(data.get("matched-at") or target).strip()
 
-                # Derive port from matched_at or target URL
+                # Derive port from Nuclei's explicit `port` field first, then matched_at/target URL
                 port = 0
-                for candidate_url in (matched_at, target):
-                    if not candidate_url:
-                        continue
-                    parsed_u = urlparse(candidate_url if "://" in candidate_url else f"http://{candidate_url}")
-                    if parsed_u.port:
-                        port = int(parsed_u.port)
-                        break
-                    if parsed_u.scheme == "https":
-                        port = 443
-                        break
-                    if parsed_u.scheme == "http":
-                        port = 80
-                        break
+                raw_port = str(data.get("port") or "").strip()
+                if raw_port.isdigit():
+                    port = int(raw_port)
+                if not port:
+                    for candidate_url in (matched_at, target):
+                        if not candidate_url:
+                            continue
+                        parsed_u = urlparse(candidate_url if "://" in candidate_url else f"http://{candidate_url}")
+                        if parsed_u.port:
+                            port = int(parsed_u.port)
+                            break
+                        if parsed_u.scheme == "https":
+                            port = 443
+                            break
+                        if parsed_u.scheme == "http":
+                            port = 80
+                            break
                 if not ip and target:
                     parsed_t = urlparse(target if "://" in target else f"http://{target}")
                     host_cand = parsed_t.hostname or ""
                     if ip_to_int(host_cand):
                         ip = host_cand
+                ip_int_val = ip_to_int(ip)
+                subnet_val = resolve_subnet(ip, subnet_entries) if ip else ""
 
                 extracted = data.get("extracted-results") or []
                 if isinstance(extracted, str):
@@ -1462,18 +1556,28 @@ def import_nuclei(jsonl_file, db_path="nmap_results.db", conn=None):
                 cursor.execute(
                     """
                     INSERT OR IGNORE INTO nuclei_results
-                        (target, ip, port, template_id, template_name, severity, matched_at,
-                         description, extracted_results, cve_ids, import_ts)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (target, ip, ip_int, subnet, port, template_id, template_name, matcher_name,
+                         severity, tags, matched_at, description, remediation, extracted_results,
+                         cve_ids, import_ts)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (target, ip, port, template_id, template_name, severity, matched_at,
-                     desc, extracted_str, cve_str, now_ms),
+                    (target, ip, ip_int_val, subnet_val, port, template_id, template_name, matcher_name,
+                     severity, tags_str, matched_at, desc, remediation, extracted_str, cve_str, now_ms),
                 )
                 if cursor.rowcount:
                     count += 1
+                    if template_id != "http-missing-security-headers" and ip:
+                        asset_row = cursor.execute("SELECT latest_host_id FROM assets WHERE ip = ?", (ip,)).fetchone()
+                        if asset_row and asset_row[0]:
+                            cursor.execute(
+                                "INSERT INTO v_search (host_id, content) VALUES (?, ?)",
+                                (asset_row[0], f"nuclei {template_id} {template_name} {matcher_name} {extracted_str} {cve_str}".strip()),
+                            )
             except Exception as e:
                 print(f"  [!] Skipped invalid Nuclei record: {e}")
         if own_conn:
+            from device_identifier import refresh_device_identities
+            refresh_device_identities(db_path=db_path, conn=conn)
             conn.commit()
             print(f"[SUCCESS] Imported {count} new Nuclei findings.")
     except Exception as e:
@@ -1692,6 +1796,83 @@ def import_nikto(json_file, db_path="nmap_results.db", conn=None):
     return count
 
 
+def import_fingerprintx(jsonl_file, db_path="nmap_results.db", conn=None):
+    """Parses Praetorian `fingerprintx --json` JSONL output into `fingerprintx_results`."""
+    own_conn = conn is None
+    if own_conn:
+        print(f"[*] Importing fingerprintx results from {jsonl_file}...")
+        conn = sqlite3.connect(db_path, timeout=30.0)
+        init_database(db_path, conn=conn)
+    cursor = conn.cursor()
+    subnet_entries = load_subnet_map(conn)
+    now_ms = int(time.time() * 1000)
+    count = 0
+    try:
+        records = _load_json_records(jsonl_file)
+        for data in records:
+            try:
+                ip = str(data.get("ip") or "").strip()
+                if not ip:
+                    host_cand = str(data.get("host") or "").strip()
+                    if ip_to_int(host_cand):
+                        ip = host_cand
+                if not ip:
+                    continue
+                port = int(data.get("port") or 0)
+                transport = str(data.get("transport") or "tcp").strip().lower()
+                protocol = str(data.get("protocol") or data.get("service") or "").strip().lower()
+                if not protocol:
+                    continue
+                meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+                version = str(data.get("version") or meta.get("version") or meta.get("osVersion") or "").strip()
+                tls = 1 if (data.get("tls") or protocol in ("https", "ldaps", "smtps", "imaps", "pop3s")) else 0
+
+                # Build concise human-readable banner from payload / metadata
+                banner_parts = []
+                for key in ("payload", "banner", "server", "product", "dnsComputerName", "domainName", "osVersion"):
+                    val = data.get(key) if key in data else meta.get(key)
+                    if val and str(val).strip():
+                        banner_parts.append(str(val).strip())
+                banner = " | ".join(dict.fromkeys(banner_parts))[:300]
+                meta_json = json.dumps(meta, sort_keys=True) if meta else "{}"
+                ip_int_val = ip_to_int(ip)
+                subnet_val = resolve_subnet(ip, subnet_entries)
+
+                cursor.execute(
+                    """
+                    INSERT INTO fingerprintx_results
+                        (ip, ip_int, subnet, port, transport, protocol, version, tls, banner, metadata_json, import_ts)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(ip, port, transport, protocol) DO UPDATE SET
+                        version = CASE WHEN excluded.version != '' THEN excluded.version ELSE fingerprintx_results.version END,
+                        banner = CASE WHEN excluded.banner != '' THEN excluded.banner ELSE fingerprintx_results.banner END,
+                        metadata_json = CASE WHEN excluded.metadata_json != '{}' THEN excluded.metadata_json ELSE fingerprintx_results.metadata_json END,
+                        import_ts = excluded.import_ts
+                    """,
+                    (ip, ip_int_val, subnet_val, port, transport, protocol, version, tls, banner, meta_json, now_ms),
+                )
+                count += 1
+                asset_row = cursor.execute("SELECT latest_host_id FROM assets WHERE ip = ?", (ip,)).fetchone()
+                if asset_row and asset_row[0]:
+                    cursor.execute(
+                        "INSERT INTO v_search (host_id, content) VALUES (?, ?)",
+                        (asset_row[0], f"fingerprintx {protocol} {version} {banner}".strip()),
+                    )
+            except Exception as e:
+                print(f"  [!] Skipped invalid fingerprintx record: {e}")
+        if own_conn:
+            from device_identifier import refresh_device_identities
+            refresh_device_identities(db_path=db_path, conn=conn)
+            conn.commit()
+            print(f"[SUCCESS] Imported {count} fingerprintx service(s).")
+    except Exception as e:
+        print(f"[ERROR] Failed to process fingerprintx file {jsonl_file}: {e}")
+    finally:
+        if own_conn:
+            conn.close()
+    return count
+
+
 # ==========================================
 # MAIN EXECUTION ROUTER
 # ==========================================
@@ -1703,6 +1884,7 @@ if __name__ == "__main__":
     parser.add_argument("--dir", type=str, metavar="FOLDER", help="Batch-import all Phase 4 & Phase 5 XMLs in a folder.")
     parser.add_argument("--all-xml", action="store_true", help="With --dir, import all *.xml files (not just phase4/phase5).")
     parser.add_argument("--nuclei", type=str, metavar="FILE.jsonl", help="Path to Nuclei JSONL output.")
+    parser.add_argument("--fingerprintx", type=str, metavar="FILE.jsonl", help="Path to Praetorian fingerprintx --json JSONL output.")
     parser.add_argument("--whatweb", type=str, metavar="FILE.json", help="Path to WhatWeb --log-json output.")
     parser.add_argument("--nikto", type=str, metavar="FILE.json", help="Path to Nikto JSON output.")
     parser.add_argument("--subnets-file", type=str, metavar="FILE.txt", help="Real VLAN/CIDR list (supports plain CIDRs, `cidr,label` CSV, or `cidr # label`) to bucket IPs accurately instead of assuming /24.")
@@ -1731,6 +1913,9 @@ if __name__ == "__main__":
 
     if args.nuclei:
         import_nuclei(args.nuclei, args.db)
+
+    if args.fingerprintx:
+        import_fingerprintx(args.fingerprintx, args.db)
 
     if args.whatweb:
         import_whatweb(args.whatweb, args.db)

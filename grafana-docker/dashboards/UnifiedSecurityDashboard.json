@@ -430,7 +430,7 @@
     {
       "id": 8,
       "type": "stat",
-      "title": "Nikto Findings",
+      "title": "Nuclei Findings (Low+)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -457,6 +457,10 @@
               {
                 "color": "orange",
                 "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
               }
             ]
           },
@@ -485,8 +489,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS nikto_findings FROM nikto_results n WHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS nikto_findings FROM nikto_results n WHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS nuclei_findings FROM nuclei_results nu WHERE lower(nu.severity) IN ('critical','high','medium','low') AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS nuclei_findings FROM nuclei_results nu WHERE lower(nu.severity) IN ('critical','high','medium','low') AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -572,7 +576,7 @@
       "gridPos": {
         "x": 0,
         "y": 3,
-        "w": 8,
+        "w": 6,
         "h": 7
       },
       "fieldConfig": {
@@ -627,6 +631,71 @@
       ]
     },
     {
+      "id": 9,
+      "type": "piechart",
+      "title": "Device Roles (Nuclei + Nmap)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 3,
+        "w": 6,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayLabels": [],
+        "legend": {
+          "displayMode": "list",
+          "placement": "right",
+          "showLegend": true,
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "sort": "desc",
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COALESCE(NULLIF(a.device_role, ''), 'Unclassified') AS role, COUNT(*) AS count FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY role ORDER BY count DESC LIMIT 15;\n",
+          "rawQueryText": "SELECT COALESCE(NULLIF(a.device_role, ''), 'Unclassified') AS role, COUNT(*) AS count FROM assets a WHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n)) GROUP BY role ORDER BY count DESC LIMIT 15;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
       "id": 11,
       "type": "piechart",
       "title": "Operating Systems (Latest)",
@@ -635,9 +704,9 @@
         "uid": "sqlite-nmap"
       },
       "gridPos": {
-        "x": 8,
+        "x": 12,
         "y": 3,
-        "w": 8,
+        "w": 6,
         "h": 7
       },
       "fieldConfig": {
@@ -700,9 +769,9 @@
         "uid": "sqlite-nmap"
       },
       "gridPos": {
-        "x": 16,
+        "x": 18,
         "y": 3,
-        "w": 8,
+        "w": 6,
         "h": 7
       },
       "fieldConfig": {
@@ -909,7 +978,7 @@
     {
       "id": 20,
       "type": "table",
-      "title": "Asset Inventory (Latest State \u2014 Click Any IP for Deep-Dive)",
+      "title": "Asset Inventory (Latest State \u2014 Nuclei-Augmented Identity, Click IP for Deep-Dive)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -953,7 +1022,68 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 135
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "device_role"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "id_confidence"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "High (Nuclei)": {
+                        "color": "semi-dark-green",
+                        "index": 0
+                      },
+                      "High (Nuclei+Fingerprintx)": {
+                        "color": "green",
+                        "index": 1
+                      },
+                      "High (Fingerprintx)": {
+                        "color": "semi-dark-green",
+                        "index": 2
+                      },
+                      "Medium (Banner/Title)": {
+                        "color": "semi-dark-blue",
+                        "index": 3
+                      },
+                      "Low (OS/Port/MAC)": {
+                        "color": "text",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -965,7 +1095,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 145
+                "value": 140
               }
             ]
           },
@@ -977,7 +1107,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 115
+                "value": 100
               },
               {
                 "id": "custom.cellOptions",
@@ -1024,8 +1154,182 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  a.ip, a.subnet, a.hostname, a.mac, a.vendor, a.os, a.ports_open, a.ports_tested,\n  datetime(a.first_seen / 1000, 'unixepoch') AS first_seen_utc,\n  datetime(a.last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC;\n",
-          "rawQueryText": "SELECT\n  a.ip, a.subnet, a.hostname, a.mac, a.vendor, a.os, a.ports_open, a.ports_tested,\n  datetime(a.first_seen / 1000, 'unixepoch') AS first_seen_utc,\n  datetime(a.last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC;\n",
+          "queryText": "SELECT\n  a.ip, a.subnet, a.hostname,\n  COALESCE(NULLIF(a.device_role, ''), 'Unclassified') AS device_role,\n  COALESCE(a.detected_apps, '') AS detected_apps,\n  COALESCE(a.identity_confidence, '') AS id_confidence,\n  a.os, a.vendor, a.mac, a.ports_open,\n  datetime(a.last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC;\n",
+          "rawQueryText": "SELECT\n  a.ip, a.subnet, a.hostname,\n  COALESCE(NULLIF(a.device_role, ''), 'Unclassified') AS device_role,\n  COALESCE(a.detected_apps, '') AS detected_apps,\n  COALESCE(a.identity_confidence, '') AS id_confidence,\n  a.os, a.vendor, a.mac, a.ports_open,\n  datetime(a.last_seen / 1000, 'unixepoch') AS last_seen_utc\nFROM assets a\nWHERE a.last_seen >= $__from AND a.last_seen <= $__to AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "type": "piechart",
+      "title": "Served Apps by Category (Wappalyzer + Nuclei + Fingerprintx)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 8,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayLabels": [],
+        "legend": {
+          "displayMode": "list",
+          "placement": "right",
+          "showLegend": true,
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "sort": "desc",
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COALESCE(NULLIF(ap.app_category, ''), 'Other') AS category, COUNT(*) AS count FROM asset_apps ap WHERE ('${Subnet}' = 'ALL' OR ap.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    ap.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.app_name LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.app_category LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.version LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.source LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(ap.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  )) GROUP BY category ORDER BY count DESC LIMIT 15;\n",
+          "rawQueryText": "SELECT COALESCE(NULLIF(ap.app_category, ''), 'Other') AS category, COUNT(*) AS count FROM asset_apps ap WHERE ('${Subnet}' = 'ALL' OR ap.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    ap.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.app_name LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.app_category LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.version LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.source LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(ap.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  )) GROUP BY category ORDER BY count DESC LIMIT 15;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "type": "table",
+      "title": "Served Applications & Headless Services Catalog (Click IP for Deep-Dive)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 30,
+        "w": 16,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "port"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "version"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ip"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Host Deep-Dive (${__value.text})",
+                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  ap.app_category AS category, ap.app_name AS application, ap.version,\n  ap.ip, ap.subnet, CAST(ap.port AS INTEGER) AS port,\n  ap.confidence, ap.source, ap.url\nFROM asset_apps ap\nWHERE ('${Subnet}' = 'ALL' OR ap.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    ap.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.app_name LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.app_category LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.version LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.source LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(ap.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY ap.app_category ASC, ap.app_name ASC, ap.ip_int ASC, CAST(ap.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  ap.app_category AS category, ap.app_name AS application, ap.version,\n  ap.ip, ap.subnet, CAST(ap.port AS INTEGER) AS port,\n  ap.confidence, ap.source, ap.url\nFROM asset_apps ap\nWHERE ('${Subnet}' = 'ALL' OR ap.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    ap.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.app_name LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.app_category LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.version LIKE '%' || '${SearchTerm}' || '%'\n    OR ap.source LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(ap.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY ap.app_category ASC, ap.app_name ASC, ap.ip_int ASC, CAST(ap.port AS INTEGER) ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1045,7 +1349,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 40,
         "w": 24,
         "h": 11
       },
@@ -1154,7 +1458,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 41,
+        "y": 51,
         "w": 24,
         "h": 9
       },
@@ -1272,7 +1576,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 50,
+        "y": 60,
         "w": 12,
         "h": 8
       },
@@ -1323,7 +1627,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 50,
+        "y": 60,
         "w": 12,
         "h": 8
       },

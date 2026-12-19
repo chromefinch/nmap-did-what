@@ -25,7 +25,7 @@ Each phase narrows the target set for the next so dead IPs and closed ports neve
 | **Phase 3 — Full Port Discovery** | Nmap `-p-` *(default for zero dropped ports)* or opt-in `masscan` / `rustscan` | Scans **all 65,535 TCP ports** (or custom `--phase3` spec, e.g., `--top-ports 5000`) **only on live hosts** from Phases 1–2. | Exact `IP -> open ports` map for Phase 4 |
 | **Phase 4 — Deep Service & OS Scan** | Nmap `-A` (root) / `-sV -sC` (unprivileged), `-j` workers | Fingerprints **only open ports per live IP** to collect service banners, versions, CPEs, OS detection, MAC/vendor, and default NSE scripts. | `*_phase4_DeepScan_HOST_<ip>.xml` *(imported into SQLite)* |
 | **Phase 5 — Batched Targeted NSE** | Nmap `--script` (1 batched run per host), `-j` workers | Reads Phase 4 services and runs tailored read-only NSE checks per host (HTTP headers/methods/titles, TLS certs/ciphers, SMBv1/signing/OS info, SSH auth/algos, open DBs, etc.). | `*_phase5_NSE_HOST_<ip>.xml` *(merged onto Phase 4 SQLite rows)* |
-| **Phase 6 — Web Enumeration** *(opt-in)* | **6a** WhatWeb (`--whatweb`)<br>**6b** Nikto (`--nikto`)<br>**6c** Nuclei (`--nuclei`)<br>*(all 3 via `--web-enum`)* | Runs only against verified HTTP/HTTPS services from Phase 4 (ignoring non-web TLS ports like LDAPS/IMAPS). Add `--phase6-tmux` to offload Phase 6 into detached `tmux` worker windows so Phases 1–5 advance immediately to the next subnet. | `*_phase6_{whatweb,nikto}_*.json`, `*_phase6_nuclei_*.jsonl` *(imported into SQLite)* |
+| **Phase 6 — Web & Headless Enumeration** *(opt-in)* | **6a** WhatWeb (`--whatweb`)<br>**6c** Nuclei (`--nuclei`)<br>*(both via `--web-enum`)*<br>**6d** `fingerprintx` (`--fingerprintx`)<br>**6b** Nikto *(opt-in `--nikto`)* | Runs Nuclei + WhatWeb on verified HTTP/HTTPS services and Praetorian `fingerprintx` on non-web/headless ports (DBs, SSH, SMB, RDP, MQTT, Modbus, IPMI, RTSP, SNMP, gRPC). Add `--phase6-tmux` to offload Phase 6 into detached `tmux` worker windows so Phases 1–5 advance immediately. | `*_phase6_nuclei_*.jsonl`, `*_phase6_whatweb_*.json`, `*_phase6_fingerprintx_*.jsonl` *(imported into SQLite)* |
 
 > **Resumable by design:** Every phase skips hosts/URLs whose output file already exists (unless `-f/--force-overwrite` is passed), and you can batch-import results into SQLite/Grafana even while a multi-subnet scan is still running.
 
@@ -227,9 +227,9 @@ Once attached (prefix is **`Ctrl-b`**):
 | `--phase3 SPEC` | `-p-` | Passed to VibeScan Phase 3 (e.g., `-p-`, `"--top-ports 5000"`, or `skip`). |
 | `--skip-ping-sweep` | off | Skip VibeScan Phase 2 (standard mode). |
 | `-j, --parallel-scans N` | `20` | VibeScan Phase 4/5/6a concurrent host workers. |
-| `--web-enum` | off | Phase 6: run WhatWeb, Nikto, and Nuclei (gracefully skips any missing binary) against discovered HTTP/HTTPS services. |
+| `--web-enum` | off | Phase 6: run **Nuclei + WhatWeb** (gracefully skips any missing binary) against discovered HTTP/HTTPS services. Add `--nikto` separately if legacy Nikto is also desired. |
 | `--whatweb` | off | Phase 6a: run WhatWeb (`--aggression 1`) on discovered HTTP/HTTPS services. |
-| `--nikto` | off | Phase 6b: run Nikto (`-Format json`) on discovered HTTP/HTTPS services. |
+| `--nikto` | off | Phase 6b *(opt-in legacy)*: run Nikto (`-Format json`) on discovered HTTP/HTTPS services (excluded from `--web-enum` due to SPA false positives). |
 | `--nikto-maxtime TIME` | `3m` | Max scan time per target URL for Nikto. |
 | `--nikto-tuning SPEC` | `123b` | Nikto `-Tuning` categories (`123b` = files/misconfig/info/software; `all` for every test). |
 | `--nikto-workers N` | `4` | Max concurrent Nikto workers. |
@@ -238,6 +238,8 @@ Once attached (prefix is **`Ctrl-b`**):
 | `--nuclei-severity SPEC` | `info,low,medium,high,critical` | Nuclei `-severity` filter (includes `info` for tech/panel version extraction). |
 | `--nuclei-rate-limit N` | `25` | Max HTTP requests/sec per Nuclei worker. |
 | `--nuclei-workers N` | `4` | Max concurrent Nuclei workers. |
+| `--fingerprintx` | off | Phase 6d: run Praetorian `fingerprintx --json` on non-web/headless open ports (SSH, SMB, RDP, DBs, MQTT, Modbus, IPMI, RTSP, SNMP, gRPC). |
+| `--fingerprintx-timeout MS` | `2000` | Per-target probe timeout in milliseconds for `fingerprintx`. |
 | `--phase6-tmux` | off | Break Phase 6 (WhatWeb/Nikto/Nuclei) out into a detached tmux session (`p6_<title>`) with 1 bounded-concurrency worker window per tool so asset discovery continues to the next subnet immediately. |
 | `--phase6-tmux-wait` | off | With `--phase6-tmux`, wait at the end of the campaign until all queued tmux workers finish draining. |
 | `--subnet-batch N` | `1` | `/24`s pooled together for Phases 4–6 (`1` = strict per-`/24` freshness for massive `/8` runs; `3`–`6` fills idle workers on sparse VLANs). |

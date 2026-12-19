@@ -940,6 +940,72 @@ def extract_web_targets(services_list):
     return sorted(targets, key=lambda t: (t["ip"], t["port"]))
 
 
+def extract_non_web_targets(services_list):
+    """Extract deduplicated non-HTTP/headless TCP targets grouped per IP for Phase 6d (fingerprintx).
+    Returns list of dicts: `{"ip": ip, "ports": [22, 445, ...], "targets": ["ip:22", ...]}`."""
+    by_ip = {}
+    for svc in services_list or []:
+        ip = svc.get("ip")
+        port = svc.get("port")
+        if not ip or not port:
+            continue
+        ok_web, _ = is_web_service(svc.get("service", ""), port)
+        if ok_web:
+            continue
+        port_int = int(port)
+        by_ip.setdefault(ip, set()).add(port_int)
+    result = []
+    for ip in sorted(by_ip):
+        ports = sorted(by_ip[ip])
+        host_part = f"[{ip}]" if ":" in ip else ip
+        result.append({
+            "ip": ip,
+            "ports": ports,
+            "targets": [f"{host_part}:{p}" for p in ports],
+        })
+    return result
+
+
+def run_fingerprintx(
+    host_target,
+    output_dir_path,
+    sanitized_scan_title_as_prefix,
+    timeout_ms=2000,
+    force_overwrite=False,
+):
+    """Run Praetorian `fingerprintx` (JSONL) against all non-web open ports on one host."""
+    ip = host_target["ip"]
+    targets = host_target.get("targets") or []
+    if not targets:
+        return ip, "empty", "No non-web ports"
+    ip_sanitized = ip.replace(":", "_").replace(".", "-")
+    out_file = output_dir_path / f"{sanitized_scan_title_as_prefix}_phase6_fingerprintx_HOST_{ip_sanitized}.jsonl"
+    list_file = output_dir_path / f".{sanitized_scan_title_as_prefix}_fpx_{ip_sanitized}.targets"
+
+    if not force_overwrite and out_file.exists() and out_file.stat().st_size > 0:
+        return ip, "skipped_exists", "Output exists"
+    if force_overwrite and out_file.exists():
+        out_file.unlink()
+
+    list_file.write_text("\n".join(targets) + "\n", encoding="utf-8")
+    cmd = [
+        "fingerprintx",
+        "-l", str(list_file),
+        "--json",
+        "-t", str(max(200, int(timeout_ms))),
+        "-o", str(out_file),
+    ]
+    try:
+        run_command(cmd, cwd=str(output_dir_path), check=False, description=f"Phase 6d (fingerprintx): {ip}", capture_output=True)
+        if out_file.exists() and out_file.stat().st_size > 0:
+            return ip, "success", out_file.name
+        return ip, "empty", "No JSONL services fingerprinted"
+    except Exception as exc:
+        return ip, "failed", str(exc)
+    finally:
+        list_file.unlink(missing_ok=True)
+
+
 def run_whatweb(web_target, output_dir_path, sanitized_scan_title_as_prefix, force_overwrite=False):
     """Run WhatWeb (aggression 1, gentle single-request fingerprinting) against one web target."""
     ip = web_target["ip"]
@@ -1010,7 +1076,7 @@ def run_nuclei(
     web_target,
     output_dir_path,
     sanitized_scan_title_as_prefix,
-    tags="tech,panel,misconfig,exposure",
+    tags="tech,panel,misconfig,exposure,iot",
     severity="info,low,medium,high,critical",
     rate_limit=25,
     timeout=10,
@@ -1133,7 +1199,7 @@ def print_tmux_hints(session, include_kill=False):
     sudo_prefix = "sudo " if is_root() else ""
     print_blue(
         f"    Attach with : {sudo_prefix}tmux attach -t {session}\n"
-        "      Ctrl-b w  : window list (pick a Phase 6 tool: whatweb / nikto / nuclei)\n"
+        "      Ctrl-b w  : window list (pick a Phase 6 tool: nuclei / whatweb / fingerprintx / nikto)\n"
         "      Ctrl-b n  : next window\n"
         "      Ctrl-b p  : previous window\n"
         "      Ctrl-b d  : detach (leave the session running in the background)\n"
@@ -1143,11 +1209,11 @@ def print_tmux_hints(session, include_kill=False):
         print_blue(f"    Kill session: {sudo_prefix}tmux kill-session -t {session}")
 
 
-def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title, cli_args):
+def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title, cli_args, non_web_targets=None):
     """
-    Queue Phase 6 web targets into `<output_dir>/.phase6_queue/` and ensure a detached
+    Queue Phase 6 web & non-web targets into `<output_dir>/.phase6_queue/` and ensure a detached
     campaign tmux session (`p6_<title>`) with one bounded-concurrency worker window per
-    enabled tool (`whatweb`, `nikto`, `nuclei`) is running.
+    enabled tool (`nuclei`, `whatweb`, `fingerprintx`, `nikto`) is running.
 
     Returns the tmux session name on success, or None if tmux is unavailable (caller
     falls back gracefully to inline Phase 6).
@@ -1158,15 +1224,17 @@ def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title,
             setattr(cli_args, "_warned_missing_tmux", True)
         return None
 
-    want_whatweb = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "whatweb", False))
-    want_nikto = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nikto", False))
     want_nuclei = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nuclei", False))
+    want_whatweb = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "whatweb", False))
+    want_fpx = bool(getattr(cli_args, "fingerprintx", False))
+    want_nikto = bool(getattr(cli_args, "nikto", False))
 
     active_tools = []
     for flag, tool_name, warn_attr in (
-        (want_whatweb, "whatweb", "_warned_missing_whatweb"),
-        (want_nikto, "nikto", "_warned_missing_nikto"),
         (want_nuclei, "nuclei", "_warned_missing_nuclei"),
+        (want_whatweb, "whatweb", "_warned_missing_whatweb"),
+        (want_fpx, "fingerprintx", "_warned_missing_fingerprintx"),
+        (want_nikto, "nikto", "_warned_missing_nikto"),
     ):
         if not flag:
             continue
@@ -1195,22 +1263,29 @@ def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title,
         "nikto_maxtime": str(getattr(cli_args, "nikto_maxtime", "3m")),
         "nikto_tuning": str(getattr(cli_args, "nikto_tuning", "123b")),
         "nikto_workers": int(getattr(cli_args, "nikto_workers", 4)),
-        "nuclei_tags": str(getattr(cli_args, "nuclei_tags", "tech,panel,misconfig,exposure")),
+        "nuclei_tags": str(getattr(cli_args, "nuclei_tags", "tech,panel,misconfig,exposure,iot")),
         "nuclei_severity": str(getattr(cli_args, "nuclei_severity", "info,low,medium,high,critical")),
         "nuclei_rate_limit": int(getattr(cli_args, "nuclei_rate_limit", 25)),
         "nuclei_workers": int(getattr(cli_args, "nuclei_workers", 4)),
+        "fingerprintx_timeout": int(getattr(cli_args, "fingerprintx_timeout", 2000)),
     }
     cfg_tmp = queue_dir / "config.json.tmp"
     cfg_tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     cfg_tmp.replace(queue_dir / "config.json")
 
-    # Atomically drop this subnet/batch's web targets into the queue
+    # Atomically drop this subnet/batch's web & non-web targets into the queue
     seq = int(getattr(cli_args, "_phase6_batch_seq", 0)) + 1
     setattr(cli_args, "_phase6_batch_seq", seq)
-    batch_file = queue_dir / f"batch_{int(time.time())}_{seq:04d}.json"
-    batch_tmp = queue_dir / f".batch_{seq:04d}.tmp"
-    batch_tmp.write_text(json.dumps(web_targets, indent=2), encoding="utf-8")
-    batch_tmp.replace(batch_file)
+    if web_targets:
+        batch_file = queue_dir / f"batch_{int(time.time())}_{seq:04d}.json"
+        batch_tmp = queue_dir / f".batch_{seq:04d}.tmp"
+        batch_tmp.write_text(json.dumps(web_targets, indent=2), encoding="utf-8")
+        batch_tmp.replace(batch_file)
+    if non_web_targets:
+        fpx_file = queue_dir / f"fpx_batch_{int(time.time())}_{seq:04d}.json"
+        fpx_tmp = queue_dir / f".fpx_batch_{seq:04d}.tmp"
+        fpx_tmp.write_text(json.dumps(non_web_targets, indent=2), encoding="utf-8")
+        fpx_tmp.replace(fpx_file)
 
     session = phase6_tmux_session_name(sanitized_scan_title)
     already_started = bool(getattr(cli_args, "_tmux_session_started", False)) and _tmux_session_exists(session)
@@ -1282,6 +1357,8 @@ def run_phase6_queue_worker(tool_name, queue_dir):
         max_workers = max(1, min(int(cfg.get("parallel_scans", 20)), 8))
     elif tool_name == "nikto":
         max_workers = max(1, int(cfg.get("nikto_workers", 4)))
+    elif tool_name == "fingerprintx":
+        max_workers = max(1, min(int(cfg.get("parallel_scans", 20)), 8))
     else:
         max_workers = max(1, int(cfg.get("nuclei_workers", 4)))
 
@@ -1291,10 +1368,17 @@ def run_phase6_queue_worker(tool_name, queue_dir):
     counts = {"success": 0, "skipped_exists": 0, "empty": 0, "failed": 0}
     in_flight = {}
     done_sentinel = qdir / "DONE"
+    batch_glob = "fpx_batch_*.json" if tool_name == "fingerprintx" else "batch_*.json"
 
     def _run_one(wt):
         if tool_name == "whatweb":
             return run_whatweb(wt, out_dir, scan_title, force_overwrite=force_overwrite)
+        if tool_name == "fingerprintx":
+            return run_fingerprintx(
+                wt, out_dir, scan_title,
+                timeout_ms=int(cfg.get("fingerprintx_timeout", 2000)),
+                force_overwrite=force_overwrite,
+            )
         if tool_name == "nikto":
             return run_nikto(
                 wt, out_dir, scan_title,
@@ -1304,7 +1388,7 @@ def run_phase6_queue_worker(tool_name, queue_dir):
             )
         return run_nuclei(
             wt, out_dir, scan_title,
-            tags=cfg.get("nuclei_tags", "tech,panel,misconfig,exposure"),
+            tags=cfg.get("nuclei_tags", "tech,panel,misconfig,exposure,iot"),
             severity=cfg.get("nuclei_severity", "info,low,medium,high,critical"),
             rate_limit=int(cfg.get("nuclei_rate_limit", 25)),
             force_overwrite=force_overwrite,
@@ -1312,19 +1396,24 @@ def run_phase6_queue_worker(tool_name, queue_dir):
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         while True:
-            # 1. Discover any new batch_*.json target files dropped by main campaign
-            for bfile in sorted(qdir.glob("batch_*.json")):
+            # 1. Discover any new batch files dropped by main campaign
+            for bfile in sorted(qdir.glob(batch_glob)):
                 try:
                     batch_targets = json.loads(bfile.read_text(encoding="utf-8"))
                 except Exception:
                     continue
                 for wt in batch_targets or []:
-                    key = (wt.get("ip"), int(wt.get("port") or 0))
+                    if tool_name == "fingerprintx":
+                        key = (wt.get("ip"), tuple(wt.get("ports") or []))
+                        label = f"{wt.get('ip')} ({len(wt.get('ports') or [])} ports)"
+                    else:
+                        key = (wt.get("ip"), int(wt.get("port") or 0))
+                        label = wt.get("url", f"{key[0]}:{key[1]}")
                     if key in seen_targets:
                         continue
                     seen_targets.add(key)
                     fut = executor.submit(_run_one, wt)
-                    in_flight[fut] = wt.get("url", f"{key[0]}:{key[1]}")
+                    in_flight[fut] = label
 
             # 2. Collect completed futures
             completed = [f for f in list(in_flight) if f.done()]
@@ -1343,10 +1432,11 @@ def run_phase6_queue_worker(tool_name, queue_dir):
             if done_sentinel.exists() and not in_flight:
                 # Final sweep check in case a batch file arrived just before DONE
                 pending_new = False
-                for bfile in sorted(qdir.glob("batch_*.json")):
+                for bfile in sorted(qdir.glob(batch_glob)):
                     try:
                         for wt in json.loads(bfile.read_text(encoding="utf-8")) or []:
-                            if (wt.get("ip"), int(wt.get("port") or 0)) not in seen_targets:
+                            k = (wt.get("ip"), tuple(wt.get("ports") or [])) if tool_name == "fingerprintx" else (wt.get("ip"), int(wt.get("port") or 0))
+                            if k not in seen_targets:
                                 pending_new = True
                                 break
                     except Exception:
@@ -1455,24 +1545,29 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
     else:
         print_yellow("    Skipping Phase 5: No services identified from Phase 4.")
 
-    # --- Phase 6: Web Enumeration (WhatWeb, Nikto & Nuclei, opt-in) ---
-    want_whatweb = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "whatweb", False))
-    want_nikto = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nikto", False))
+    # --- Phase 6: Web & Headless Enumeration (Nuclei + WhatWeb via --web-enum; fingerprintx via --fingerprintx; legacy Nikto via --nikto) ---
     want_nuclei = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nuclei", False))
-    if want_whatweb or want_nikto or want_nuclei:
-        web_targets = extract_web_targets(all_detected_services)
-        if not web_targets:
-            print_yellow("\n[+] Phase 6: No HTTP/HTTPS web services found.")
+    want_whatweb = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "whatweb", False))
+    want_fpx = bool(getattr(cli_args, "fingerprintx", False))
+    want_nikto = bool(getattr(cli_args, "nikto", False))
+    if want_whatweb or want_nikto or want_nuclei or want_fpx:
+        web_targets = extract_web_targets(all_detected_services) if (want_whatweb or want_nikto or want_nuclei) else []
+        non_web_targets = extract_non_web_targets(all_detected_services) if want_fpx else []
+        if not web_targets and not non_web_targets:
+            print_yellow("\n[+] Phase 6: No eligible web or headless services found.")
         elif getattr(cli_args, "phase6_tmux", False):
-            print_blue(f"\n[+] Phase 6 (tmux breakout): Found {len(web_targets)} web service(s).")
-            session = enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title, cli_args)
+            print_blue(f"\n[+] Phase 6 (tmux breakout): Found {len(web_targets)} web URL(s), {len(non_web_targets)} headless host(s).")
+            session = enqueue_phase6_tmux(
+                web_targets, main_output_dir_path, sanitized_scan_title, cli_args,
+                non_web_targets=non_web_targets,
+            )
             if session is not None:
                 summary["phase6_tmux_session"] = session
                 return summary
             # Fall through to inline Phase 6 if tmux is unavailable
-            print_blue(f"    Running Phase 6 inline on {len(web_targets)} web service(s)...")
+            print_blue(f"    Running Phase 6 inline on {len(web_targets)} web URL(s) and {len(non_web_targets)} headless host(s)...")
         else:
-            print_blue(f"\n[+] Phase 6: Found {len(web_targets)} web service(s) for web enumeration.")
+            print_blue(f"\n[+] Phase 6: Found {len(web_targets)} web service(s), {len(non_web_targets)} headless host(s).")
 
         if web_targets:
 
@@ -1547,7 +1642,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                         print_yellow("    [!] Nuclei not found on PATH; gracefully skipping Phase 6c.")
                         setattr(cli_args, "_warned_missing_nuclei", True)
                 else:
-                    nuclei_tags = getattr(cli_args, "nuclei_tags", "tech,panel,misconfig,exposure")
+                    nuclei_tags = getattr(cli_args, "nuclei_tags", "tech,panel,misconfig,exposure,iot")
                     nuclei_sev = getattr(cli_args, "nuclei_severity", "info,low,medium,high,critical")
                     nuclei_rl = int(getattr(cli_args, "nuclei_rate_limit", 25))
                     nuclei_workers = min(max(1, int(getattr(cli_args, "nuclei_workers", 4))), len(web_targets))
@@ -1581,6 +1676,42 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                     print_blue("    Phase 6c (Nuclei) Summary: " + ", ".join(
                         f"{k}={v}" for k, v in summary["phase6_nuclei_summary"].items() if v > 0
                     ))
+
+        if want_fpx and non_web_targets:
+            if not shutil.which("fingerprintx"):
+                if not getattr(cli_args, "_warned_missing_fingerprintx", False):
+                    print_yellow("    [!] fingerprintx not found on PATH; gracefully skipping Phase 6d.")
+                    setattr(cli_args, "_warned_missing_fingerprintx", True)
+            else:
+                fpx_timeout = int(getattr(cli_args, "fingerprintx_timeout", 2000))
+                fpx_workers = min(max(1, min(cli_args.parallel_scans, 8)), len(non_web_targets))
+                fpx_summary = {"success": 0, "skipped_exists": 0, "empty": 0, "failed": 0}
+                print_blue(f"    Phase 6d (fingerprintx): fingerprinting non-web services on {len(non_web_targets)} host(s) ({fpx_workers} threads, timeout={fpx_timeout}ms)...")
+                with PhaseHeartbeat("Phase 6d fingerprintx", len(non_web_targets)) as hb, \
+                     ThreadPoolExecutor(max_workers=fpx_workers) as executor:
+                    def _fpx_task(ht):
+                        hb.mark_active(ht["ip"])
+                        return run_fingerprintx(
+                            ht, main_output_dir_path, sanitized_scan_title,
+                            timeout_ms=fpx_timeout,
+                            force_overwrite=cli_args.force_overwrite,
+                        )
+
+                    futs = {executor.submit(_fpx_task, ht): ht["ip"] for ht in non_web_targets}
+                    for fut in as_completed(futs):
+                        hip = futs[fut]
+                        try:
+                            _, status, _ = fut.result()
+                            fpx_summary[status] = fpx_summary.get(status, 0) + 1
+                        except Exception as e:
+                            log.error(f"Phase 6d fingerprintx err ({hip}): {e}")
+                            fpx_summary["failed"] += 1
+                        finally:
+                            hb.mark_done(hip)
+                summary["phase6_fingerprintx_summary"] = fpx_summary
+                print_blue("    Phase 6d (fingerprintx) Summary: " + ", ".join(
+                    f"{k}={v}" for k, v in fpx_summary.items() if v > 0
+                ))
 
     return summary
 
@@ -1976,11 +2107,11 @@ def main():
     parser.add_argument("--smb-pass", help="Password for SMB/MSSQL NSE scripts.")
     parser.add_argument("--smb-domain", help="Domain for SMB/MSSQL NSE scripts.")
     parser.add_argument("--web-enum", action="store_true",
-                        help="Phase 6: run WhatWeb, Nikto, and Nuclei (gracefully skips any missing binary) against discovered HTTP/HTTPS services.")
+                        help="Phase 6: run Nuclei + WhatWeb (gracefully skips any missing binary) against discovered HTTP/HTTPS services. Add --nikto separately if legacy Nikto is also desired.")
     parser.add_argument("--whatweb", action="store_true",
                         help="Phase 6a: run WhatWeb (aggression 1) against discovered HTTP/HTTPS services.")
     parser.add_argument("--nikto", action="store_true",
-                        help="Phase 6b: run Nikto against discovered HTTP/HTTPS services.")
+                        help="Phase 6b (opt-in legacy): run Nikto against discovered HTTP/HTTPS services (not included in --web-enum due to SPA false positives).")
     parser.add_argument("--nikto-maxtime", default="3m",
                         help="Max scan duration per target for Nikto (e.g. 2m, 5m).")
     parser.add_argument("--nikto-tuning", default="123b",
@@ -1989,19 +2120,23 @@ def main():
                         help="Max concurrent Nikto workers (kept conservative for routers/embedded devices).")
     parser.add_argument("--nuclei", action="store_true",
                         help="Phase 6c: run Nuclei (safe non-destructive tech/panel/misconfig/exposure templates) against discovered HTTP/HTTPS services.")
-    parser.add_argument("--nuclei-tags", default="tech,panel,misconfig,exposure",
-                        help="Nuclei -tags filter (default: tech,panel,misconfig,exposure; dos/fuzz/intrusive/brute-force always excluded).")
+    parser.add_argument("--nuclei-tags", default="tech,panel,misconfig,exposure,iot",
+                        help="Nuclei -tags filter (default: tech,panel,misconfig,exposure,iot; dos/fuzz/intrusive/brute-force always excluded).")
     parser.add_argument("--nuclei-severity", default="info,low,medium,high,critical",
                         help="Nuclei -severity filter (includes 'info' so tech/panel version detections are captured).")
     parser.add_argument("--nuclei-rate-limit", type=int, default=25,
                         help="Max requests/sec per Nuclei worker (default 25; firewall-friendly).")
     parser.add_argument("--nuclei-workers", type=int, default=4,
                         help="Max concurrent Nuclei workers (default 4).")
+    parser.add_argument("--fingerprintx", action="store_true",
+                        help="Phase 6d: run Praetorian fingerprintx (--json) on non-web/headless open ports (SSH, SMB, RDP, DBs, MQTT, Modbus, IPMI, RTSP, etc.).")
+    parser.add_argument("--fingerprintx-timeout", type=int, default=2000,
+                        help="Per-target probe timeout in milliseconds for fingerprintx (default 2000).")
     parser.add_argument("--phase6-tmux", action="store_true",
-                        help="Break Phase 6 (WhatWeb/Nikto/Nuclei) out into a detached tmux session so asset discovery continues without waiting.")
+                        help="Break Phase 6 (Nuclei/WhatWeb/fingerprintx/Nikto) out into a detached tmux session so asset discovery continues without waiting.")
     parser.add_argument("--phase6-tmux-wait", action="store_true",
                         help="With --phase6-tmux, wait at the end of the campaign until all queued Phase 6 tmux workers finish.")
-    parser.add_argument("--phase6-worker", choices=["whatweb", "nikto", "nuclei"], default=None,
+    parser.add_argument("--phase6-worker", choices=["whatweb", "nikto", "nuclei", "fingerprintx"], default=None,
                         help=argparse.SUPPRESS)
     parser.add_argument("--phase6-queue-dir", default=None,
                         help=argparse.SUPPRESS)

@@ -608,9 +608,9 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
             new_windows = [c for c in tmux_calls if "new-window" in c]
             send_keys = [c for c in tmux_calls if "send-keys" in c]
             self.assertEqual(len(new_sessions), 1)
-            self.assertEqual(len(new_windows), 1)  # nikto in window 0, nuclei in window 1 (whatweb missing -> skipped)
-            self.assertEqual(len(send_keys), 2)
-            self.assertIn("--phase6-worker", " ".join(send_keys[0]))
+            self.assertEqual(len(new_windows), 0)  # --web-enum runs nuclei + whatweb (whatweb missing -> skipped; nikto opt-in!)
+            self.assertEqual(len(send_keys), 1)
+            self.assertIn("--phase6-worker nuclei", " ".join(send_keys[0]))
 
             # Drop DONE sentinel and run the nuclei worker directly to verify dedup + clean drain
             qdir = out_dir / ".phase6_queue"
@@ -625,6 +625,37 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
                 VibeScan.run_phase6_queue_worker("nuclei", str(qdir))
 
             self.assertEqual(sorted(processed), ["https://192.168.99.10", "https://192.168.99.20:8006"])
+
+    def test_phase6d_fingerprintx_non_web_extraction_and_command(self):
+        svcs = [
+            {"ip": "10.0.5.10", "port": 80, "service": "http"},
+            {"ip": "10.0.5.10", "port": 443, "service": "ssl/http"},
+            {"ip": "10.0.5.10", "port": 22, "service": "ssh"},
+            {"ip": "10.0.5.10", "port": 5432, "service": "postgresql"},
+            {"ip": "10.0.5.10", "port": 5432, "service": "postgresql"},  # duplicate
+        ]
+        non_web = VibeScan.extract_non_web_targets(svcs)
+        self.assertEqual(len(non_web), 1)
+        self.assertEqual(non_web[0]["ip"], "10.0.5.10")
+        self.assertEqual(non_web[0]["ports"], [22, 5432])
+
+        captured = {}
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            def fake_run(cmd, cwd=None, check=False, description="", capture_output=True):
+                captured["cmd"] = list(cmd)
+                l_idx = cmd.index("-l") + 1
+                captured["targets"] = Path(cmd[l_idx]).read_text().strip().splitlines()
+                o_idx = cmd.index("-o") + 1
+                Path(cmd[o_idx]).write_text('{"ip":"10.0.5.10","port":5432,"protocol":"postgresql"}\n')
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            with mock.patch.object(VibeScan, "run_command", side_effect=fake_run):
+                host, status, _ = VibeScan.run_fingerprintx(non_web[0], out_dir, "lab", timeout_ms=1500)
+            self.assertEqual((host, status), ("10.0.5.10", "success"))
+            self.assertIn("--json", captured["cmd"])
+            self.assertIn("1500", captured["cmd"])
+            self.assertEqual(captured["targets"], ["10.0.5.10:22", "10.0.5.10:5432"])
 
 
 if __name__ == "__main__":

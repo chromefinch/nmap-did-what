@@ -8,7 +8,9 @@ This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatW
 
 | Script | Purpose |
 |---|---|
-| `UnifiedSecurityImporter.py` | Batch-imports Phase 4/5 Nmap XMLs (merging Phase 5 NSE & `<hostscript>` SMB outputs cleanly) + Phase 6 WhatWeb/Nikto JSONs + optional Nuclei JSONL into SQLite. |
+| `UnifiedSecurityImporter.py` | Batch-imports Phase 4/5 Nmap XMLs (merging Phase 5 NSE & `<hostscript>` SMB outputs cleanly) + Phase 6 Nuclei / WhatWeb / `fingerprintx` / Nikto outputs into SQLite, then automatically runs device & app identification. |
+| `device_identifier.py` | Nuclei + `fingerprintx` + Wappalyzer device & app identification engine populating `assets.device_role`, `detected_apps`, `identity_confidence`, `identity_source`, and normalized `asset_apps` (auto-run on import, or standalone via `--db`). |
+| `wappalyzer_taxonomy.py` | Offline-capable loader/cache for the open-source `enthec/webappanalyzer` catalog (~4,000+ apps across ~100 standardized categories + CPEs). Run once with `--refresh` or `device_identifier.py --sync-wappalyzer` to cache locally. |
 | `intel_extractors.py` | Shared false-positive filters (bogus `pve-api-daemon/3.0`, broad major-only CPEs, ambiguous OS guesses) & multi-source version extractors (HTTP/SMB NSE, WhatWeb `plugins_json`, Nuclei). |
 | `cve_enricher.py` | Zero-dependency Python script that enriches Nmap CPEs, HTTP/SMB NSE, WhatWeb, and Nuclei findings with **NIST NVD (`&isVulnerable`)**, **OSV.dev/GHSA**, **CISA KEV**, **FIRST.org EPSS**, and local **Exploit-DB** (cached locally in SQLite). |
 | `exploitdb_enricher.py` | Standalone or integrated local **Exploit-DB / `searchsploit`** (`files_exploits.csv`) cross-referencer flagging public & verified remote/webapp exploits. |
@@ -27,8 +29,11 @@ Kali Linux already ships (or easily installs) `exploitdb` (`searchsploit`) at `/
 sudo apt update && sudo apt install -y exploitdb docker.io docker-compose-plugin
 sudo searchsploit -u
 
-# 1. Batch-import all Phase 4/5 XMLs and Phase 6 WhatWeb/Nikto/Nuclei outputs (recursively!)
+# 1. Batch-import all Phase 4/5 XMLs and Phase 6 Nuclei/WhatWeb/fingerprintx/Nikto outputs (recursively!)
 python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
+
+# (Optional, recommended once) Sync the full ~4,000-app open-source Wappalyzer taxonomy & refresh device/app categories
+python3 device_identifier.py --db nmap_results.db --sync-wappalyzer
 
 # 2. Enrich discovered services/HTTP/WhatWeb/Nuclei versions with NIST NVD CVEs, OSV.dev, CISA KEV & FIRST.org EPSS
 #    Optional: export NVD_API_KEY="your-free-nist-key" for 10x faster first-time NVD queries

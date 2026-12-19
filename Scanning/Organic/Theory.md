@@ -83,9 +83,9 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 | `-v` | `--verbose` | `False` | DEBUG-level logging. |
 | `-f` | `--force-overwrite` | `False` | Re-run phases even if output exists. |
 | — | `--smb-user` / `--smb-pass` / `--smb-domain` | `None` | Optional credentials for Phase 5 SMB/MSSQL NSE scripts. |
-| — | `--web-enum` | `False` | Opt-in Phase 6: run both WhatWeb and Nikto against discovered HTTP/HTTPS services. |
+| — | `--web-enum` | `False` | Opt-in Phase 6: run **Nuclei + WhatWeb** against discovered HTTP/HTTPS services (legacy `--nikto` is opt-in separately). |
 | — | `--whatweb` | `False` | Opt-in Phase 6a: run WhatWeb (`--aggression 1`) on HTTP/HTTPS services. |
-| — | `--nikto` | `False` | Opt-in Phase 6b: run Nikto (`-Format json`) on HTTP/HTTPS services. |
+| — | `--nikto` | `False` | Opt-in legacy Phase 6b: run Nikto (`-Format json`) on HTTP/HTTPS services (not included in `--web-enum` due to SPA catch-all false positives). |
 | — | `--nikto-maxtime` | `"3m"` | Max Nikto duration per target URL. |
 | — | `--nikto-tuning` | `"123b"` | Nikto `-Tuning` categories (`123b` = files/misconfig/info/software; `all` for every category). |
 | — | `--nikto-workers` | `4` | Max concurrent Nikto workers (kept conservative for routers/embedded devices). |

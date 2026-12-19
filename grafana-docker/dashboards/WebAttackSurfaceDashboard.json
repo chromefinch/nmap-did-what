@@ -170,13 +170,151 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "WhatWeb Fingerprinted",
+      "title": "Nuclei Actionable (Low+)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
       },
       "gridPos": {
         "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COUNT(*) AS findings FROM nuclei_results nu WHERE lower(nu.severity) IN ('critical','high','medium','low') AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS findings FROM nuclei_results nu WHERE lower(nu.severity) IN ('critical','high','medium','low') AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Nuclei Panels & Techs",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#B877D9",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT COUNT(*) AS panels FROM nuclei_results nu WHERE (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%' OR nu.tags LIKE '%tech%') AND nu.template_id != 'http-missing-security-headers' AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS panels FROM nuclei_results nu WHERE (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%' OR nu.tags LIKE '%tech%') AND nu.template_id != 'http-missing-security-headers' AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "WhatWeb Fingerprinted",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 16,
         "y": 0,
         "w": 4,
         "h": 3
@@ -233,147 +371,9 @@
       ]
     },
     {
-      "id": 4,
-      "type": "stat",
-      "title": "Unique Web Technologies",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 4,
-        "h": 3
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#B877D9",
-                "value": null
-              }
-            ]
-          },
-          "unit": "none"
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto",
-        "wideLayout": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "queryText": "SELECT COUNT(DISTINCT wt.technology) AS techs FROM whatweb_technologies wt JOIN whatweb_results w ON wt.whatweb_id = w.id WHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(DISTINCT wt.technology) AS techs FROM whatweb_technologies wt JOIN whatweb_results w ON wt.whatweb_id = w.id WHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 5,
-      "type": "stat",
-      "title": "Total Nikto Findings",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 4,
-        "h": 3
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#4ecda7",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 20
-              }
-            ]
-          },
-          "unit": "none"
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto",
-        "wideLayout": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "queryText": "SELECT COUNT(*) AS findings FROM nikto_results n WHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS findings FROM nikto_results n WHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
       "id": 6,
       "type": "stat",
-      "title": "Missing Security Headers",
+      "title": "Apps Missing Sec Headers",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -428,8 +428,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS hdrs FROM nikto_results n WHERE (lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%hsts%' OR lower(n.vulnerability) LIKE '%x-frame%') AND (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS hdrs FROM nikto_results n WHERE (lower(n.vulnerability) LIKE '%header%' OR lower(n.vulnerability) LIKE '%hsts%' OR lower(n.vulnerability) LIKE '%x-frame%') AND (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(DISTINCT nu.ip || ':' || nu.port) AS hdrs FROM nuclei_results nu WHERE nu.template_id = 'http-missing-security-headers' AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(DISTINCT nu.ip || ':' || nu.port) AS hdrs FROM nuclei_results nu WHERE nu.template_id = 'http-missing-security-headers' AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -442,7 +442,7 @@
     {
       "id": 10,
       "type": "piechart",
-      "title": "Top Web Technologies (WhatWeb)",
+      "title": "Top Web Technologies & Panels (Nuclei + WhatWeb)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -493,8 +493,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT wt.technology, COUNT(DISTINCT wt.whatweb_id) AS count FROM whatweb_technologies wt JOIN whatweb_results w ON wt.whatweb_id = w.id WHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  )) GROUP BY wt.technology ORDER BY count DESC LIMIT 15;\n",
-          "rawQueryText": "SELECT wt.technology, COUNT(DISTINCT wt.whatweb_id) AS count FROM whatweb_technologies wt JOIN whatweb_results w ON wt.whatweb_id = w.id WHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  )) GROUP BY wt.technology ORDER BY count DESC LIMIT 15;\n",
+          "queryText": "SELECT tech, COUNT(DISTINCT host_port) AS count FROM (\n  SELECT COALESCE(NULLIF(nu.matcher_name, ''), nu.template_id) AS tech, nu.ip || ':' || nu.port AS host_port\n  FROM nuclei_results nu\n  WHERE (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%')\n    AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\n  UNION ALL\n  SELECT wt.technology AS tech, w.ip || ':' || w.port AS host_port\n  FROM whatweb_technologies wt\n  JOIN whatweb_results w ON wt.whatweb_id = w.id\n  WHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\n) GROUP BY tech ORDER BY count DESC LIMIT 15;\n",
+          "rawQueryText": "SELECT tech, COUNT(DISTINCT host_port) AS count FROM (\n  SELECT COALESCE(NULLIF(nu.matcher_name, ''), nu.template_id) AS tech, nu.ip || ':' || nu.port AS host_port\n  FROM nuclei_results nu\n  WHERE (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%')\n    AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\n  UNION ALL\n  SELECT wt.technology AS tech, w.ip || ':' || w.port AS host_port\n  FROM whatweb_technologies wt\n  JOIN whatweb_results w ON wt.whatweb_id = w.id\n  WHERE (w.import_ts IS NULL OR (w.import_ts >= $__from AND w.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR w.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    w.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR w.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR w.url LIKE '%' || '${SearchTerm}' || '%'\n    OR w.title LIKE '%' || '${SearchTerm}' || '%'\n    OR w.technologies LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(w.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\n) GROUP BY tech ORDER BY count DESC LIMIT 15;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -603,7 +603,7 @@
     {
       "id": 12,
       "type": "table",
-      "title": "Top Repeating Nikto Findings (Fix Once, Fix Many)",
+      "title": "Top Repeating Nuclei Findings (Fix Once, Fix Many)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -642,6 +642,51 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "severity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "CRITICAL": {
+                        "color": "dark-red",
+                        "index": 0
+                      },
+                      "HIGH": {
+                        "color": "dark-orange",
+                        "index": 1
+                      },
+                      "MEDIUM": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "LOW": {
+                        "color": "dark-blue",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "affected_apps"
             },
             "properties": [
@@ -671,8 +716,162 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  n.finding_id, n.vulnerability, COUNT(DISTINCT n.ip || ':' || n.port) AS affected_apps\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY n.finding_id, n.vulnerability\nORDER BY affected_apps DESC;\n",
-          "rawQueryText": "SELECT\n  n.finding_id, n.vulnerability, COUNT(DISTINCT n.ip || ':' || n.port) AS affected_apps\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY n.finding_id, n.vulnerability\nORDER BY affected_apps DESC;\n",
+          "queryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.template_id,\n  nu.template_name,\n  COUNT(DISTINCT nu.ip || ':' || nu.port) AS affected_apps\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY UPPER(nu.severity), nu.template_id, nu.template_name\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  affected_apps DESC;\n",
+          "rawQueryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.template_id,\n  nu.template_name,\n  COUNT(DISTINCT nu.ip || ':' || nu.port) AS affected_apps\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY UPPER(nu.severity), nu.template_id, nu.template_name\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  affected_apps DESC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "table",
+      "title": "Nuclei Findings Explorer \u2014 Panels, Misconfigs & Exposures (Click IP for Deep-Dive)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "CRITICAL": {
+                        "color": "dark-red",
+                        "index": 0
+                      },
+                      "HIGH": {
+                        "color": "dark-orange",
+                        "index": 1
+                      },
+                      "MEDIUM": {
+                        "color": "dark-yellow",
+                        "index": 2
+                      },
+                      "LOW": {
+                        "color": "dark-blue",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "port"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "template_id"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ip"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Host Deep-Dive (${__value.text})",
+                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  nu.template_id, nu.template_name,\n  nu.matched_at,\n  nu.extracted_results,\n  nu.cve_ids,\n  nu.remediation,\n  datetime(nu.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  nu.template_id, nu.template_name,\n  nu.matched_at,\n  nu.extracted_results,\n  nu.cve_ids,\n  nu.remediation,\n  datetime(nu.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -685,14 +884,14 @@
     {
       "id": 20,
       "type": "table",
-      "title": "Web Application Inventory (WhatWeb + Nmap TLS/Titles)",
+      "title": "Web Application Inventory (Nuclei Tech/Panels + WhatWeb + Nmap TLS/Titles)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
       },
       "gridPos": {
         "x": 0,
-        "y": 11,
+        "y": 23,
         "w": 24,
         "h": 11
       },
@@ -780,8 +979,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  a.ip, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n  COALESCE(w.url, CASE WHEN CAST(p.port AS INTEGER) IN (443,8443,4443,9443) OR lower(p.service_info) LIKE '%ssl%' OR lower(p.service_info) LIKE '%https%' THEN 'https://' ELSE 'http://' END || a.ip || ':' || p.port) AS url,\n  w.http_status AS status,\n  COALESCE(NULLIF(w.title, ''), p.http_title) AS title,\n  p.service_info AS server_banner,\n  COALESCE(w.technologies, '') AS whatweb_stack,\n  p.ssl_common_name AS tls_cn,\n  p.ssl_issuer AS tls_issuer\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nLEFT JOIN whatweb_results w ON w.ip = a.ip AND CAST(w.port AS INTEGER) = CAST(p.port AS INTEGER)\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR lower(p.service_info) LIKE '%http%' OR w.id IS NOT NULL OR CAST(p.port AS INTEGER) IN (80,443,8080,8443))\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
-          "rawQueryText": "SELECT\n  a.ip, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n  COALESCE(w.url, CASE WHEN CAST(p.port AS INTEGER) IN (443,8443,4443,9443) OR lower(p.service_info) LIKE '%ssl%' OR lower(p.service_info) LIKE '%https%' THEN 'https://' ELSE 'http://' END || a.ip || ':' || p.port) AS url,\n  w.http_status AS status,\n  COALESCE(NULLIF(w.title, ''), p.http_title) AS title,\n  p.service_info AS server_banner,\n  COALESCE(w.technologies, '') AS whatweb_stack,\n  p.ssl_common_name AS tls_cn,\n  p.ssl_issuer AS tls_issuer\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nLEFT JOIN whatweb_results w ON w.ip = a.ip AND CAST(w.port AS INTEGER) = CAST(p.port AS INTEGER)\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR lower(p.service_info) LIKE '%http%' OR w.id IS NOT NULL OR CAST(p.port AS INTEGER) IN (80,443,8080,8443))\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
+          "queryText": "SELECT\n  a.ip, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n  COALESCE(w.url, CASE WHEN CAST(p.port AS INTEGER) IN (443,8443,4443,9443) OR lower(p.service_info) LIKE '%ssl%' OR lower(p.service_info) LIKE '%https%' THEN 'https://' ELSE 'http://' END || a.ip || ':' || p.port) AS url,\n  w.http_status AS status,\n  COALESCE(NULLIF(w.title, ''), p.http_title) AS title,\n  COALESCE((\n    SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(nu.matcher_name, ''), nu.template_id))\n    FROM nuclei_results nu\n    WHERE nu.ip = a.ip AND CAST(nu.port AS INTEGER) = CAST(p.port AS INTEGER)\n      AND (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%' OR nu.tags LIKE '%tech%')\n      AND nu.template_id != 'http-missing-security-headers'\n  ), '') AS nuclei_tech_panels,\n  COALESCE(w.technologies, '') AS whatweb_stack,\n  p.service_info AS server_banner,\n  p.ssl_common_name AS tls_cn\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nLEFT JOIN whatweb_results w ON w.ip = a.ip AND CAST(w.port AS INTEGER) = CAST(p.port AS INTEGER)\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR lower(p.service_info) LIKE '%http%' OR w.id IS NOT NULL OR CAST(p.port AS INTEGER) IN (80,443,8080,8443))\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  a.ip, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n  COALESCE(w.url, CASE WHEN CAST(p.port AS INTEGER) IN (443,8443,4443,9443) OR lower(p.service_info) LIKE '%ssl%' OR lower(p.service_info) LIKE '%https%' THEN 'https://' ELSE 'http://' END || a.ip || ':' || p.port) AS url,\n  w.http_status AS status,\n  COALESCE(NULLIF(w.title, ''), p.http_title) AS title,\n  COALESCE((\n    SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(nu.matcher_name, ''), nu.template_id))\n    FROM nuclei_results nu\n    WHERE nu.ip = a.ip AND CAST(nu.port AS INTEGER) = CAST(p.port AS INTEGER)\n      AND (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%' OR nu.tags LIKE '%tech%')\n      AND nu.template_id != 'http-missing-security-headers'\n  ), '') AS nuclei_tech_panels,\n  COALESCE(w.technologies, '') AS whatweb_stack,\n  p.service_info AS server_banner,\n  p.ssl_common_name AS tls_cn\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nLEFT JOIN whatweb_results w ON w.ip = a.ip AND CAST(w.port AS INTEGER) = CAST(p.port AS INTEGER)\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR lower(p.service_info) LIKE '%http%' OR w.id IS NOT NULL OR CAST(p.port AS INTEGER) IN (80,443,8080,8443))\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -792,18 +991,212 @@
       ]
     },
     {
-      "id": 21,
+      "id": 23,
       "type": "table",
-      "title": "Nikto Findings Explorer (Click IP for Host Deep-Dive)",
+      "title": "Missing HTTP Security Headers by App (Nuclei Aggregated)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
       },
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 34,
+        "w": 12,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "port"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "missing_count"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ip"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Host Deep-Dive (${__value.text})",
+                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  COUNT(DISTINCT nu.matcher_name) AS missing_count,\n  GROUP_CONCAT(DISTINCT nu.matcher_name) AS missing_headers\nFROM nuclei_results nu\nWHERE nu.template_id = 'http-missing-security-headers'\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY nu.ip, nu.subnet, CAST(nu.port AS INTEGER)\nORDER BY missing_count DESC, nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  COUNT(DISTINCT nu.matcher_name) AS missing_count,\n  GROUP_CONCAT(DISTINCT nu.matcher_name) AS missing_headers\nFROM nuclei_results nu\nWHERE nu.template_id = 'http-missing-security-headers'\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY nu.ip, nu.subnet, CAST(nu.port AS INTEGER)\nORDER BY missing_count DESC, nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "table",
+      "title": "HTTP Headers, Methods & Robots.txt (Nmap NSE)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 34,
+        "w": 12,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ip"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Host Deep-Dive (${__value.text})",
+                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "SELECT\n  a.ip, a.subnet, CAST(p.port AS INTEGER) AS port, p.http_title, sr.script_id, sr.output\nFROM script_results sr\nJOIN ports p ON sr.port_id = p.id\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND sr.script_id IN ('http-headers', 'http-methods', 'http-robots.txt', 'http-server-header')\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC, sr.script_id ASC;\n",
+          "rawQueryText": "SELECT\n  a.ip, a.subnet, CAST(p.port AS INTEGER) AS port, p.http_title, sr.script_id, sr.output\nFROM script_results sr\nJOIN ports p ON sr.port_id = p.id\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND sr.script_id IN ('http-headers', 'http-methods', 'http-robots.txt', 'http-server-header')\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC, sr.script_id ASC;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "table",
+      "title": "Legacy Nikto Findings \u2014 Filtered (Opt-in --nikto Only; SPA Noise Suppressed)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 44,
         "w": 24,
-        "h": 11
+        "h": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -901,93 +1294,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  n.ip, n.subnet, CAST(n.port AS INTEGER) AS port, n.method, n.uri, n.finding_id, n.vulnerability,\n  datetime(n.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY n.ip_int ASC, CAST(n.port AS INTEGER) ASC, n.id DESC;\n",
-          "rawQueryText": "SELECT\n  n.ip, n.subnet, CAST(n.port AS INTEGER) AS port, n.method, n.uri, n.finding_id, n.vulnerability,\n  datetime(n.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY n.ip_int ASC, CAST(n.port AS INTEGER) ASC, n.id DESC;\n",
-          "queryType": "table",
-          "refId": "A",
-          "timeColumns": [
-            "time",
-            "ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": 22,
-      "type": "table",
-      "title": "HTTP Headers, Methods & Robots.txt (Nmap NSE)",
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "sqlite-nmap"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 33,
-        "w": 24,
-        "h": 10
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#4ecda7",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ip"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 125
-              },
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "Open Host Deep-Dive (${__value.text})",
-                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
-                    "targetBlank": false
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "sqlite-nmap"
-          },
-          "queryText": "SELECT\n  a.ip, a.subnet, CAST(p.port AS INTEGER) AS port, p.http_title, sr.script_id, sr.output\nFROM script_results sr\nJOIN ports p ON sr.port_id = p.id\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND sr.script_id IN ('http-headers', 'http-methods', 'http-robots.txt', 'http-server-header')\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC, sr.script_id ASC;\n",
-          "rawQueryText": "SELECT\n  a.ip, a.subnet, CAST(p.port AS INTEGER) AS port, p.http_title, sr.script_id, sr.output\nFROM script_results sr\nJOIN ports p ON sr.port_id = p.id\nJOIN assets a ON p.host_id = a.latest_host_id\nWHERE p.state = 'open'\n  AND sr.script_id IN ('http-headers', 'http-methods', 'http-robots.txt', 'http-server-header')\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC, sr.script_id ASC;\n",
+          "queryText": "SELECT\n  n.ip, n.subnet, CAST(n.port AS INTEGER) AS port, n.method, n.uri, n.finding_id, n.vulnerability,\n  datetime(n.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  )) AND (\n    lower(n.vulnerability) NOT LIKE '%this might be interesting%'\n    AND lower(n.vulnerability) NOT LIKE '%shell history was retrieved%'\n    AND lower(n.vulnerability) NOT LIKE '%tomcat manager%'\n    AND lower(n.vulnerability) NOT LIKE '%tomcat server status%'\n    AND lower(n.vulnerability) NOT LIKE '%jamon - java application monitor%'\n    AND lower(n.vulnerability) NOT LIKE '%nokia electronic documentation%'\n    AND lower(n.vulnerability) NOT LIKE '%database sql?%'\n    AND lower(n.vulnerability) NOT LIKE '%suggested security header missing%'\n    AND lower(n.vulnerability) NOT LIKE '%x-frame-options header is deprecated%'\n    AND lower(n.vulnerability) NOT LIKE '%the /doc%directory is browsable%'\n    AND lower(n.vulnerability) NOT LIKE '%contains authorization information%'\n    AND lower(n.vulnerability) NOT LIKE '%allowed http methods: get%'\n  )\nORDER BY n.ip_int ASC, CAST(n.port AS INTEGER) ASC, n.id DESC;\n",
+          "rawQueryText": "SELECT\n  n.ip, n.subnet, CAST(n.port AS INTEGER) AS port, n.method, n.uri, n.finding_id, n.vulnerability,\n  datetime(n.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nikto_results n\nWHERE (n.import_ts IS NULL OR (n.import_ts >= $__from AND n.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR n.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    n.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR n.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR n.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR n.uri LIKE '%' || '${SearchTerm}' || '%'\n    OR n.vulnerability LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(n.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  )) AND (\n    lower(n.vulnerability) NOT LIKE '%this might be interesting%'\n    AND lower(n.vulnerability) NOT LIKE '%shell history was retrieved%'\n    AND lower(n.vulnerability) NOT LIKE '%tomcat manager%'\n    AND lower(n.vulnerability) NOT LIKE '%tomcat server status%'\n    AND lower(n.vulnerability) NOT LIKE '%jamon - java application monitor%'\n    AND lower(n.vulnerability) NOT LIKE '%nokia electronic documentation%'\n    AND lower(n.vulnerability) NOT LIKE '%database sql?%'\n    AND lower(n.vulnerability) NOT LIKE '%suggested security header missing%'\n    AND lower(n.vulnerability) NOT LIKE '%x-frame-options header is deprecated%'\n    AND lower(n.vulnerability) NOT LIKE '%the /doc%directory is browsable%'\n    AND lower(n.vulnerability) NOT LIKE '%contains authorization information%'\n    AND lower(n.vulnerability) NOT LIKE '%allowed http methods: get%'\n  )\nORDER BY n.ip_int ASC, CAST(n.port AS INTEGER) ASC, n.id DESC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1003,8 +1311,8 @@
   "tags": [
     "nmap-suite",
     "web",
+    "nuclei",
     "whatweb",
-    "nikto",
     "tls"
   ],
   "templating": {
@@ -1109,7 +1417,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "3. Web Attack Surface & Hygiene (WhatWeb + Nikto)",
+  "title": "3. Web Attack Surface & Hygiene (Nuclei + WhatWeb)",
   "uid": "nmap-web-surface",
-  "version": 1
+  "version": 2
 }
