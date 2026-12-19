@@ -1506,21 +1506,52 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
     else:
         print_yellow("    Skipping Phase 4: No IPs with open ports.")
 
-    # --- Phase 5: Targeted NSE Scans (batched per host) ---
+    # Parse Phase 4 XMLs once — both Phase 5 (NSE) and Phase 6 (Web/Headless) depend ONLY on Phase 4!
     all_detected_services = []
     nse_by_host = defaultdict(list)
-    print_blue("\n[+] Phase 5: Identifying Targeted NSE Candidates...")
     for xml_f in phase4_xml_files:
         for svc in parse_xml_services(xml_f):
             all_detected_services.append(svc)
             nse_by_host[svc['ip']].append(svc)
 
+    want_nuclei = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nuclei", False))
+    want_whatweb = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "whatweb", False))
+    want_fpx = bool(getattr(cli_args, "fingerprintx", False))
+    want_nikto = bool(getattr(cli_args, "nikto", False))
+    want_phase6 = want_whatweb or want_nikto or want_nuclei or want_fpx
+    phase6_dispatched_early = False
+
+    # With --phase6-tmux, enqueue Phase 6 IMMEDIATELY after Phase 4 (before Phase 5 starts)
+    # in reverse IP order so Phase 5 (ascending) and Phase 6 (descending) run in parallel from
+    # opposite ends of the subnet without colliding on fragile embedded web UIs.
+    if want_phase6 and getattr(cli_args, "phase6_tmux", True):
+        early_web = list(reversed(extract_web_targets(all_detected_services))) if (want_whatweb or want_nikto or want_nuclei) else []
+        early_non_web = list(reversed(extract_non_web_targets(all_detected_services))) if want_fpx else []
+        if early_web or early_non_web:
+            print_blue(
+                f"\n[+] Phase 6 (early tmux breakout after Phase 4): Queuing {len(early_web)} web URL(s), "
+                f"{len(early_non_web)} headless host(s) to run concurrently with Phase 5 NSE..."
+            )
+            session = enqueue_phase6_tmux(
+                early_web, main_output_dir_path, sanitized_scan_title, cli_args,
+                non_web_targets=early_non_web,
+            )
+            if session is not None:
+                summary["phase6_tmux_session"] = session
+                phase6_dispatched_early = True
+        else:
+            print_yellow("\n[+] Phase 6: No eligible web or headless services found.")
+            phase6_dispatched_early = True
+
+    # --- Phase 5: Targeted NSE Scans (batched per host, ascending IP order) ---
+    print_blue("\n[+] Phase 5: Identifying Targeted NSE Candidates...")
     if nse_by_host:
-        total_services = sum(len(v) for v in nse_by_host.values())
-        print_green(f"    Found {total_services} service(s) across {len(nse_by_host)} host(s) for batched NSE.")
+        ordered_nse_hosts = sorted(nse_by_host.items(), key=lambda kv: kv[0])
+        total_services = sum(len(v) for _, v in ordered_nse_hosts)
+        print_green(f"    Found {total_services} service(s) across {len(ordered_nse_hosts)} host(s) for batched NSE.")
         print_blue(f"    Running Phase 5 Batched Host Scans ({cli_args.parallel_scans} threads)...")
 
-        with PhaseHeartbeat("Phase 5 Targeted NSE", len(nse_by_host)) as hb, \
+        with PhaseHeartbeat("Phase 5 Targeted NSE", len(ordered_nse_hosts)) as hb, \
              ThreadPoolExecutor(max_workers=cli_args.parallel_scans) as executor:
             def _p5_task(target_ip, svcs):
                 hb.mark_active(target_ip)
@@ -1528,7 +1559,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                     target_ip, svcs, main_output_dir_path, sanitized_scan_title, smb_creds
                 )
 
-            futures = {executor.submit(_p5_task, ip, svcs): ip for ip, svcs in nse_by_host.items()}
+            futures = {executor.submit(_p5_task, ip, svcs): ip for ip, svcs in ordered_nse_hosts}
             for future in as_completed(futures):
                 ip = futures[future]
                 try:
@@ -1552,27 +1583,12 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
     else:
         print_yellow("    Skipping Phase 5: No services identified from Phase 4.")
 
-    # --- Phase 6: Web & Headless Enumeration (Nuclei + WhatWeb via --web-enum; fingerprintx via --fingerprintx; legacy Nikto via --nikto) ---
-    want_nuclei = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "nuclei", False))
-    want_whatweb = bool(getattr(cli_args, "web_enum", False) or getattr(cli_args, "whatweb", False))
-    want_fpx = bool(getattr(cli_args, "fingerprintx", False))
-    want_nikto = bool(getattr(cli_args, "nikto", False))
-    if want_whatweb or want_nikto or want_nuclei or want_fpx:
+    # --- Phase 6 (inline fallback / non-tmux mode): runs sequentially after Phase 5 ---
+    if want_phase6 and not phase6_dispatched_early:
         web_targets = extract_web_targets(all_detected_services) if (want_whatweb or want_nikto or want_nuclei) else []
         non_web_targets = extract_non_web_targets(all_detected_services) if want_fpx else []
         if not web_targets and not non_web_targets:
             print_yellow("\n[+] Phase 6: No eligible web or headless services found.")
-        elif getattr(cli_args, "phase6_tmux", False):
-            print_blue(f"\n[+] Phase 6 (tmux breakout): Found {len(web_targets)} web URL(s), {len(non_web_targets)} headless host(s).")
-            session = enqueue_phase6_tmux(
-                web_targets, main_output_dir_path, sanitized_scan_title, cli_args,
-                non_web_targets=non_web_targets,
-            )
-            if session is not None:
-                summary["phase6_tmux_session"] = session
-                return summary
-            # Fall through to inline Phase 6 if tmux is unavailable
-            print_blue(f"    Running Phase 6 inline on {len(web_targets)} web URL(s) and {len(non_web_targets)} headless host(s)...")
         else:
             print_blue(f"\n[+] Phase 6: Found {len(web_targets)} web service(s), {len(non_web_targets)} headless host(s).")
 
@@ -2143,10 +2159,10 @@ def main():
                         help="Phase 6d: run Praetorian fingerprintx (--json) on non-web/headless open ports (SSH, SMB, RDP, DBs, MQTT, Modbus, IPMI, RTSP, etc.).")
     parser.add_argument("--fingerprintx-timeout", type=int, default=2000,
                         help="Per-target probe timeout in milliseconds for fingerprintx (default 2000).")
-    parser.add_argument("--phase6-tmux", action="store_true",
-                        help="Break Phase 6 (Nuclei/WhatWeb/fingerprintx/Nikto) out into a detached tmux session so asset discovery continues without waiting.")
+    parser.add_argument("--phase6-tmux", action=argparse.BooleanOptionalAction, default=True,
+                        help="Break Phase 6 (Nuclei/WhatWeb/fingerprintx/Nikto) out into a detached tmux session right after Phase 4 (default: on; pass --no-phase6-tmux to run inline).")
     parser.add_argument("--phase6-tmux-wait", action="store_true",
-                        help="With --phase6-tmux, wait at the end of the campaign until all queued Phase 6 tmux workers finish.")
+                        help="Wait at the end of the campaign until all queued Phase 6 tmux workers finish.")
     parser.add_argument("--phase6-worker", choices=["whatweb", "nikto", "nuclei", "fingerprintx"], default=None,
                         help=argparse.SUPPRESS)
     parser.add_argument("--phase6-queue-dir", default=None,
@@ -2208,7 +2224,7 @@ def main():
                 process_subnet_batch(chunk, args, main_scan_output_dir, log, smb_creds)
                 gc.collect()
     finally:
-        if getattr(args, "phase6_tmux", False):
+        if getattr(args, "phase6_tmux", True):
             finalize_phase6_tmux(main_scan_output_dir, sanitized_title, wait=getattr(args, "phase6_tmux_wait", False)) 
         
     print_green("\n--- ALL TASKS COMPLETE ---")

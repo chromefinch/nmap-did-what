@@ -52,7 +52,7 @@ The toolkit consists of three integrated components:
 | **Phase 3 — All-Port Discovery** | `auto` (**RustScan** normally; **adaptive Nmap `-p-`** under `--firewall-friendly`; `masscan` opt-in only) | Sweeps **all 65,535 TCP ports** (or custom `--phase3` spec) **only on live hosts** from Phases 1–2 (Masscan is used across the board for fast Phase 0 subnet discovery, never auto-run for Phase 3 full-port sweeps). |
 | **Phase 4 — Deep Service & OS Scan** | Nmap `-A` (root) or `-sV -sC` (non-root) | Runs in parallel (`-j 20`) against **only each host's discovered open ports** to capture service versions, CPEs, OS fingerprints, MAC/vendor, and default scripts. *Imported into SQLite.* |
 | **Phase 5 — Targeted NSE Scripts** | Nmap `--script` (batched 1 run per host) | Inspects Phase 4 services and runs service-specific read-only NSE checks (HTTP titles/headers/methods, TLS certs/ciphers, SMB signing/SMBv1/OS discovery, SSH algos, DBs, SNMP, etc.). *Merged into Phase 4 SQLite records.* |
-| **Phase 6 — Web & Headless Fingerprinting** *(opt-in)* | **Nuclei** + **WhatWeb** (`--web-enum`); **fingerprintx** (`--fingerprintx`); legacy **Nikto** (`--nikto`) | Runs Nuclei + WhatWeb on HTTP/HTTPS services and Praetorian `fingerprintx` on non-web/headless TCP ports (SSH, SMB, RDP, DBs, MQTT, Modbus, IPMI, RTSP, SNMP, gRPC). Add `--phase6-tmux` to run Phase 6 in background `tmux` windows so Phases 1–5 keep moving. *Imported into SQLite.* |
+| **Phase 6 — Web & Headless Fingerprinting** *(opt-in)* | **Nuclei** + **WhatWeb** (`--web-enum`); **fingerprintx** (`--fingerprintx`); legacy **Nikto** (`--nikto`) | Runs Nuclei + WhatWeb on HTTP/HTTPS services and Praetorian `fingerprintx` on non-web/headless TCP ports (SSH, SMB, RDP, DBs, MQTT, Modbus, IPMI, RTSP, SNMP, gRPC). Automatically breaks out into a detached `tmux` session **immediately after Phase 4** by default (in reverse IP order to avoid colliding with Phase 5 NSE; pass `--no-phase6-tmux` to run inline). *Imported into SQLite.* |
 
 ---
 
@@ -82,8 +82,8 @@ cd Scanning/Organic
 sudo python3 organicScan.py -L subnets.txt --discover-only --write-subnets --scan-rate 2000
 
 # Run full inventory scan behind a stateful firewall (OPNsense/pfSense/corporate FW)
-# Add --phase6-tmux to offload WhatWeb/Nikto/Nuclei into a detached tmux session so discovery never stalls
-sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --firewall-friendly --web-enum --phase6-tmux
+# Phase 6 (Nuclei/WhatWeb) automatically breaks out into a detached tmux session right after Phase 4 (pass --no-phase6-tmux to run inline)
+sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --firewall-friendly --web-enum
 # Attach to watch Phase 6 live: sudo tmux attach -t p6_home_lab
 #   tmux shortcuts (prefix Ctrl-b): w = window list | n/p = next/prev tool | d = detach | [ = scroll (q exits)
 

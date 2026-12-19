@@ -1098,7 +1098,7 @@ def run_vibescan(subnet_list, cli_args, discovered_hosts=None):
                 )
                 gc_collect()
     finally:
-        if getattr(cli_args, "phase6_tmux", False):
+        if getattr(cli_args, "phase6_tmux", True):
             finalize_phase6_tmux(out_dir, sanitized_title, wait=getattr(cli_args, "phase6_tmux_wait", False))
 
     print_green(f"\n[*] All {total} subnet(s) completed in {format_elapsed(time.monotonic() - campaign_start)}.")
@@ -1169,10 +1169,10 @@ def build_arg_parser():
                    help="Phase 6d: run Praetorian fingerprintx (--json) on non-web/headless open ports (SSH, SMB, RDP, DBs, MQTT, Modbus, IPMI, RTSP, etc.).")
     p.add_argument("--fingerprintx-timeout", type=int, default=2000,
                    help="Per-target probe timeout in ms for fingerprintx (default 2000).")
-    p.add_argument("--phase6-tmux", action="store_true",
-                   help="Break Phase 6 (WhatWeb/Nikto/Nuclei) out into a detached tmux session so asset discovery continues without waiting.")
+    p.add_argument("--phase6-tmux", action=argparse.BooleanOptionalAction, default=True,
+                   help="Break Phase 6 (Nuclei/WhatWeb/fingerprintx/Nikto) out into a detached tmux session right after Phase 4 (default: on; pass --no-phase6-tmux to run inline).")
     p.add_argument("--phase6-tmux-wait", action="store_true",
-                   help="With --phase6-tmux, wait at the end of the campaign until all queued Phase 6 tmux workers finish draining.")
+                   help="Wait at the end of the campaign until all queued Phase 6 tmux workers finish draining.")
     p.add_argument("--subnet-batch", type=int, default=1,
                    help="Number of /24s pooled together for Phases 4-6 (default 1 = strict per-/24 freshness; 3-6 fills idle threads on sparse VLANs).")
     p.add_argument("--gw-ports", default="22,80,443,135,139,389,445,3389,8000,8080",

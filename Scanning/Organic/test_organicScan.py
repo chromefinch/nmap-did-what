@@ -508,6 +508,9 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
         self.assertTrue(args.nuclei)
         self.assertEqual(args.nuclei_tags, "tech,panel")
         self.assertEqual(args.nuclei_rate_limit, 15)
+        self.assertTrue(args.phase6_tmux)
+        args_inline = organicScan.build_arg_parser().parse_args(["--no-phase6-tmux"])
+        self.assertFalse(args_inline.phase6_tmux)
 
     def test_phase6c_nuclei_command_construction_and_safety_flags(self):
         recorded = []
@@ -667,6 +670,60 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
             self.assertIn("--json", captured["cmd"])
             self.assertIn("1500", captured["cmd"])
             self.assertEqual(captured["targets"], ["10.0.5.10:22", "10.0.5.10:5432"])
+
+    def test_phase6_tmux_dispatches_right_after_phase4_before_phase5_in_reverse_order(self):
+        import argparse
+        import logging
+
+        order = []
+        queued_ips = []
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            cli = argparse.Namespace(
+                scan_title="early_p6",
+                parallel_scans=2,
+                web_enum=True, whatweb=False, nikto=False, nuclei=False,
+                fingerprintx=False, phase6_tmux=True,
+                latency_profile="lan", max_rtt_timeout=None, force_overwrite=False,
+            )
+            xml_a = out_dir / "a.xml"
+            xml_b = out_dir / "b.xml"
+            xml_a.write_text("<nmaprun/>")
+            xml_b.write_text("<nmaprun/>")
+
+            def fake_p4(ip, *_a, **_kw):
+                order.append(f"p4:{ip}")
+                return ip, "success", "ok", str(xml_a if ip.endswith(".10") else xml_b)
+
+            def fake_parse(xml_path):
+                ip = "192.168.1.10" if xml_path.endswith("a.xml") else "192.168.1.20"
+                return [{"ip": ip, "port": 80, "service": "http"}]
+
+            def fake_enqueue(web_targets, *_a, **_kw):
+                order.append("p6_enqueue")
+                queued_ips.extend(wt["ip"] for wt in web_targets)
+                return "p6_early_p6"
+
+            def fake_p5(ip, *_a, **_kw):
+                order.append(f"p5:{ip}")
+                return ip, "success", "ok"
+
+            with mock.patch.object(VibeScan, "run_deep_scan", side_effect=fake_p4), \
+                 mock.patch.object(VibeScan, "parse_xml_services", side_effect=fake_parse), \
+                 mock.patch.object(VibeScan, "enqueue_phase6_tmux", side_effect=fake_enqueue), \
+                 mock.patch.object(VibeScan, "run_host_targeted_nse", side_effect=fake_p5):
+                res = VibeScan.run_phases_4_to_6(
+                    {"192.168.1.10": [80], "192.168.1.20": [80]},
+                    ["192.168.1.10", "192.168.1.20"],
+                    cli, out_dir, "early_p6", {}, source_name="test",
+                )
+
+            self.assertEqual(res["phase6_tmux_session"], "p6_early_p6")
+            # Phase 6 tmux MUST be enqueued AFTER Phase 4 and BEFORE Phase 5 starts
+            self.assertLess(order.index("p6_enqueue"), min(i for i, x in enumerate(order) if x.startswith("p5:")))
+            # Queued in reverse IP order (high -> low) while Phase 5 runs ascending
+            self.assertEqual(queued_ips, ["192.168.1.20", "192.168.1.10"])
 
 
 if __name__ == "__main__":
