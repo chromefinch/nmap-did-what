@@ -131,7 +131,7 @@ Extra-gentle pacing so low-power IoT devices (cameras, printers, ESP32s) and VPN
 ```bash
 sudo python3 organicScan.py -L iot_and_vpn.txt \
   --scan-title iot_gentle -o ./results \
-  --firewall-friendly --scan-rate 500 --max-rate 250 --max-hostgroup 2 \
+  --firewall-friendly --latency-profile vpn --scan-rate 500 --max-rate 250 --max-hostgroup 2 \
   --phase3 "--top-ports 1000" -j 8
 ```
 
@@ -154,6 +154,30 @@ python3 organicScan.py -L my_home_subnets.txt \
 
 ### Use Case 8: Resuming an Interrupted Scan
 Every phase checks for existing output files before running. If you Ctrl-C a long campaign or lose SSH, simply **re-run the exact same command** (same `--scan-title` and `-o` directory)—completed phases, hosts, and URLs are skipped automatically and scanning picks up where it left off.
+
+---
+
+### Use Case 9: Non-Blocking Phase 6 in `tmux` (`--phase6-tmux`)
+Offload WhatWeb, Nikto, and Nuclei into a detached campaign `tmux` session (`p6_<title>`) with one bounded-concurrency worker window per tool so main asset discovery never waits on slow web scans:
+
+```bash
+sudo python3 organicScan.py -L my_home_subnets.txt \
+  --scan-title home_lab -o ./results \
+  --firewall-friendly --web-enum --phase6-tmux
+# Add --phase6-tmux-wait if you want the main script to wait until all queued web checks finish
+```
+
+#### Quick `tmux` Cheat Sheet *(also printed at launch, inside each worker window, and at campaign end)*
+```bash
+sudo tmux attach -t p6_home_lab        # Attach to watch live (omit sudo if non-root)
+sudo tmux kill-session -t p6_home_lab  # Stop background Phase 6 workers early if needed
+```
+Once attached (prefix is **`Ctrl-b`**):
+- **`Ctrl-b w`** — Window list (pick `whatweb`, `nikto`, or `nuclei`)
+- **`Ctrl-b n`** — Next window
+- **`Ctrl-b p`** — Previous window
+- **`Ctrl-b d`** — Detach (leaves the scans running in the background)
+- **`Ctrl-b [`** — Scroll / copy mode (use arrows or `PgUp`/`PgDn`, press **`q`** to exit)
 
 ---
 

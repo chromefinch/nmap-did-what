@@ -1128,6 +1128,21 @@ def wait_for_tmux_session(session, poll_interval=5, timeout=14400):
     return False
 
 
+def print_tmux_hints(session, include_kill=False):
+    """Print copy-paste tmux attach command and navigation shortcuts (prefix is Ctrl-b)."""
+    sudo_prefix = "sudo " if is_root() else ""
+    print_blue(
+        f"    Attach with : {sudo_prefix}tmux attach -t {session}\n"
+        "      Ctrl-b w  : window list (pick a Phase 6 tool: whatweb / nikto / nuclei)\n"
+        "      Ctrl-b n  : next window\n"
+        "      Ctrl-b p  : previous window\n"
+        "      Ctrl-b d  : detach (leave the session running in the background)\n"
+        "      Ctrl-b [  : scroll / copy mode (arrows or PgUp/PgDn, q to exit)"
+    )
+    if include_kill:
+        print_blue(f"    Kill session: {sudo_prefix}tmux kill-session -t {session}")
+
+
 def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title, cli_args):
     """
     Queue Phase 6 web targets into `<output_dir>/.phase6_queue/` and ensure a detached
@@ -1218,10 +1233,8 @@ def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title,
             subprocess.run(tmux_cmd("send-keys", "-t", f"{session}:{tool_name}", worker_cmd, "Enter"), check=True)
 
         setattr(cli_args, "_tmux_session_started", True)
-        attach_prefix = "sudo tmux attach -t " if is_root() else "tmux attach -t "
         print_green(f"    [+] Launched Phase 6 ({', '.join(active_tools)}) in detached tmux session '{session}'")
-        print_blue(f"        Attach with : {attach_prefix}{session}")
-        print_blue("        Shortcuts   : Ctrl-b w (window list) | Ctrl-b n/p (next/prev tool) | Ctrl-b d (detach)")
+        print_tmux_hints(session)
 
     print_green(f"    [+] Queued {len(web_targets)} web URL(s) to tmux session '{session}' — continuing asset discovery immediately.")
     return session
@@ -1237,18 +1250,14 @@ def finalize_phase6_tmux(main_output_dir_path, sanitized_scan_title, wait=False)
     session = phase6_tmux_session_name(sanitized_scan_title)
     if not tmux_available() or not _tmux_session_exists(session):
         return
-    attach_prefix = "sudo tmux attach -t " if is_root() else "tmux attach -t "
     if wait:
         print_blue(f"[*] Waiting for Phase 6 tmux session '{session}' to finish draining queued URLs...")
-        print_blue(f"    (Watch live in another terminal: {attach_prefix}{session})")
+        print_tmux_hints(session)
         wait_for_tmux_session(session)
         print_green(f"[+] Phase 6 tmux session '{session}' finished all queued web checks.")
     else:
-        print_yellow(
-            f"[*] Phase 6 tmux session '{session}' is draining remaining web URLs in the background.\n"
-            f"    Attach to watch : {attach_prefix}{session}\n"
-            f"    Kill if needed  : {'sudo ' if is_root() else ''}tmux kill-session -t {session}"
-        )
+        print_yellow(f"[*] Phase 6 tmux session '{session}' is draining remaining web URLs in the background.")
+        print_tmux_hints(session, include_kill=True)
 
 
 def run_phase6_queue_worker(tool_name, queue_dir):
@@ -1277,6 +1286,7 @@ def run_phase6_queue_worker(tool_name, queue_dir):
         max_workers = max(1, int(cfg.get("nuclei_workers", 4)))
 
     print_blue(f"=== Phase 6 tmux worker: {tool_name} (workers={max_workers}, out={out_dir}) ===")
+    print_blue("    tmux shortcuts: Ctrl-b w (windows) | Ctrl-b n/p (next/prev) | Ctrl-b d (detach) | Ctrl-b [ (scroll, q exit)")
     seen_targets = set()
     counts = {"success": 0, "skipped_exists": 0, "empty": 0, "failed": 0}
     in_flight = {}

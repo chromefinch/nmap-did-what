@@ -51,6 +51,7 @@ The toolkit consists of three integrated components:
   - **Masscan** (fastest `/8`–`/16` discovery & all-port sweeps with `sudo`): `brew install masscan` / `sudo apt install masscan`
   - **RustScan** (fast unprivileged all-port sweeps): `brew install rustscan`
   - **WhatWeb, Nikto & Nuclei** (optional Phase 6 web checks via `--web-enum` or `--whatweb`/`--nikto`/`--nuclei`): `brew install nikto nuclei` on macOS (missing `whatweb` is skipped gracefully) / `sudo apt install whatweb nikto` + ProjectDiscovery `nuclei` on Debian/Ubuntu
+  - **tmux** (optional, for `--phase6-tmux` non-blocking Phase 6 worker windows): `brew install tmux` / `sudo apt install tmux`
   - **Exploit-DB / `searchsploit`** (optional local offline exploit index): `brew install exploitdb` / `sudo apt install exploitdb` (auto-cached from Exploit-DB GitLab CSV if not installed locally)
   - **dnspython** (faster zone-pruned DNS): `pip install dnspython`
 
@@ -67,6 +68,8 @@ sudo python3 organicScan.py -L subnets.txt --discover-only --write-subnets --sca
 # Run full inventory scan behind a stateful firewall (OPNsense/pfSense/corporate FW)
 # Add --phase6-tmux to offload WhatWeb/Nikto/Nuclei into a detached tmux session so discovery never stalls
 sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --firewall-friendly --web-enum --phase6-tmux
+# Attach to watch Phase 6 live: sudo tmux attach -t p6_home_lab
+#   tmux shortcuts (prefix Ctrl-b): w = window list | n/p = next/prev tool | d = detach | [ = scroll (q exits)
 
 # Or run at full speed when scanning through a stateless rule / direct L2
 sudo python3 organicScan.py -L subnets.txt --scan-title home_lab -o ./results --scan-rate 5000 --web-enum
