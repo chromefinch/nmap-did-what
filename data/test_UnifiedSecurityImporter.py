@@ -283,6 +283,40 @@ class TestUnifiedImporter(unittest.TestCase):
             counts = imp.import_directory(tmpdir, db_path=db_path)
             self.assertEqual(counts["imported"], 1)
 
+    def test_real_cidr_subnet_map_longest_prefix_and_backfill(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            db_path = str(tmp / "cidr.db")
+            (tmp / "lab_phase4_HOST_192-168-99-10.xml").write_text(PHASE4_XML_SCAN1)
+            imp.import_directory(str(tmp), db_path=db_path)
+
+            conn = sqlite3.connect(db_path)
+            self.assertEqual(
+                conn.execute("SELECT subnet FROM assets WHERE ip = '192.168.99.10'").fetchone()[0],
+                "192.168.99.0/24",
+            )
+            conn.close()
+
+            subnets_txt = tmp / "vlans.txt"
+            subnets_txt.write_text(
+                "# Corporate VLAN definitions\n"
+                "192.168.96.0/22,Corp-Core\n"
+                "192.168.99.0/26  # Management-Small\n"
+                "10.138.128.0/18\n"
+            )
+            imp.import_subnets_file(str(subnets_txt), db_path=db_path, recompute=True)
+
+            conn = sqlite3.connect(db_path)
+            self.assertEqual(
+                conn.execute("SELECT subnet FROM assets WHERE ip = '192.168.99.10'").fetchone()[0],
+                "192.168.99.0/26 (Management-Small)",
+            )
+            entries = imp.load_subnet_map(conn)
+            self.assertEqual(imp.resolve_subnet("192.168.97.5", entries), "192.168.96.0/22 (Corp-Core)")
+            self.assertEqual(imp.resolve_subnet("10.138.140.5", entries), "10.138.128.0/18")
+            self.assertEqual(imp.resolve_subnet("172.16.5.9", entries), "172.16.5.0/24")
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

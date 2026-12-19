@@ -679,7 +679,29 @@ def parse_xml_services(xml_file_path):
     
     return detected_services
 
-def run_deep_scan(ip_to_scan, output_dir_path, sanitized_scan_title_as_prefix, ports_to_scan):
+RTT_PROFILES = {
+    "lan": {"p1_max": "500ms", "p3_init": "150ms", "p3_max": "400ms", "p4_max": "300ms", "edge_max": "300ms"},
+    "vpn": {"p1_max": "800ms", "p3_init": "300ms", "p3_max": "1000ms", "p4_max": "800ms", "edge_max": "800ms"},
+    "wan": {"p1_max": "1500ms", "p3_init": "500ms", "p3_max": "2000ms", "p4_max": "1500ms", "edge_max": "1500ms"},
+}
+
+
+def resolve_rtt_profile(latency_profile="lan", max_rtt_override=None):
+    """Return Nmap RTT timeout settings for the requested network latency profile (`lan`, `vpn`, `wan`),
+    optionally overriding all max-rtt timeouts with `max_rtt_override` (e.g. '1200ms')."""
+    prof = dict(RTT_PROFILES.get((latency_profile or "lan").lower(), RTT_PROFILES["lan"]))
+    if max_rtt_override:
+        val = str(max_rtt_override).strip()
+        if val.isdigit():
+            val = f"{val}ms"
+        prof["p1_max"] = val
+        prof["p3_max"] = val
+        prof["p4_max"] = val
+        prof["edge_max"] = val
+    return prof
+
+
+def run_deep_scan(ip_to_scan, output_dir_path, sanitized_scan_title_as_prefix, ports_to_scan, max_rtt_timeout="300ms"):
     """Runs a deep scan. Receives exact port list to avoid redundant file I/O."""
     global log
     ip_sanitized_for_filename = ip_to_scan.replace(':', '_').replace('.', '-') 
@@ -697,7 +719,7 @@ def run_deep_scan(ip_to_scan, output_dir_path, sanitized_scan_title_as_prefix, p
     
     # Nmap -A requires root for OS detection (-O); degrade gracefully to -sV -sC unprivileged
     deep_flags = ["-A"] if is_root() else ["-sV", "-sC"]
-    nmap_cmd_base = ["nmap"] + deep_flags + ["-T4", "--max-retries", "3", "--max-rtt-timeout", "300ms", "--host-timeout", "15m", "-Pn", "-p", port_str, ip_to_scan, "-oA", str(nmap_output_prefix_abs)]
+    nmap_cmd_base = ["nmap"] + deep_flags + ["-T4", "--max-retries", "3", "--max-rtt-timeout", str(max_rtt_timeout), "--host-timeout", "15m", "-Pn", "-p", port_str, ip_to_scan, "-oA", str(nmap_output_prefix_abs)]
     nmap_cmd = ["nmap", "-6"] + nmap_cmd_base[1:] if ':' in ip_to_scan else nmap_cmd_base
 
     try:
@@ -1048,11 +1070,19 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
     if ips_for_p4:
         print_blue(f"\n[+] Phase 4: Deep Service Scan on {len(ips_for_p4)} IPs ({source_name} results)")
 
+        rtt = resolve_rtt_profile(
+            getattr(cli_args, "latency_profile", "lan"),
+            getattr(cli_args, "max_rtt_timeout", None),
+        )
         with PhaseHeartbeat("Phase 4 DeepScan", len(ips_for_p4)) as hb, \
              ThreadPoolExecutor(max_workers=cli_args.parallel_scans) as executor:
             def _p4_task(target_ip):
                 hb.mark_active(target_ip)
-                return run_deep_scan(target_ip, main_output_dir_path, sanitized_scan_title, all_hosts_ports_dict.get(target_ip, []))
+                return run_deep_scan(
+                    target_ip, main_output_dir_path, sanitized_scan_title,
+                    all_hosts_ports_dict.get(target_ip, []),
+                    max_rtt_timeout=rtt["p4_max"],
+                )
 
             futures = {executor.submit(_p4_task, ip): ip for ip in ips_for_p4}
             for future in as_completed(futures):
@@ -1252,6 +1282,10 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
     firewall_friendly = bool(getattr(cli_args, "firewall_friendly", False))
     max_rate = getattr(cli_args, "max_rate", None)
     max_hostgroup = getattr(cli_args, "max_hostgroup", None)
+    rtt = resolve_rtt_profile(
+        getattr(cli_args, "latency_profile", "lan"),
+        getattr(cli_args, "max_rtt_timeout", None),
+    )
     if firewall_friendly:
         if max_rate is None:
             max_rate = 500
@@ -1336,7 +1370,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                 v_cmd = (
                     [
                         "nmap", scan_type_flag, "-Pn", "-n", "-T4", "--open",
-                        "--max-retries", "1", "--initial-rtt-timeout", "150ms", "--max-rtt-timeout", "400ms",
+                        "--max-retries", "1", "--initial-rtt-timeout", rtt["p3_init"], "--max-rtt-timeout", rtt["p3_max"],
                         "--stats-every", "5s",
                     ]
                     + (["--defeat-rst-ratelimit"] if scan_type_flag == "-sS" else [])
@@ -1364,7 +1398,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                 p1_targets = main_output_dir_path / f"{phase1_basename}_targets.tmp"
                 p1_targets.write_text("\n".join(live_union) + "\n", encoding="utf-8")
                 p1_cmd = (
-                    ["nmap", scan_type_flag, "-T4", "--max-retries", "2", "--max-rtt-timeout", "500ms",
+                    ["nmap", scan_type_flag, "-T4", "--max-retries", "2", "--max-rtt-timeout", rtt["p1_max"],
                      "--host-timeout", "5m", "--stats-every", "5s", "-n", "-Pn"]
                     + pacing_flags
                     + ["-iL", str(p1_targets), "--top-ports", str(cli_args.top_ports),
@@ -1396,7 +1430,7 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
             p1_cmd = (
                 [
                     "nmap", scan_type_flag, "-T4", "--max-retries", "2",
-                    "--max-rtt-timeout", "500ms", "--host-timeout", "5m",
+                    "--max-rtt-timeout", rtt["p1_max"], "--host-timeout", "5m",
                     "--stats-every", "5s",
                     "-n", "-Pn",
                 ]
@@ -1494,8 +1528,8 @@ def process_single_target(target_subnet_or_ip, cli_args, main_output_dir_path, c
                     [
                         "nmap", scan_type_flag, "-Pn", "-n", "-T4",
                         "--max-retries", "2",
-                        "--initial-rtt-timeout", "150ms",
-                        "--max-rtt-timeout", "400ms",
+                        "--initial-rtt-timeout", rtt["p3_init"],
+                        "--max-rtt-timeout", rtt["p3_max"],
                         "--stats-every", "5s",
                     ]
                     + rst_flags
@@ -1611,6 +1645,10 @@ def main():
                         help="Hard packet-rate ceiling (pps) passed to Nmap --max-rate.")
     parser.add_argument("--max-hostgroup", type=int, default=None,
                         help="Max hosts scanned simultaneously per Nmap batch (--max-hostgroup).")
+    parser.add_argument("--latency-profile", choices=["lan", "vpn", "wan"], default="lan",
+                        help="Nmap RTT timeout profile: lan (default, 150-500ms), vpn (300-1000ms), or wan (500-2000ms).")
+    parser.add_argument("--max-rtt-timeout", default=None,
+                        help="Explicit override for Nmap --max-rtt-timeout across Phases 1/3/4 (e.g. 1200ms).")
     parser.add_argument("-j", "--parallel-scans", type=int, default=20, help="Parallel threads for P4/P5.")
     parser.add_argument("-o", "--output-dir", default=".", help="Base output directory.")
     parser.add_argument("-v", "--verbose", action="store_true", help="Verbose logging.")

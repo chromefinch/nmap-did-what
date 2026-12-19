@@ -532,6 +532,27 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
             self.assertEqual(status2, "skipped_exists")
             self.assertEqual(len(recorded), 1)
 
+    def test_edge_octets_auto_includes_local_gateway_and_custom_list(self):
+        octs = organicScan.parse_edge_octets("1,2,250,254", gateway_ip="172.16.8.8")
+        self.assertEqual(octs, (1, 2, 250, 254, 8))
+        ips = organicScan._edge_ips("10.20.30.0/24", octets=octs)
+        self.assertEqual(ips, ["10.20.30.1", "10.20.30.2", "10.20.30.250", "10.20.30.254", "10.20.30.8"])
+        with self.assertRaises(ValueError):
+            organicScan.parse_edge_octets("0,255")
+
+    def test_latency_profile_and_max_rtt_timeout_override(self):
+        lan = VibeScan.resolve_rtt_profile("lan")
+        vpn = VibeScan.resolve_rtt_profile("vpn")
+        wan = VibeScan.resolve_rtt_profile("wan")
+        self.assertEqual(lan["p3_max"], "400ms")
+        self.assertEqual(vpn["p3_max"], "1000ms")
+        self.assertEqual(wan["p3_max"], "2000ms")
+        custom = VibeScan.resolve_rtt_profile("lan", max_rtt_override="1250ms")
+        self.assertEqual(custom["p1_max"], "1250ms")
+        self.assertEqual(custom["p3_max"], "1250ms")
+        self.assertEqual(custom["p4_max"], "1250ms")
+        self.assertEqual(custom["edge_max"], "1250ms")
+
 
 if __name__ == "__main__":
     unittest.main()

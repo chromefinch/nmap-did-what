@@ -170,6 +170,9 @@ Every phase checks for existing output files before running. If you Ctrl-C a lon
 | `--firewall-friendly` | off | Stateful-firewall safe mode: discovery `<=1000` pps, host-discovery-first (~75× fewer dead-IP states), Nmap `--max-hostgroup 4 --max-rate 500`. |
 | `--max-rate N` | none | Hard packet-rate ceiling (pps) passed to Nmap `--max-rate` and discovery. |
 | `--max-hostgroup N` | none | Max hosts scanned simultaneously per Nmap Phase 1/3 batch. |
+| `--latency-profile MODE` | `lan` | Nmap RTT timeout profile: `lan` (150–500ms), `vpn` (300–1000ms), or `wan` (500–2000ms) for high-latency links. |
+| `--max-rtt-timeout TIME` | none | Explicit override for Nmap `--max-rtt-timeout` across discovery and Phases 1/3/4 (e.g. `1200ms`). |
+| `--edge-octets LIST` | `1,2,3,4,10,100,250,253,254` | Last octets probed per `/24` during edge discovery (local gateway's last octet is also auto-included). |
 | `--fast-skip-p1` | off | Skip VibeScan Phase 1 on subnets with Masscan hits (faster, may miss odd-port/ICMP-silent hosts). |
 | `--dns-mode MODE` | `zone-prune` | Organic DNS strategy: `zone-prune` (skips `NXDOMAIN` `/24`s), `edge-only`, `full`, or `off`. |
 | `-r, --dns-rate N` | `200` | Max DNS queries/sec (lower to `50`–`100` for fragile internal DNS servers). |

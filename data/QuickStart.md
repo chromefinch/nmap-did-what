@@ -61,6 +61,10 @@ python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organi
 
 # Include non-phase-named Nmap XMLs (e.g., manual `nmap -oX` scans):
 python3 UnifiedSecurityImporter.py --db nmap_results.db --dir /path/to/manual_xmls --all-xml
+
+# Apply real VLAN / CIDR boundaries & optional friendly labels (instead of /24 bucketing):
+# Supports plain CIDRs, `cidr,Label` CSV, or `cidr # Label` inline comments (longest-prefix match!)
+python3 UnifiedSecurityImporter.py --db nmap_results.db --subnets-file ../Scanning/Organic/my_home_subnets.txt
 ```
 
 ### Import Individual Files (Nmap, WhatWeb, Nikto, Nuclei)

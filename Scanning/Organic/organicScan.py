@@ -60,6 +60,7 @@ try:
     from VibeScan import (
         process_single_target,
         process_subnet_batch,
+        resolve_rtt_profile,
         run_command,
         run_command_live,
         PhaseHeartbeat,
@@ -367,19 +368,55 @@ def _soa_ok(probe, domain):
 # =============================================================================
 # Gateway / edge probing (fast socket TCP state check)
 # =============================================================================
-def _edge_ips(network):
-    """First 4 + last 2 usable host IPs of a /24 (.1-.4, .253-.254) as strings."""
+DEFAULT_EDGE_OCTETS = (1, 2, 3, 4, 253, 254)
+CLI_DEFAULT_EDGE_OCTETS = "1,2,3,4,10,100,250,253,254"
+
+
+def parse_edge_octets(spec, gateway_ip=None):
+    """Parse a comma-separated list of last-octet integers (1..254) for /24 edge probing,
+    automatically including the detected local gateway's last octet when available."""
+    octets = []
+    for tok in str(spec or "").split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        val = int(tok)
+        if not (1 <= val <= 254):
+            raise ValueError(f"Edge octet out of range (1-254): {val}")
+        if val not in octets:
+            octets.append(val)
+    if not octets:
+        octets = list(DEFAULT_EDGE_OCTETS)
+    if gateway_ip:
+        try:
+            gw_last = int(str(gateway_ip).strip().split(".")[-1])
+            if 1 <= gw_last <= 254 and gw_last not in octets:
+                octets.append(gw_last)
+        except Exception:
+            pass
+    return tuple(octets)
+
+
+def _edge_ips(network, octets=None):
+    """Return usable edge host IPs of a /24 as strings (default .1-.4, .253-.254; customizable via `octets`)."""
     if isinstance(network, str):
         network = ipaddress.IPv4Network(network, strict=False)
     if network.prefixlen != 24:
         first_ip = next(network.hosts(), network.network_address)
         network = ipaddress.IPv4Network(f"{first_ip}/24", strict=False)
-    hosts = list(network.hosts())
-    if not hosts:
-        return []
-    first4 = [str(ip) for ip in hosts[:4]]
-    last2 = [str(ip) for ip in hosts[-2:]]
-    return list(dict.fromkeys(first4 + last2))
+    prefix = str(network.network_address).rsplit(".", 1)[0]
+    chosen = DEFAULT_EDGE_OCTETS if octets is None else octets
+    out = []
+    for o in chosen:
+        try:
+            oi = int(o)
+        except Exception:
+            continue
+        if 1 <= oi <= 254:
+            ip_s = f"{prefix}.{oi}"
+            if ip_s not in out:
+                out.append(ip_s)
+    return out
 
 
 def _tcp_scan(ips, ports, timeout=1.0, max_workers=100):
@@ -411,7 +448,7 @@ def _tcp_scan(ips, ports, timeout=1.0, max_workers=100):
     return hits
 
 
-def _gateway_probe(subnets, ports, timeout, max_workers=200):
+def _gateway_probe(subnets, ports, timeout, max_workers=200, edge_octets=None):
     """Return {subnet_str: gateway_ip} for /24s whose edge responded (routed)."""
     result = {}
     tasks = {}
@@ -421,7 +458,7 @@ def _gateway_probe(subnets, ports, timeout, max_workers=200):
                 net = ipaddress.ip_network(net, strict=False)
             except Exception:
                 continue
-        tasks[str(net)] = _edge_ips(net)
+        tasks[str(net)] = _edge_ips(net, octets=edge_octets)
     flat = {ip: net for net, ips in tasks.items() for ip in ips}
     hits = set(_tcp_scan(list(flat.keys()), ports, timeout, max_workers=max_workers))
     for ip in hits:
@@ -535,14 +572,14 @@ def masscan_discover_subnets(subnets, ports, rate=2000, wait=5, retries=1):
             return {}
 
 
-def nmap_edge_discover(subnets, ports, rate=2000):
+def nmap_edge_discover(subnets, ports, rate=2000, edge_octets=None, max_rtt_timeout="300ms"):
     """Fast RST/SYN-ACK/ICMP discovery against /24 edge IPs via `nmap -sn`.
     Returns {subnet_str: responding_edge_ip}."""
     tasks = {}
     for net in subnets:
         try:
             n = net if isinstance(net, ipaddress.IPv4Network) else ipaddress.IPv4Network(net, strict=False)
-            tasks[str(n)] = _edge_ips(n)
+            tasks[str(n)] = _edge_ips(n, octets=edge_octets)
         except Exception:
             continue
     flat = {ip: net for net, ips in tasks.items() for ip in ips}
@@ -557,7 +594,7 @@ def nmap_edge_discover(subnets, ports, rate=2000):
         cmd = [
             "nmap", "-sn", "-n", "-T4",
             "--max-retries", "1",
-            "--max-rtt-timeout", "300ms",
+            "--max-rtt-timeout", str(max_rtt_timeout),
             "--min-rate", str(max(500, int(rate))),
             "--stats-every", "5s",
             f"-PS{port_spec}",
@@ -574,7 +611,7 @@ def nmap_edge_discover(subnets, ports, rate=2000):
         except Exception as exc:
             if log:
                 log.warning(f"nmap edge discovery failed ({exc}); falling back to socket probe.")
-            return _gateway_probe(subnets, ports, timeout=0.5)
+            return _gateway_probe(subnets, ports, timeout=0.5, edge_octets=edge_octets)
 
     result = {}
     for ip in live:
@@ -583,7 +620,7 @@ def nmap_edge_discover(subnets, ports, rate=2000):
     return result
 
 
-def discover_routed_subnets(subnets, ports, timeout, engine="auto", rate=2000):
+def discover_routed_subnets(subnets, ports, timeout, engine="auto", rate=2000, edge_octets=None, max_rtt_timeout="300ms"):
     """Run active subnet discovery using the selected engine.
     Returns (routed_map, full_discovered_hosts_by_subnet, actual_engine)."""
     actual = resolve_discovery_engine(engine)
@@ -601,20 +638,20 @@ def discover_routed_subnets(subnets, ports, timeout, engine="auto", rate=2000):
             fallback = "nmap" if shutil.which("nmap") else "socket"
             print_blue(f"[*] RST-aware edge check ({fallback}) on {len(remaining)} remaining /24(s) ...")
             extra = (
-                nmap_edge_discover(remaining, ports, rate=rate)
+                nmap_edge_discover(remaining, ports, rate=rate, edge_octets=edge_octets, max_rtt_timeout=max_rtt_timeout)
                 if fallback == "nmap"
-                else _gateway_probe(remaining, ports, timeout)
+                else _gateway_probe(remaining, ports, timeout, edge_octets=edge_octets)
             )
             routed.update(extra)
         return routed, discovered_hosts, "masscan+rst-edge"
 
     if actual == "nmap":
         print_blue(f"[*] Active edge discovery (nmap -sn @ min-rate {rate}) over {len(subnets)} /24(s) ...")
-        routed = nmap_edge_discover(subnets, ports, rate=rate)
+        routed = nmap_edge_discover(subnets, ports, rate=rate, edge_octets=edge_octets, max_rtt_timeout=max_rtt_timeout)
         return routed, {}, "nmap"
 
     print_blue(f"[*] Active edge discovery (socket probe) over {len(subnets)} /24(s) ...")
-    routed = _gateway_probe(subnets, ports, timeout)
+    routed = _gateway_probe(subnets, ports, timeout, edge_octets=edge_octets)
     return routed, {}, "socket"
 
 # =============================================================================
@@ -721,7 +758,8 @@ def ttl_sweep(cold_subnets, budget, local_gw, max_workers=50):
 # =============================================================================
 def organic_spread(ctx, scope, dns_rate, gateway_ports, gw_timeout,
                    preset_subnets=None, use_ttl=False, max_unknowns=2000, ttl_max_hops=12,
-                   stats=None, discovery_engine="auto", scan_rate=2000, dns_mode="zone-prune"):
+                   stats=None, discovery_engine="auto", scan_rate=2000, dns_mode="zone-prune",
+                   edge_octets=None, max_rtt_timeout="300ms"):
     """Run discovery + enumeration. Returns a SubnetClassifications object.
 
     preset_subnets: a list of /24 strings. When given (list mode), DNS discovery and
@@ -745,7 +783,8 @@ def organic_spread(ctx, scope, dns_rate, gateway_ports, gw_timeout,
         nets = set(preset_subnets)
         classes.subnets = set(nets)
         routed, discovered_hosts, actual_engine = discover_routed_subnets(
-            classes.subnets, gateway_ports, gw_timeout, engine=discovery_engine, rate=scan_rate
+            classes.subnets, gateway_ports, gw_timeout, engine=discovery_engine, rate=scan_rate,
+            edge_octets=edge_octets, max_rtt_timeout=max_rtt_timeout,
         )
         classes.discovered_hosts = discovered_hosts
         stats.discovery_engine = actual_engine
@@ -783,7 +822,7 @@ def organic_spread(ctx, scope, dns_rate, gateway_ports, gw_timeout,
         print_blue(f"[*] Reverse-DNS sweep ({dns_mode}) over {len(to_reverse)} /24(s) (rate {dns_rate}/s) ...")
         with PhaseHeartbeat(f"Reverse-DNS ({dns_mode})", len(to_reverse)) as hb, \
              ThreadPoolExecutor(max_workers=min(50, len(to_reverse) or 1)) as ex:
-            futs = {ex.submit(_reverse_sweep, n, resolver, dns_mode): n for n in to_reverse}
+            futs = {ex.submit(_reverse_sweep, n, resolver, dns_mode, edge_octets): n for n in to_reverse}
             for fut in as_completed(futs):
                 n = futs[fut]
                 try:
@@ -803,7 +842,8 @@ def organic_spread(ctx, scope, dns_rate, gateway_ports, gw_timeout,
     stats.dns_zones_pruned = pruned_zones
     stats.hosts_via_ptr = sum(len(ips) for ips in confirmed.values())
     routed, discovered_hosts, actual_engine = discover_routed_subnets(
-        classes.subnets, gateway_ports, gw_timeout, engine=discovery_engine, rate=scan_rate
+        classes.subnets, gateway_ports, gw_timeout, engine=discovery_engine, rate=scan_rate,
+        edge_octets=edge_octets, max_rtt_timeout=max_rtt_timeout,
     )
     classes.discovered_hosts = discovered_hosts
     stats.discovery_engine = actual_engine
@@ -862,14 +902,14 @@ def subnets_for_hosts(ctx, scope):
     return nets
 
 
-def _reverse_sweep(network, resolver, dns_mode="zone-prune"):
+def _reverse_sweep(network, resolver, dns_mode="zone-prune", edge_octets=None):
     """Rate-limited PTR sweep of one /24. Returns ({ip: hostname}, zone_pruned_bool)."""
     if dns_mode == "off":
         return {}, False
     if dns_mode == "zone-prune":
         if resolver.reverse_zone_status(network) == "empty":
             return {}, True
-    targets = _edge_ips(network) if dns_mode == "edge-only" else [str(h) for h in network.hosts()]
+    targets = _edge_ips(network, octets=edge_octets) if dns_mode == "edge-only" else [str(h) for h in network.hosts()]
     out = {}
     for ip in targets:
         h = resolver.reverse(ip)
@@ -1091,6 +1131,12 @@ def build_arg_parser():
                    help="Hard packet-rate ceiling (pps) for Nmap --max-rate and discovery.")
     p.add_argument("--max-hostgroup", type=int, default=None,
                    help="Max concurrent hosts per Nmap Phase 1/3 batch (--max-hostgroup).")
+    p.add_argument("--latency-profile", choices=["lan", "vpn", "wan"], default="lan",
+                   help="Nmap RTT timeout profile: lan (default, 150-500ms), vpn (300-1000ms), or wan (500-2000ms).")
+    p.add_argument("--max-rtt-timeout", default=None,
+                   help="Explicit override for Nmap --max-rtt-timeout across discovery and Phases 1/3/4 (e.g. 1200ms).")
+    p.add_argument("--edge-octets", default=CLI_DEFAULT_EDGE_OCTETS,
+                   help="Comma-separated last octets (1-254) probed per /24 during edge discovery (local gateway octet is also auto-included).")
     p.add_argument("--web-enum", action="store_true",
                    help="Phase 6: run WhatWeb, Nikto, and Nuclei (gracefully skips any missing binary) against discovered HTTP/HTTPS services.")
     p.add_argument("--whatweb", action="store_true",
@@ -1252,6 +1298,9 @@ def main():
     elif args.max_rate:
         effective_discovery_rate = min(effective_discovery_rate, args.max_rate)
 
+    edge_octets = parse_edge_octets(args.edge_octets, gateway_ip=ctx.get("gateway"))
+    rtt_profile = resolve_rtt_profile(args.latency_profile, args.max_rtt_timeout)
+
     # Build a VibeScan-compatible args namespace for the handoff.
     vibe_args = argparse.Namespace(
         scan_title=args.scan_title or f"organic_{subnet.network_address}",
@@ -1265,12 +1314,19 @@ def main():
         firewall_friendly=args.firewall_friendly,
         max_rate=args.max_rate,
         max_hostgroup=args.max_hostgroup,
+        latency_profile=args.latency_profile,
+        max_rtt_timeout=args.max_rtt_timeout,
         web_enum=args.web_enum,
         whatweb=args.whatweb,
         nikto=args.nikto,
         nikto_maxtime=args.nikto_maxtime,
         nikto_tuning=args.nikto_tuning,
         nikto_workers=args.nikto_workers,
+        nuclei=args.nuclei,
+        nuclei_tags=args.nuclei_tags,
+        nuclei_severity=args.nuclei_severity,
+        nuclei_rate_limit=args.nuclei_rate_limit,
+        nuclei_workers=args.nuclei_workers,
         subnet_batch=args.subnet_batch,
         parallel_scans=args.parallel_scans,
         output_dir=str(Path(args.output_dir).resolve()),
@@ -1297,6 +1353,8 @@ def main():
         discovery_engine=args.discovery_engine,
         scan_rate=effective_discovery_rate,
         dns_mode=args.dns_mode,
+        edge_octets=edge_octets,
+        max_rtt_timeout=rtt_profile["edge_max"],
     )
     # 3. Write subnet lists (optional).
     if args.write_subnets:

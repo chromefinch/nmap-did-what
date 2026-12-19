@@ -124,6 +124,123 @@ def ip_to_subnet24(ip_str):
         return "Unknown"
 
 
+def parse_subnets_file(filepath):
+    """Parse a real VLAN/CIDR list supporting:
+      - Plain CIDR:             10.138.128.0/18
+      - CSV with label:         10.138.128.0/18,PIA1
+      - Inline comment label:   192.168.99.0/24  # Management
+    Full-line `#` comments and blank lines are skipped.
+    Returns list of (canonical_cidr, label, prefix_len) tuples."""
+    entries = []
+    seen = set()
+    for raw in Path(filepath).read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        label = ""
+        if "#" in line:
+            left, right = line.split("#", 1)
+            line = left.strip()
+            label = right.strip()
+        if "," in line:
+            parts = [p.strip() for p in line.split(",", 1)]
+            cidr_tok = parts[0]
+            if parts[1] and not label:
+                label = parts[1]
+        else:
+            cidr_tok = line.split()[0]
+        try:
+            net = ipaddress.IPv4Network(cidr_tok, strict=False)
+        except Exception:
+            continue
+        cidr_str = str(net)
+        if cidr_str in seen:
+            continue
+        seen.add(cidr_str)
+        entries.append((cidr_str, label, net.prefixlen))
+    return entries
+
+
+def load_subnet_map(conn):
+    """Load real CIDR mappings from `subnet_map`, sorted longest-prefix-first."""
+    try:
+        rows = conn.execute(
+            "SELECT cidr, COALESCE(label, ''), prefix_len FROM subnet_map ORDER BY prefix_len DESC, cidr ASC"
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    out = []
+    for cidr_str, label, _ in rows:
+        try:
+            net = ipaddress.IPv4Network(cidr_str, strict=False)
+            display = f"{cidr_str} ({label})" if label else cidr_str
+            out.append((net, display))
+        except Exception:
+            continue
+    return out
+
+
+def resolve_subnet(ip_str, subnet_entries=None):
+    """Resolve an IPv4 string to its most-specific real CIDR/VLAN from `subnet_entries`,
+    falling back to `/24` when no real CIDR mapping matches."""
+    if subnet_entries:
+        try:
+            addr = ipaddress.IPv4Address(ip_str)
+            for net, display in subnet_entries:
+                if addr in net:
+                    return display
+        except Exception:
+            pass
+    return ip_to_subnet24(ip_str)
+
+
+def recompute_all_subnets(conn, subnet_entries=None):
+    """Re-bucket `subnet` across all inventory, web, CVE, and EOL tables using `subnet_map`."""
+    if subnet_entries is None:
+        subnet_entries = load_subnet_map(conn)
+    if not subnet_entries:
+        return 0
+    cursor = conn.cursor()
+    updated = 0
+    for table in ("assets", "hosts", "whatweb_results", "whatweb_technologies", "nikto_results", "asset_cves", "asset_eol"):
+        try:
+            ips = [r[0] for r in cursor.execute(f"SELECT DISTINCT ip FROM {table} WHERE ip IS NOT NULL AND ip != ''").fetchall()]
+        except sqlite3.OperationalError:
+            continue
+        for ip in ips:
+            new_sub = resolve_subnet(ip, subnet_entries)
+            cursor.execute(f"UPDATE {table} SET subnet = ? WHERE ip = ? AND COALESCE(subnet, '') != ?", (new_sub, ip, new_sub))
+            updated += cursor.rowcount
+    return updated
+
+
+def import_subnets_file(subnets_file, db_path="nmap_results.db", conn=None, recompute=True):
+    """Load real VLAN/CIDR definitions from `subnets_file` into `subnet_map` and re-bucket existing rows."""
+    entries = parse_subnets_file(subnets_file)
+    own_conn = conn is None
+    if own_conn:
+        conn = sqlite3.connect(db_path, timeout=30.0)
+        init_database(db_path, conn=conn)
+    try:
+        cursor = conn.cursor()
+        for cidr_str, label, plen in entries:
+            cursor.execute(
+                """
+                INSERT INTO subnet_map (cidr, label, prefix_len) VALUES (?, ?, ?)
+                ON CONFLICT(cidr) DO UPDATE SET label = excluded.label, prefix_len = excluded.prefix_len
+                """,
+                (cidr_str, label, plen),
+            )
+        recomputed = recompute_all_subnets(conn) if recompute else 0
+        if own_conn:
+            conn.commit()
+        print(f"[+] Loaded {len(entries)} real CIDR/VLAN definition(s) from {subnets_file} (re-bucketed {recomputed} row(s)).")
+        return len(entries)
+    finally:
+        if own_conn:
+            conn.close()
+
+
 def is_phase5_scan(xml_file=None, command_line=None):
     """Detect whether an Nmap XML is a Phase 5 targeted NSE enrichment scan."""
     name = os.path.basename(str(xml_file or "")).lower()
@@ -330,6 +447,7 @@ def init_database(db_path="nmap_results.db", conn=None):
     conn.execute("PRAGMA synchronous=NORMAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     cursor = conn.cursor()
+    subnet_entries = load_subnet_map(conn)
 
     cursor.executescript(
         """
@@ -342,6 +460,12 @@ def init_database(db_path="nmap_results.db", conn=None):
             command_line TEXT,
             scan_phase TEXT DEFAULT 'phase4',
             import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS subnet_map (
+            cidr TEXT PRIMARY KEY,
+            label TEXT DEFAULT '',
+            prefix_len INTEGER DEFAULT 24
         );
 
         CREATE TABLE IF NOT EXISTS hosts (
@@ -990,6 +1114,7 @@ def import_nmap(parsed_data, db_path="nmap_results.db", conn=None, force_phase5=
     if own_conn:
         conn = sqlite3.connect(db_path, timeout=30.0)
     cursor = conn.cursor()
+    subnet_entries = load_subnet_map(conn)
 
     try:
         scan_start_time = int(start_time)
@@ -1024,7 +1149,7 @@ def import_nmap(parsed_data, db_path="nmap_results.db", conn=None, force_phase5=
 
         ip = host.get("ip_address", "Unknown")
         ip_int = ip_to_int(ip)
-        subnet = ip_to_subnet24(ip)
+        subnet = resolve_subnet(ip, subnet_entries)
         hostname = host["hostnames"][0].get("name", "") if host.get("hostnames") else ""
         mac = host.get("mac", "")
         vendor = host.get("vendor", "")
@@ -1203,7 +1328,7 @@ def import_nmap(parsed_data, db_path="nmap_results.db", conn=None, force_phase5=
     return "merged_phase5" if phase5 else "imported"
 
 
-def import_directory(folder, db_path="nmap_results.db", include_all_xml=False):
+def import_directory(folder, db_path="nmap_results.db", include_all_xml=False, subnets_file=None):
     """Batch-import all Nmap XML files in `folder` inside a single SQLite connection.
     Phase 4 files are imported before Phase 5 files so NSE results attach cleanly."""
     folder_path = Path(folder)
@@ -1240,6 +1365,8 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False):
     conn = sqlite3.connect(db_path, timeout=30.0)
     try:
         init_database(db_path, conn=conn)
+        if subnets_file:
+            import_subnets_file(subnets_file, db_path=db_path, conn=conn, recompute=True)
         for idx, xml_file in enumerate(ordered, 1):
             parsed = parse_nmap_xml(str(xml_file))
             status = import_nmap(parsed, db_path=db_path, conn=conn)
@@ -1278,6 +1405,7 @@ def import_nuclei(jsonl_file, db_path="nmap_results.db", conn=None):
         conn = sqlite3.connect(db_path, timeout=30.0)
         init_database(db_path, conn=conn)
     cursor = conn.cursor()
+    subnet_entries = load_subnet_map(conn)
     now_ms = int(time.time() * 1000)
     count = 0
     try:
@@ -1398,6 +1526,7 @@ def import_whatweb(json_file, db_path="nmap_results.db", conn=None):
     if own_conn:
         conn = sqlite3.connect(db_path, timeout=30.0)
     cursor = conn.cursor()
+    subnet_entries = load_subnet_map(conn)
     now_ms = int(time.time() * 1000)
     count = 0
     try:
@@ -1450,7 +1579,7 @@ def import_whatweb(json_file, db_path="nmap_results.db", conn=None):
 
             tech_str = ", ".join(tech_labels)
             ip_int = ip_to_int(ip)
-            subnet = ip_to_subnet24(ip)
+            subnet = resolve_subnet(ip, subnet_entries)
 
             cursor.execute(
                 """
@@ -1505,6 +1634,7 @@ def import_nikto(json_file, db_path="nmap_results.db", conn=None):
     if own_conn:
         conn = sqlite3.connect(db_path, timeout=30.0)
     cursor = conn.cursor()
+    subnet_entries = load_subnet_map(conn)
     now_ms = int(time.time() * 1000)
     count = 0
     try:
@@ -1533,7 +1663,7 @@ def import_nikto(json_file, db_path="nmap_results.db", conn=None):
                 scheme = "https" if port_int in (443, 8443, 4443, 9443) else "http"
                 base_url = f"{scheme}://{ip}:{port_int}" if ip and port_int else (ip or hostname)
                 ip_int = ip_to_int(ip)
-                subnet = ip_to_subnet24(ip)
+                subnet = resolve_subnet(ip, subnet_entries)
 
                 cursor.execute(
                     """
@@ -1575,6 +1705,7 @@ if __name__ == "__main__":
     parser.add_argument("--nuclei", type=str, metavar="FILE.jsonl", help="Path to Nuclei JSONL output.")
     parser.add_argument("--whatweb", type=str, metavar="FILE.json", help="Path to WhatWeb --log-json output.")
     parser.add_argument("--nikto", type=str, metavar="FILE.json", help="Path to Nikto JSON output.")
+    parser.add_argument("--subnets-file", type=str, metavar="FILE.txt", help="Real VLAN/CIDR list (supports plain CIDRs, `cidr,label` CSV, or `cidr # label`) to bucket IPs accurately instead of assuming /24.")
 
     args = parser.parse_args()
     if len(sys.argv) == 1:
@@ -1583,12 +1714,15 @@ if __name__ == "__main__":
 
     init_database(args.db)
 
+    if args.subnets_file and not args.dir:
+        import_subnets_file(args.subnets_file, db_path=args.db, recompute=True)
+
     if args.init:
         print(f"[*] Database initialized/migrated: {args.db}")
         sys.exit(0)
 
     if args.dir:
-        import_directory(args.dir, db_path=args.db, include_all_xml=args.all_xml)
+        import_directory(args.dir, db_path=args.db, include_all_xml=args.all_xml, subnets_file=args.subnets_file)
 
     if args.nmap:
         parsed_nmap = parse_nmap_xml(args.nmap)
