@@ -3,7 +3,7 @@
 This directory implements a two-layer, open-source network inventory pipeline:
 
 1. **`organicScan.py`** — fast, cross-platform (Linux & macOS) subnet discovery and pruning front-end. It narrows large RFC1918 supernets (up to `/8`) or preset subnet lists down to confirmed live `/24`s before handing them off.
-2. **`VibeScan.py`** — a 5-phase, memory-bounded reconnaissance and inventory pipeline backed by `nmap`, with optional `masscan` or `rustscan` acceleration for Phase 3 all-port discovery and per-host batched Phase 5 NSE enumeration.
+2. **`VibeScan.py`** — a 6-phase, memory-bounded reconnaissance and inventory pipeline backed by `nmap`, with optional `masscan` or `rustscan` acceleration for Phase 3 all-port discovery, per-host batched Phase 5 NSE enumeration, and optional Phase 6 WhatWeb/Nikto web checks.
 
 ```
 organicScan.py (Prune dead space first)
@@ -58,7 +58,7 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 
 ---
 
-## 2. `VibeScan.py` — 5-Phase Inventory Pipeline
+## 2. `VibeScan.py` — 6-Phase Inventory Pipeline
 
 `VibeScan.py` processes each refined subnet sequentially with explicit `gc.collect()` between targets to prevent memory creep over large scopes. Every phase checks for existing outputs and skips on re-run unless `-f/--force-overwrite` is set, making long runs resumable.
 
@@ -90,11 +90,11 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 | — | `--nikto-tuning` | `"123b"` | Nikto `-Tuning` categories (`123b` = files/misconfig/info/software; `all` for every category). |
 | — | `--nikto-workers` | `4` | Max concurrent Nikto workers (kept conservative for routers/embedded devices). |
 
-### The 5 Phases (`process_single_target`)
+### The 6 Phases (`process_single_target`)
 
 1. **Phase 1 & Phase 2 — Host discovery (standard vs. `--firewall-friendly`):**
    - **Standard mode:** Runs Phase 1 (`nmap -sS/-sT -T4 --max-retries 2 --max-rtt-timeout 500ms --host-timeout 5m -n -Pn --top-ports <N>`) and optional Phase 2 (`nmap -sn -T4 -n`) on every confirmed-live `/24`, **unioning** any `pre_discovered_hosts` from Masscan so odd-port/ICMP-silent hosts are never missed. (Pass `--fast-skip-p1` only to skip Phase 1 on Masscan-hit subnets.)
-   - **Firewall-friendly mode (`--firewall-friendly`):** Flips the order to protect stateful PF/enterprise firewalls—runs lightweight multi-probe host discovery first (`nmap -sn -PE -PP -PA80,443 -PS22,53,80,135,139,389,443,445,3389,5000,8080,8443,9100 --max-rate 500`), unions Masscan hits, and skips blind `-Pn --top-ports 1000` over dead IPs (~75× fewer half-open firewall states). Phase 3 then scans only confirmed-live hosts with `--max-hostgroup 4 --max-rate 500`.
+   - **Firewall-friendly mode (`--firewall-friendly`):** Flips the order to protect stateful PF/enterprise firewalls—runs lightweight multi-probe host discovery first (`nmap -sn -PE -PP -PS22,53,80,135,139,389,443,445,3389,5000,8080,8443,9100 --max-rate 500`, intentionally **omitting `-PA`** to avoid OPNsense/firewall Reject ACK-RST storms). `parse_xml_live_hosts_smart()` strips `.0`/`.255`, detects firewall Reject/RST storms, discards RST-only ghosts, and validates real open ports via `--open --top-ports 100` before Phase 3 scans confirmed-live hosts with `--max-hostgroup 4 --max-rate 500`.
 2. **Phase 3 — All-port discovery (`--port-scanner`):**
    - **`nmap` (default — accuracy over speed):** `nmap -sS/-sT -Pn -n -T4 --max-retries 2 --initial-rtt-timeout 150ms --max-rtt-timeout 400ms` (plus `--defeat-rst-ratelimit` on `-sS`, which only skips waiting on rate-limited closed-port RSTs and never misses open-port SYN-ACKs). Honors `--max-rate` and `--max-hostgroup` when set.
    - **`masscan` (opt-in, root):** automatically caps rate per live host (`min(scan_rate, max(200, hosts * 150))`) with `--retries 2 --wait 8`.
@@ -121,18 +121,19 @@ Long-running scans stream real-time progress and elapsed heartbeats so large sco
 
 ---
 
-## 4. Downstream Handoff to SQLite & Grafana
+## 4. Downstream Handoff to SQLite, Enrichers & Grafana
 
-Phase 4/5 XMLs and Phase 6 WhatWeb/Nikto JSONs are batch-imported together by `data/UnifiedSecurityImporter.py --dir <folder>`:
-- Phase 4 files are imported first, updating both historical `hosts` snapshots (for port drift/delta tracking) and the deduplicated `assets` table (`ip`, `subnet`, `mac`, `vendor`, `os`, `os_cpe`, `first_seen`, `last_seen`).
+Phase 4/5 XMLs, Phase 6 WhatWeb/Nikto JSONs, and optional Nuclei JSONLs are batch-imported together by `data/UnifiedSecurityImporter.py --dir <folder>`:
+- Phase 4 files are imported first, updating both historical `hosts` snapshots (for port drift/delta tracking) and the deduplicated `assets` table (`ip`, `subnet`, `mac`, `vendor`, `os`, `os_cpe` from top `<osmatch>` with `accuracy >= 95%`, `first_seen`, `last_seen`). `<hostscript>` SMB outputs (`smb-os-discovery`, `smb-protocols`, `smb-security-mode`) attach cleanly to port `445`/`139`.
 - Phase 5 NSE XMLs are **merged** directly onto the matching Phase 4 host/port records (enriching `script_results`, `http_title`, `ssl_common_name`, `ssl_issuer`, and the FTS5 `v_search` index) without creating duplicate `Unknown`-OS host entries.
 - Phase 6 WhatWeb JSONs populate `whatweb_results` and normalized `whatweb_technologies`; Nikto JSONs populate `nikto_results` (supporting both Nikto 2.1 array and 2.5 dict JSON formats) with deduplication and FTS5 enrichment.
+- Post-import passive enrichers (`data/cve_enricher.py`, `data/eol_enricher.py`, and shared `data/intel_extractors.py`) combine Nmap CPEs, HTTP/SMB NSE scripts, WhatWeb `plugins_json`, and Nuclei outputs against NIST NVD (`&isVulnerable`), CISA KEV, and `endoflife.date` for the 7-dashboard Grafana suite. See root [../../theory.md](../../theory.md) for full end-to-end architecture and invariants.
 
 ---
 
 ## 5. Verification & Unit Tests
 
-Run offline unit tests (21 scanner tests + 3 importer tests) covering all parsers (including `Timestamp:`-prefixed Masscan `-oG` output), privilege-aware engine resolution, RFC1918 guards, DNS zone pruning, Phase 1 unioning, `--firewall-friendly` host-discovery-first pacing, batched Phase 5 NSE, Phase 6 WhatWeb/Nikto command generation, and live progress parsers:
+Run offline unit tests (25 scanner tests + 14 data/enricher tests) covering all parsers (including `Timestamp:`-prefixed Masscan `-oG` output), privilege-aware engine resolution, RFC1918 guards, DNS zone pruning, Phase 1 unioning, `--firewall-friendly` host-discovery-first pacing & Reject-storm filtering, batched Phase 5 NSE, Phase 6 WhatWeb/Nikto command generation, live progress parsers, multi-source intelligence extraction, and false-positive suppression:
 
 ```bash
 python3 -m unittest discover -s Scanning/Organic -p 'test_*.py' -v

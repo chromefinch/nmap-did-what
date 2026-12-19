@@ -219,19 +219,24 @@ Comparison on a **`/8` (65,536 `/24`s = 16.6M IPs)** at default `--dns-rate 200`
 
 ---
 
-## 4. Importing Results into SQLite & Grafana
+## 4. Importing Results, Enriching CVEs / EOL & Viewing Grafana
 
-After a scan completes (or even mid-campaign on already-finished subnets), batch-import all Phase 4/5 Nmap XMLs and Phase 6 WhatWeb/Nikto JSONs in a single transaction:
+After a scan completes (or even mid-campaign on already-finished subnets), batch-import all Phase 4/5 Nmap XMLs and Phase 6 WhatWeb/Nikto JSONs, run the zero-extra-packet CVE/KEV + `endoflife.date` enrichers, and launch Grafana:
 
 ```bash
 cd ../../data
 python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
 
+# Enrich discovered services, HTTP/SMB NSE, WhatWeb & Nuclei versions (cached in SQLite)
+# Optional: export NVD_API_KEY="your-free-key" for 10x faster first-time NVD queries
+python3 cve_enricher.py --db nmap_results.db --services-only --min-cvss 4.0
+python3 eol_enricher.py --db nmap_results.db
+
 cd ../grafana-docker
 docker compose up -d
 ```
 
-Open **`http://127.0.0.1:3000`** (`admin` / `admin`) and view **Network Asset Inventory & Web Stack (Nmap + WhatWeb + Nikto)**.
+Open **`http://127.0.0.1:3000`** (`admin` / `admin`) to browse all **7 auto-provisioned dashboards** (Asset Inventory & Drift, Security Posture & Quick Wins, Web Attack Surface, Host Deep-Dive, Exposed Management/RTSP/VoIP/Printers, CVE & CISA KEV, and Software & OS End-of-Life). See [../../data/QuickStart.md](../../data/QuickStart.md) for offline/air-gapped enrichment and cron recipes.
 
 ---
 

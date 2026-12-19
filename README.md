@@ -14,7 +14,7 @@
 The toolkit consists of three integrated components:
 
 1. **Fast Organic Scanner (`Scanning/Organic/`)** — Rips through dead/inaccessible subnets across large RFC1918 networks (up to `/8`) or preset VLAN lists using zone-pruned reverse DNS + **Masscan** / **Nmap** active discovery (with RST-aware edge fallback), then prioritizes **accuracy over speed** on confirmed-live subnets using adaptive **Nmap** (`--max-retries 2`, with optional `masscan`/`rustscan` opt-in), deep service/OS fingerprinting, batched per-host NSE enumeration, optional Phase 6 **WhatWeb** + **Nikto** web checks (`--web-enum`), and live terminal progress bars/heartbeats across every stage.
-2. **SQLite Asset Importer (`data/UnifiedSecurityImporter.py`)** — Single-transaction batch importer (`--dir`) that loads Nmap Phase 4 & Phase 5 XMLs plus Phase 6 WhatWeb & Nikto JSONs into SQLite, maintaining a deduplicated `assets` inventory (IP, subnet, hostname, MAC, vendor, OS, CPEs, first/last seen), normalized web technology fingerprints, historical port-state drift (`newly_opened`, `open -> closed`), and full-text search (FTS5).
+2. **SQLite Asset Importer & Passive Enrichers (`data/`)** — Single-transaction batch importer (`UnifiedSecurityImporter.py --dir`) that loads Nmap Phase 4/5 XMLs (including `<hostscript>` SMB outputs and `>= 95%`-confidence OS CPEs), Phase 6 WhatWeb/Nikto JSONs, and optional Nuclei JSONLs into SQLite, maintaining a deduplicated `assets` inventory, port-state drift (`newly_opened`, `open -> closed`), and FTS5 search. Zero-dependency enrichers (`cve_enricher.py`, `eol_enricher.py`, `intel_extractors.py`) extract high-precision versions across Nmap CPEs, HTTP/SMB NSE scripts, WhatWeb `plugins_json`, and Nuclei findings while suppressing known false positives (e.g., Proxmox `pve-api-daemon/3.0`, ambiguous OS guesses, and NVD Rejected/Disputed or non-vulnerable platform CVEs).
 3. **Auto-Provisioned 7-Dashboard Grafana Suite (`grafana-docker/`)** — Docker Compose stack pre-wired with the SQLite datasource (`uid: sqlite-nmap`) and 7 cross-linked, Security Onion / Wazuh-inspired dashboards:
    - **1. Asset Inventory & Drift Overview** (`UnifiedSecurityDashboard.json`) — Live deduplicated device inventory, subnet/OS/MAC-OUI breakdowns, open services & CPEs, and port-state drift deltas.
    - **2. Security Posture & Quick-Win Remediations** (`QuickWinsSecurityPosture.json`) — Prioritized `CRITICAL`/`HIGH`/`MEDIUM`/`LOW` quick-win remediation queue (cleartext protocols, SMBv1/signing, weak TLS/self-signed certs, anonymous/open access, exposed DBs, SSH password/cipher hardening, Nikto findings, and EOL software), grouped highest-leverage fixes, riskiest hosts, and per-VLAN risk scorecard.
@@ -31,8 +31,9 @@ The toolkit consists of three integrated components:
 - **`Scanning/Organic/VibeScan.py`** — 6-phase inventory scanner defaulting to adaptive Nmap for zero dropped ports on live subnets (with `--firewall-friendly` OPNsense-safe mode, opt-in `masscan`/`rustscan` Phase 3 acceleration, unprivileged fallbacks, per-host batched Phase 5 NSE, and optional Phase 6 WhatWeb/Nikto).
 - **`Scanning/Organic/QuickStart.md`** & **`Theory.md`** — Scanning usage guide and theory reference.
 - **`data/UnifiedSecurityImporter.py`** — Batch XML/JSON-to-SQLite importer (`--dir`, `--nmap`, `--init`, plus `--whatweb` / `--nikto` / `--nuclei`).
-- **`data/cve_enricher.py`** — Offline-friendly CPE 2.2→2.3 enrichment against **NIST NVD API v2.0** (or local NVD JSON feeds) + **CISA KEV** catalog with SQLite caching.
-- **`data/eol_enricher.py`** — Offline-friendly **endoflife.date** End-of-Life lifecycle enrichment for discovered OSes, services, and WhatWeb technologies.
+- **`data/intel_extractors.py`** — Shared false-positive filters (bogus `pve-api-daemon/3.0`, broad major-only CPEs, ambiguous OS guesses) and multi-source version extractors (HTTP/SMB NSE, WhatWeb `plugins_json`, Nuclei).
+- **`data/cve_enricher.py`** — Offline-friendly multi-source CPE 2.2→2.3 enrichment against **NIST NVD API v2.0 (`&isVulnerable`)** (or local NVD JSON feeds) + **CISA KEV** catalog + Nuclei-verified CVEs with SQLite caching (`--services-only` supported).
+- **`data/eol_enricher.py`** — Offline-friendly **endoflife.date** End-of-Life lifecycle enrichment across Nmap CPEs, HTTP/SMB NSE, WhatWeb, and Nuclei detections.
 - **`data/QuickStart.md`** & **`data/xml_Import_Unified.sh`** — Data pipeline recipes and shell import wrapper.
 - **`grafana-docker/docker-compose.yml`** — Grafana OSS container with `frser-sqlite-datasource` plugin and auto-provisioned datasource/dashboards.
 - **`grafana-docker/dashboards/`** — Auto-provisioned 7-dashboard suite (`UnifiedSecurityDashboard.json`, `QuickWinsSecurityPosture.json`, `WebAttackSurfaceDashboard.json`, `HostDeepDiveDashboard.json`, `ExposedManagementDashboard.json`, `CveKevDashboard.json`, `EndOfLifeDashboard.json`); legacy dashboards archived under `grafana-docker/dashboards-archive/`.
@@ -80,11 +81,12 @@ sudo python3 organicScan.py -s 10.0.0.0/8 --dns-mode zone-prune --scan-rate 3000
 cd data
 python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
 
-# Enrich discovered Nmap CPEs with NIST NVD CVEs + CISA KEV (cached locally in SQLite!)
+# Enrich discovered services/HTTP/WhatWeb/Nuclei versions with NIST NVD CVEs + CISA KEV (cached in SQLite)
 # Optional: export NVD_API_KEY="your-free-key" for 10x faster NVD lookups
-python3 cve_enricher.py --db nmap_results.db
+# Tip: add --services-only --min-cvss 4.0 for highest signal-to-noise (skips OS-fingerprint CPEs)
+python3 cve_enricher.py --db nmap_results.db --services-only --min-cvss 4.0
 
-# Enrich discovered OSes, services & WhatWeb stacks with endoflife.date EOL status (free, no API key)
+# Enrich discovered OSes, services, HTTP/SMB NSE, WhatWeb & Nuclei stacks with endoflife.date EOL status (free, no API key)
 python3 eol_enricher.py --db nmap_results.db
 
 # Re-run completely offline using cached SQLite mappings
