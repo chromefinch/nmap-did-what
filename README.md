@@ -27,7 +27,7 @@ The toolkit consists of three integrated components:
 ### Repository Layout
 
 - **`theory.md`** — End-to-end architecture, component contracts, tested invariants, and contributing guide.
-- **`Scanning/Organic/organicScan.py`** — Cross-platform (Linux & macOS) subnet discovery & pruning front-end (RFC1918 safety guard, `zone-prune` DNS, pluggable `masscan`/`nmap`/`socket` discovery, optional `--ttl` route inference, `--discover-only`).
+- **`Scanning/Organic/organicScan.py`** — Kali Linux subnet discovery & pruning front-end (RFC1918 safety guard, `zone-prune` DNS, pluggable `masscan`/`nmap`/`socket` discovery, optional `--ttl` route inference, `--discover-only`).
 - **`Scanning/Organic/VibeScan.py`** — 6-phase inventory scanner defaulting to adaptive Nmap for zero dropped ports on live subnets (with `--firewall-friendly` OPNsense-safe mode, opt-in `masscan`/`rustscan` Phase 3 acceleration, unprivileged fallbacks, per-host batched Phase 5 NSE, and optional Phase 6 WhatWeb/Nikto).
 - **`Scanning/Organic/QuickStart.md`** & **`Theory.md`** — Scanning usage guide and theory reference.
 - **`data/UnifiedSecurityImporter.py`** — Batch XML/JSON-to-SQLite importer (`--dir`, `--nmap`, `--init`, plus `--whatweb` / `--nikto` / `--nuclei`) with automatic Nuclei-first device classification.
@@ -58,18 +58,19 @@ The toolkit consists of three integrated components:
 
 ## Quick Start
 
-### 1. Prerequisites
+### 1. Prerequisites (Kali Linux)
 
-- **Python 3** and **Nmap** (`brew install nmap` on macOS, `apt install nmap` on Debian/Ubuntu)
-- **Docker** & **Docker Compose** (for Grafana)
-- **Optional speed accelerators (recommended):**
-  - **Masscan** (fastest `/8`–`/16` discovery & all-port sweeps with `sudo`): `brew install masscan` / `sudo apt install masscan`
-  - **RustScan** (fast unprivileged all-port sweeps): `brew install rustscan`
-  - **WhatWeb, Nikto & Nuclei** (optional Phase 6 web checks via `--web-enum` or `--whatweb`/`--nikto`/`--nuclei`): `brew install nikto nuclei` on macOS (missing `whatweb` is skipped gracefully) / `sudo apt install whatweb nikto` + ProjectDiscovery `nuclei` on Debian/Ubuntu
+- **Python 3**, **Nmap**, **Masscan**, **Nuclei**, **WhatWeb**, **tmux**, **Exploit-DB** (`searchsploit`), and **Docker**:
+  ```bash
+  sudo apt update && sudo apt install -y \
+    nmap masscan whatweb nuclei nikto tmux exploitdb python3-dnspython \
+    docker.io docker-compose-plugin
+  sudo searchsploit -u
+  nuclei -ut
+  ```
+- **Optional accelerators:**
+  - **RustScan** (default Phase 3 all-port scanner when `--firewall-friendly` is not set): install via `sudo apt install rustscan` (or Kali/GitHub `.deb` release)
   - **Praetorian `fingerprintx`** (optional Phase 6d headless/non-web service fingerprinting via `--fingerprintx`): `go install github.com/praetorian-inc/fingerprintx/cmd/fingerprintx@latest` (or GitHub release binary)
-  - **tmux** (optional, for `--phase6-tmux` non-blocking Phase 6 worker windows): `brew install tmux` / `sudo apt install tmux`
-  - **Exploit-DB / `searchsploit`** (optional local offline exploit index): `brew install exploitdb` / `sudo apt install exploitdb` (auto-cached from Exploit-DB GitLab CSV if not installed locally)
-  - **dnspython** (faster zone-pruned DNS): `pip install dnspython`
 
 ### 2. Discover & Scan Private Subnets
 

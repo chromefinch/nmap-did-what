@@ -1,6 +1,6 @@
 # organicScan.py — Quick Start Guide
 
-`organicScan.py` is a fast, cross-platform (Linux & macOS) discovery front-end for `VibeScan.py`. It narrows large private supernets (up to `/8`) or preset VLAN lists down to live `/24`s **before** deep Nmap scanning runs, so dead subnets never waste scan time or firewall states.
+`organicScan.py` is a fast Kali Linux discovery front-end for `VibeScan.py`. It narrows large private supernets (up to `/8`) or preset VLAN lists down to live `/24`s **before** deep Nmap scanning runs, so dead subnets never waste scan time or firewall states.
 
 It supports two modes:
 
@@ -31,28 +31,33 @@ Each phase narrows the target set for the next so dead IPs and closed ports neve
 
 ---
 
-## 1. Requirements
+## 1. Requirements (Kali Linux)
 
-- **Python 3**
-- **`nmap`** on `PATH` (required)
-- **Optional discovery & port accelerators:**
-  - **`masscan`** (best for ripping through dead `/24`s with `sudo`/root):
-    - macOS: `brew install masscan`
-    - Debian/Ubuntu: `sudo apt install masscan`
-  - **`rustscan`** (opt-in unprivileged Phase 3 port scanner):
-    - macOS: `brew install rustscan`
-- **Optional Phase 6 web tools (enabled with `--web-enum`, `--whatweb`, or `--nikto`):**
-  - macOS: `brew install nikto` *(if `whatweb` isn't installed on macOS, `--web-enum` gracefully skips WhatWeb with a single notice and still runs Nikto)*
-  - Debian/Ubuntu: `sudo apt install whatweb nikto`
+Install core & optional tools on Kali Linux:
+
+```bash
+sudo apt update && sudo apt install -y \
+  nmap masscan whatweb nuclei nikto tmux python3-dnspython
+nuclei -ut
+```
+
+- **Required:** Python 3 and `nmap` on `PATH`.
+- **Discovery & port accelerators:**
+  - **`masscan`** — used across the board for fast Phase 0 subnet discovery with `sudo`/root (`sudo apt install masscan`).
+  - **`rustscan`** — default Phase 3 port scanner when `--firewall-friendly` is not set (install via `sudo apt install rustscan` or GitHub `.deb` release; gracefully falls back to `nmap` if absent).
+- **Phase 6 web & headless tools:**
+  - **`nuclei` + `whatweb`** — enabled via `--web-enum` (auto-breaks out into detached `tmux` windows right after Phase 4; any missing binary is skipped gracefully).
+  - **`fingerprintx`** — optional Phase 6d headless/non-web protocol fingerprinter (`go install github.com/praetorian-inc/fingerprintx/cmd/fingerprintx@latest`).
+  - **`nikto`** — optional legacy Phase 6b (`--nikto`).
 - **Optional Python extras:**
-  - `dnspython` (`pip install dnspython`) — faster rate-limited DNS & `NXDOMAIN` zone pruning (falls back to `dig` if absent).
+  - `python3-dnspython` — faster rate-limited DNS & `NXDOMAIN` zone pruning (falls back to `dig` if absent).
   - Terminal colors work natively via ANSI escape codes (`colorama` is not required).
 
 Check your setup:
 
 ```bash
 python3 -c "import organicScan; print('OK')"
-which nmap masscan rustscan nikto whatweb
+which nmap masscan rustscan nuclei whatweb fingerprintx tmux
 ```
 
 ---

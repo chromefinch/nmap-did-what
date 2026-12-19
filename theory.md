@@ -83,7 +83,7 @@ nmap-did-what/
 ### 3.1 Subnet Discovery & Organic Spread (`Scanning/Organic/organicScan.py`)
 - **Responsibility**: Discover and classify live RFC1918 `/24` subnets before deep scanning begins, eliminating wasted scan hours on dead/unrouted space.
 - **Two Modes**:
-  - **Organic mode** (default / `-s <CIDR>`): Auto-detects local IP, `/24`, gateway, and DNS servers (Linux `ip`/`/etc/resolv.conf`, macOS `route`/`ifconfig`/`scutil`, Windows `ipconfig`), infers supernet scope, and radiates outward from local subnet using DNS + active probes + optional `--ttl` hop inference.
+  - **Organic mode** (default / `-s <CIDR>`): Auto-detects local IP, `/24`, gateway, and DNS servers (Linux `ip` & `/etc/resolv.conf`), infers supernet scope, and radiates outward from local subnet using DNS + active probes + optional `--ttl` hop inference.
   - **List mode** (`-L <file>`): Reads user-supplied CIDR/VLAN lists, drops IPv6/malformed/non-RFC1918 entries (unless `--allow-public`), expands larger blocks into `/24`s, and verifies reachability.
 - **Pluggable Discovery Engines** (`--discovery-engine {auto,masscan,nmap,socket}`):
   - `masscan` (default across the board when `root`): Full-scope multi-port SYN sweep (`--retries 1 --wait 5`) followed by an RST-aware `nmap -sn` edge check on remaining `/24`s (catches firewalled hosts that return `RST` instead of `SYN-ACK`).
@@ -132,7 +132,7 @@ nmap-did-what/
   - Converts CPE 2.2 → CPE 2.3 (splitting OpenSSH `9.6p1` → `9.6:p1`), drops versionless/broad/bogus/ambiguous-OS CPEs, and drops NVD `Rejected`/`Disputed` CVEs by default.
   - Queries **OSV.dev / GHSA** (`POST api.osv.dev/v1/query`, free/no key, 7-day SQLite cache) for modern OSS/web stacks (`Grafana`, `WordPress`, `jQuery`, `Bootstrap`, `Docker`, `Kubernetes`, `Nextcloud`, `Python`, `Node.js`, `OpenSSL`, `nginx`, `PHP`).
   - Streams **FIRST.org EPSS** (`epss_scores-current.csv.gz`, 24h cache) line-by-line and stores scores *only* for CVEs present in SQLite (zero DB bloat).
-  - Cross-references **local Exploit-DB / `searchsploit`** (`files_exploits.csv`, auto-detecting Homebrew/Linux paths or caching from GitLab) to set `has_public_exploit`, `edb_ids`, `exploit_type` (`remote > webapps > local > dos`), and `exploit_verified`—automatically elevating verified remote/webapp exploits, CISA KEVs, and High EPSS (`>= 50%`) CVEs into Dashboard #2 Quick Wins as `CRITICAL`.
+  - Cross-references **local Exploit-DB / `searchsploit`** (`files_exploits.csv`, auto-detecting Kali/Linux `/usr/share/exploitdb/files_exploits.csv` or caching from GitLab) to set `has_public_exploit`, `edb_ids`, `exploit_type` (`remote > webapps > local > dos`), and `exploit_verified`—automatically elevating verified remote/webapp exploits, CISA KEVs, and High EPSS (`>= 50%`) CVEs into Dashboard #2 Quick Wins as `CRITICAL`.
   - Supports full air-gapped `--offline` execution (`--kev-file`, `--local-nvd-json`, `--epss-file`, `--local-osv-json`, `--exploitdb-csv`).
 
 ### 3.5 End-of-Life Lifecycle Enricher (`data/eol_enricher.py`)
@@ -161,7 +161,7 @@ nmap-did-what/
 
 ## 4. Tested Platforms & Critical Invariants (DO NOT VIOLATE)
 
-Tested on **macOS (Apple Silicon, Python 3.15, Homebrew `nmap`/`masscan`/`rustscan`/`nikto`)** and **Ubuntu Linux (`UbuntuSRV`) behind an OPNsense stateful firewall**. Never violate these hard-won invariants:
+Tested on **Kali / Ubuntu Linux behind an OPNsense stateful firewall**. Never violate these hard-won invariants:
 
 1. **Masscan `-oG` Prefix Invariant**:
    Real Masscan grepable output prefixes every hit line with `Timestamp: <epoch>\tHost: <ip> ...`. Regexes MUST match `\bHost:` (never `^Host:`), or every single Masscan discovery/port hit will be silently dropped.
@@ -175,7 +175,7 @@ Tested on **macOS (Apple Silicon, Python 3.15, Homebrew `nmap`/`masscan`/`rustsc
    - **Do not** strip scripts out of Phase 4 `-A` or prune Phase 5 NSE categories unless explicitly requested; accuracy and full NSE fidelity take precedence.
 4. **Strict Tuple Types & Cross-Platform Socket Invariant**:
    - `socket.connect_ex` requires `(str, int)`. Always cast IPs via `str(ip)` (never raw `IPv4Address`) and ports via `int(p)` (never string tokens from `shlex`).
-   - Always check `errno.ECONNREFUSED` via Python's `errno` module (never hardcode `111` or `61`; macOS is `61`, Linux is `111`, Windows is `10061`).
+   - Always check `errno.ECONNREFUSED` via Python's `errno` module rather than hardcoding a numeric errno value.
 5. **Subprocess Output, CWD & Clean Cancellation Invariant**:
    - Always `mkdir(parents=True, exist_ok=True)` on output directories before passing `cwd=` to `subprocess.Popen` (missing `./results` crashes Nmap with `FileNotFoundError`).
    - Use binary unbuffered `os.read()` in `run_command_live()` so Nmap/Masscan carriage-return (`\r`) progress updates flush live without blocking.
@@ -230,7 +230,7 @@ docker compose up -d
 ## 6. Roadmap
 
 ### Phase 1 — Implemented `[x]`
-- [x] Cross-platform (Linux & macOS) `organicScan.py` with RFC1918 guard, `zone-prune` DNS, pluggable Masscan/Nmap/Socket discovery, and live terminal progress bars.
+- [x] Kali Linux `organicScan.py` with RFC1918 guard, `zone-prune` DNS, pluggable Masscan/Nmap/Socket discovery, and live terminal progress bars.
 - [x] Accuracy-first 6-phase `VibeScan.py` with `--firewall-friendly` mode, OPNsense Reject-storm filtering (`parse_xml_live_hosts_smart`), opt-in Masscan/RustScan Phase 3, batched per-host Phase 5 NSE, and optional Phase 6 WhatWeb + Nikto.
 - [x] `UnifiedSecurityImporter.py` with deduplicated `assets` table, safe Phase 4 + Phase 5 merging, port-drift tracking, WhatWeb/Nikto normalization, recursive `--dir` batch import, legacy DB migration, and FTS5 search.
 - [x] Offline-capable `cve_enricher.py` (CPE 2.2→2.3, NIST NVD API v2.0 + local `.json`/`.json.gz` feeds + CISA KEV + ransomware flags).

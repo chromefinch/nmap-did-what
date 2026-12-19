@@ -51,7 +51,7 @@ python3 eol_enricher.py --db nmap_results.db
 cd ../grafana-docker && docker compose up -d
 ```
 
-> **macOS / Ubuntu note:** Everything above works identically—install `exploitdb` via `brew install exploitdb` (macOS) or `sudo apt install exploitdb` (Debian/Ubuntu), or omit `--exploitdb-csv ... --offline` to let `exploitdb_enricher.py` auto-detect local paths or cache the official Exploit-DB CSV automatically.
+> **Debian / Ubuntu note:** Everything above works identically on Debian/Ubuntu—install `exploitdb` via `sudo apt install exploitdb`, or omit `--exploitdb-csv ... --offline` to let `exploitdb_enricher.py` auto-detect `/usr/share/exploitdb/files_exploits.csv` or cache the official Exploit-DB CSV automatically.
 
 Open **`http://127.0.0.1:3000`** (`admin` / `admin`) — you'll land directly on **1. Asset Inventory & Drift Overview**, with top-bar links to all 7 dashboards.
 
@@ -112,7 +112,7 @@ python3 cve_enricher.py --db nmap_results.db --services-only --min-cvss 4.0
 # Refresh cached CPEs after upgrading to `&isVulnerable` + Disputed filtering
 python3 cve_enricher.py --db nmap_results.db --refresh-cpes
 
-# Run standalone local Exploit-DB / searchsploit cross-reference (auto-detects Homebrew/Linux CSV)
+# Run standalone local Exploit-DB / searchsploit cross-reference (auto-detects /usr/share/exploitdb/files_exploits.csv)
 python3 exploitdb_enricher.py --db nmap_results.db
 
 # Air-gapped run with local KEV + NVD + EPSS + OSV + Exploit-DB files

@@ -2,12 +2,12 @@
 
 This directory implements a two-layer, open-source network inventory pipeline:
 
-1. **`organicScan.py`** — fast, cross-platform (Linux & macOS) subnet discovery and pruning front-end. It narrows large RFC1918 supernets (up to `/8`) or preset subnet lists down to confirmed live `/24`s before handing them off.
+1. **`organicScan.py`** — fast Kali Linux subnet discovery and pruning front-end. It narrows large RFC1918 supernets (up to `/8`) or preset subnet lists down to confirmed live `/24`s before handing them off.
 2. **`VibeScan.py`** — a 6-phase, memory-bounded reconnaissance and inventory pipeline backed by `nmap`, with optional `masscan` or `rustscan` acceleration for Phase 3 all-port discovery, per-host batched Phase 5 NSE enumeration, and optional Phase 6 WhatWeb/Nikto web checks.
 
 ```
 organicScan.py (Prune dead space first)
-  Local context (Linux ip / macOS route+ifconfig+scutil)
+  Local context (Linux ip + /etc/resolv.conf)
      │
      ├─► DNS discovery (optional, organic mode)
      │      └─ zone-prune SOA check skips NXDOMAIN /24s (up to 254x fewer queries)
@@ -46,7 +46,7 @@ A naive `/8` reverse-DNS sweep issues ~16.6M PTR queries (nearly a day at 200 qu
 |---|---|---|---|
 | `masscan` | 1st (requires `masscan` + root) | Collapses candidate `/24`s via `ipaddress.collapse_addresses()`, sweeps **all** IPs on `--gw-ports` + ICMP `--ping` at `--scan-rate` (`--retries 1 --wait 5`), then runs an RST-aware `nmap -sn` edge fallback on remaining Cold `/24`s. | Rips through dead `/24`s 33% faster while double-checking every Cold `/24` via Nmap RST fallback. |
 | `nmap` | 2nd (when unprivileged or no `masscan`) | Runs `nmap -sn -n --max-retries 1 --min-rate <rate>` with `-PS<ports>` (plus `-PE -PA<ports>` when root) against `/24` edge IPs (`.1–.4`, `.253–.254`). | Catches SYN-ACK, TCP `RST`, and ICMP in a single sweep; works cleanly without root. |
-| `socket` | Fallback | Multi-threaded Python `connect_ex` probe against edge IPs checking `0` (SYN-ACK) and `errno.ECONNREFUSED` (cross-platform Linux/macOS/Windows `RST`). | Zero external binary dependencies. |
+| `socket` | Fallback | Multi-threaded Python `connect_ex` probe against edge IPs checking `0` (SYN-ACK) and `errno.ECONNREFUSED` (`RST`). | Zero external binary dependencies. |
 
 ### Classification & TTL Leftover Sweep
 Every candidate `/24` is classified into:
