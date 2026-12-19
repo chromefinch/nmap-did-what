@@ -18,26 +18,37 @@ This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatW
 
 ---
 
-## 2. Fast Deployment Workflow (4 Commands)
+## 2. Fast Deployment Workflow (Recommended Kali Linux Pipeline)
 
-From `/path/to/nmap-did-what/data`:
+Kali Linux already ships (or easily installs) `exploitdb` (`searchsploit`) at `/usr/share/exploitdb/files_exploits.csv`, making it ideal for running the full import + enrichment stack. From `/path/to/nmap-did-what/data`:
 
 ```bash
-# 1. Batch-import all Phase 4/5 XMLs and Phase 6 WhatWeb/Nikto JSONs (recursively!)
+# (One-time on Kali) Make sure local Exploit-DB index & Docker Compose are installed/up to date
+sudo apt update && sudo apt install -y exploitdb docker.io docker-compose-plugin
+sudo searchsploit -u
+
+# 1. Batch-import all Phase 4/5 XMLs and Phase 6 WhatWeb/Nikto/Nuclei outputs (recursively!)
 python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
 
-# 2. Enrich discovered Nmap CPEs with NIST NVD CVEs + CISA KEV (cached in SQLite)
-#    Optional: export NVD_API_KEY="your-free-nist-key" for 10x faster first-time queries
-python3 cve_enricher.py --db nmap_results.db
+# 2. Enrich discovered services/HTTP/WhatWeb/Nuclei versions with NIST NVD CVEs, OSV.dev, CISA KEV & FIRST.org EPSS
+#    Optional: export NVD_API_KEY="your-free-nist-key" for 10x faster first-time NVD queries
+#    (--services-only --min-cvss 4.0 skips noisy OS-fingerprint CPEs for high-signal results)
+python3 cve_enricher.py --db nmap_results.db --services-only --min-cvss 4.0
 
-# 3. Enrich discovered OSes, services & WhatWeb stacks with endoflife.date EOL status (free, no API key)
+# 3. Cross-reference CVEs against Kali's local Exploit-DB / searchsploit index (instant, 100% offline)
+#    (Auto-detects /usr/share/exploitdb/files_exploits.csv; also safe to re-run anytime after `searchsploit -u`)
+python3 exploitdb_enricher.py --db nmap_results.db --exploitdb-csv /usr/share/exploitdb/files_exploits.csv --offline
+
+# 4. Enrich discovered OSes, services, HTTP/SMB NSE, WhatWeb & Nuclei stacks with endoflife.date EOL status (free, no API key)
 python3 eol_enricher.py --db nmap_results.db
 
-# 4. Start (or refresh) Grafana
+# 5. Start (or refresh) Grafana
 cd ../grafana-docker && docker compose up -d
 ```
 
-Open **`http://127.0.0.1:3000`** — you'll land directly on **1. Asset Inventory & Drift Overview**, with top-bar links to all 7 dashboards.
+> **macOS / Ubuntu note:** Everything above works identically—install `exploitdb` via `brew install exploitdb` (macOS) or `sudo apt install exploitdb` (Debian/Ubuntu), or omit `--exploitdb-csv ... --offline` to let `exploitdb_enricher.py` auto-detect local paths or cache the official Exploit-DB CSV automatically.
+
+Open **`http://127.0.0.1:3000`** (`admin` / `admin`) — you'll land directly on **1. Asset Inventory & Drift Overview**, with top-bar links to all 7 dashboards.
 
 ---
 
