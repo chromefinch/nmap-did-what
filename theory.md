@@ -103,7 +103,7 @@ nmap-did-what/
   - **Phase 3 — Full TCP Port Discovery (`-p-`)**: Defaults to adaptive Nmap (`--max-retries 2`, `--defeat-rst-ratelimit`, `--initial-rtt-timeout 150ms`, `--max-rtt-timeout 400ms`, optional `--max-rate`/`--max-hostgroup`) for zero dropped ports on modern 1G LANs. Opt-in `--port-scanner masscan` (with per-host rate cap via `calc_safe_masscan_rate()`) or `--port-scanner rustscan` available for stateless/direct-L2 runs. Automatically falls back to `-sT` / `-sV -sC` when unprivileged.
   - **Phase 4 — Deep Service, OS & CPE Fingerprinting (`-A` / `-sV -sC`)**: Targets only discovered open ports per live host, producing `*_phase4_*.xml` with accurate OS matches, MAC/OUI vendor, service banners, and CPE 2.2 tags.
   - **Phase 5 — Targeted Service-Specific NSE Enumeration**: Batches all relevant security/inventory NSE scripts per host (e.g., `ssl-enum-ciphers`, `ssl-cert`, `ssh-auth-methods`, `ssh2-enum-algos`, `smb-protocols`, `smb-security-mode`, `smb-enum-shares`, `http-methods`, `http-headers`, `ftp-anon`, `mysql-empty-password`, `snmp-info`) into a single Nmap invocation per host (`*_phase5_NSE_*.xml`).
-  - **Phase 6 — Optional Web Enumeration (`--web-enum` / `--whatweb` / `--nikto` / `--nuclei`)**:
+  - **Phase 6 — Web & Headless Fingerprinting (ON by default: `--web-enum` + `--fingerprintx` in tmux; `--no-web-enum` / `--no-fingerprintx` to opt out; `--nikto` legacy opt-in)**:
     - **6a WhatWeb**: Passive-leaning (`--aggression 1`) tech stack fingerprinting (`*_phase6_whatweb_*.json`). Missing `whatweb` binary emits a single warning and skips gracefully.
     - **6b Nikto**: Bounded web hygiene checks (`-Tuning 123b -timeout 5 -maxtime 3m`, parallelized with `--nikto-workers`) outputting `*_phase6_nikto_*.json`.
     - **6c Nuclei**: Non-destructive tech/panel/misconfig/exposure checks (`-tags tech,panel,misconfig,exposure`, always excluding `-etags dos,fuzz,intrusive,brute-force`, `-no-interactsh` to prevent external OOB callbacks, `-rl 25`, `-jsonl`) outputting `*_phase6_nuclei_*.jsonl`. Missing `nuclei` binary warns once and skips gracefully.
@@ -209,10 +209,10 @@ python3 -m py_compile Scanning/Organic/organicScan.py Scanning/Organic/VibeScan.
 bash -n data/xml_Import_Unified.sh
 for f in grafana-docker/dashboards/*.json; do python3 -m json.tool "$f" > /dev/null; done
 
-# 3. Run an organic / VLAN-list scan (firewall-safe recommended behind OPNsense/pfSense)
+# 3. Run an organic / VLAN-list scan (Masscan subnet disco, RustScan Phase 3, Phase 6 Nuclei + WhatWeb + fingerprintx in tmux all on by default)
 cd Scanning/Organic
-sudo python3 organicScan.py -L my_home_subnets.txt --scan-title home_lab \
-  -o ./results --firewall-friendly --web-enum
+sudo python3 organicScan.py -L ~/lab_subnets.txt --scan-title lab_scan \
+  -o ~/results_$(date +%F)
 
 # 4. Ingest results into SQLite and run free offline-cached enrichers (CVE/KEV + EOL)
 cd ../../data

@@ -83,7 +83,8 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 | `-v` | `--verbose` | `False` | DEBUG-level logging. |
 | `-f` | `--force-overwrite` | `False` | Re-run phases even if output exists. |
 | — | `--smb-user` / `--smb-pass` / `--smb-domain` | `None` | Optional credentials for Phase 5 SMB/MSSQL NSE scripts. |
-| — | `--web-enum` | `False` | Opt-in Phase 6: run **Nuclei + WhatWeb** against discovered HTTP/HTTPS services (legacy `--nikto` is opt-in separately). |
+| — | `--web-enum` / `--no-web-enum` | `True` | Phase 6 (default ON): run **Nuclei + WhatWeb** against discovered HTTP/HTTPS services (gracefully skips missing binaries; legacy `--nikto` is opt-in separately). |
+| — | `--fingerprintx` / `--no-fingerprintx` | `True` | Phase 6d (default ON): run Praetorian `fingerprintx` on non-web/headless TCP ports (gracefully skips if not installed). |
 | — | `--whatweb` | `False` | Opt-in Phase 6a: run WhatWeb (`--aggression 1`) on HTTP/HTTPS services. |
 | — | `--nikto` | `False` | Opt-in legacy Phase 6b: run Nikto (`-Format json`) on HTTP/HTTPS services (not included in `--web-enum` due to SPA catch-all false positives). |
 | — | `--nikto-maxtime` | `"3m"` | Max Nikto duration per target URL. |
@@ -106,7 +107,7 @@ With `--ttl` (scope mode), Cold `/24`s (bounded by `--max-unknowns`) are traced 
 5. **Phase 5 — Batched targeted NSE (thread pool, `-j` workers):**
    - Streams Phase 4 XMLs with `ET.iterparse` (`elem.clear()` per host) and groups matched services **by IP**.
    - Runs **one** `nmap` invocation per host across all matched ports and deduplicated NSE scripts (`{title}_phase5_NSE_HOST_{ip}.xml`) rather than spawning a separate process per port.
-6. **Phase 6 — Web Fingerprinting & Checks (opt-in via `--web-enum`, `--whatweb`, `--nikto`, or `--nuclei`):**
+6. **Phase 6 — Web & Headless Fingerprinting (ON by default via `--web-enum` + `--fingerprintx`; pass `--no-web-enum` / `--no-fingerprintx` to skip, or `--nikto` for legacy opt-in):**
    - `extract_web_targets()` filters Phase 4 services strictly to HTTP/HTTPS services (skipping non-web TLS ports like `ssl/ldap`, `ssl/imap`, `ssl/smtp`).
    - **Phase 6a (WhatWeb):** `--aggression 1 --open-timeout 10 --read-timeout 15 --no-errors --log-json=<file>` -> `{title}_phase6_whatweb_HOST_{ip}_Port{port}.json`.
    - **Phase 6b (Nikto):** `-h <url> -Format json -output <file> -maxtime <3m> -timeout 5 -Tuning 123b -nointeractive` with capped concurrency (`--nikto-workers 4`) -> `{title}_phase6_nikto_HOST_{ip}_Port{port}.json`.

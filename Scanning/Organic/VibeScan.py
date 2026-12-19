@@ -2133,8 +2133,8 @@ def main():
     parser.add_argument("--smb-user", help="Username for SMB/MSSQL NSE scripts.")
     parser.add_argument("--smb-pass", help="Password for SMB/MSSQL NSE scripts.")
     parser.add_argument("--smb-domain", help="Domain for SMB/MSSQL NSE scripts.")
-    parser.add_argument("--web-enum", action="store_true",
-                        help="Phase 6: run Nuclei + WhatWeb (gracefully skips any missing binary) against discovered HTTP/HTTPS services. Add --nikto separately if legacy Nikto is also desired.")
+    parser.add_argument("--web-enum", action=argparse.BooleanOptionalAction, default=True,
+                        help="Phase 6: run Nuclei + WhatWeb (gracefully skips any missing binary) against discovered HTTP/HTTPS services (default: on; pass --no-web-enum to disable). Add --nikto separately if legacy Nikto is also desired.")
     parser.add_argument("--whatweb", action="store_true",
                         help="Phase 6a: run WhatWeb (aggression 1) against discovered HTTP/HTTPS services.")
     parser.add_argument("--nikto", action="store_true",
@@ -2155,8 +2155,8 @@ def main():
                         help="Max requests/sec per Nuclei worker (default 25; firewall-friendly).")
     parser.add_argument("--nuclei-workers", type=int, default=4,
                         help="Max concurrent Nuclei workers (default 4).")
-    parser.add_argument("--fingerprintx", action="store_true",
-                        help="Phase 6d: run Praetorian fingerprintx (--json) on non-web/headless open ports (SSH, SMB, RDP, DBs, MQTT, Modbus, IPMI, RTSP, etc.).")
+    parser.add_argument("--fingerprintx", action=argparse.BooleanOptionalAction, default=True,
+                        help="Phase 6d: run Praetorian fingerprintx (--json) on non-web/headless open ports (default: on, gracefully skipped if not installed; pass --no-fingerprintx to disable).")
     parser.add_argument("--fingerprintx-timeout", type=int, default=2000,
                         help="Per-target probe timeout in milliseconds for fingerprintx (default 2000).")
     parser.add_argument("--phase6-tmux", action=argparse.BooleanOptionalAction, default=True,

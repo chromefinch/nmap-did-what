@@ -1143,8 +1143,8 @@ def build_arg_parser():
                    help="Explicit override for Nmap --max-rtt-timeout across discovery and Phases 1/3/4 (e.g. 1200ms).")
     p.add_argument("--edge-octets", default=CLI_DEFAULT_EDGE_OCTETS,
                    help="Comma-separated last octets (1-254) probed per /24 during edge discovery (local gateway octet is also auto-included).")
-    p.add_argument("--web-enum", action="store_true",
-                   help="Phase 6: run Nuclei + WhatWeb (gracefully skips any missing binary) against discovered HTTP/HTTPS services. Add --nikto separately if legacy Nikto is desired.")
+    p.add_argument("--web-enum", action=argparse.BooleanOptionalAction, default=True,
+                   help="Phase 6: run Nuclei + WhatWeb (default: on; pass --no-web-enum to skip; gracefully skips any missing binary) against discovered HTTP/HTTPS services. Add --nikto separately if legacy Nikto is desired.")
     p.add_argument("--whatweb", action="store_true",
                    help="Phase 6a: run WhatWeb (aggression 1) against discovered HTTP/HTTPS services.")
     p.add_argument("--nikto", action="store_true",
@@ -1165,8 +1165,8 @@ def build_arg_parser():
                    help="Max requests/sec per Nuclei worker (default 25).")
     p.add_argument("--nuclei-workers", type=int, default=4,
                    help="Max concurrent Nuclei workers (default 4).")
-    p.add_argument("--fingerprintx", action="store_true",
-                   help="Phase 6d: run Praetorian fingerprintx (--json) on non-web/headless open ports (SSH, SMB, RDP, DBs, MQTT, Modbus, IPMI, RTSP, etc.).")
+    p.add_argument("--fingerprintx", action=argparse.BooleanOptionalAction, default=True,
+                   help="Phase 6d: run Praetorian fingerprintx (--json) on non-web/headless open ports (default: on; pass --no-fingerprintx to skip; gracefully skips if missing).")
     p.add_argument("--fingerprintx-timeout", type=int, default=2000,
                    help="Per-target probe timeout in ms for fingerprintx (default 2000).")
     p.add_argument("--phase6-tmux", action=argparse.BooleanOptionalAction, default=True,

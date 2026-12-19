@@ -509,8 +509,14 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
         self.assertEqual(args.nuclei_tags, "tech,panel")
         self.assertEqual(args.nuclei_rate_limit, 15)
         self.assertTrue(args.phase6_tmux)
-        args_inline = organicScan.build_arg_parser().parse_args(["--no-phase6-tmux"])
-        self.assertFalse(args_inline.phase6_tmux)
+        self.assertTrue(args.web_enum)
+        self.assertTrue(args.fingerprintx)
+        args_optout = organicScan.build_arg_parser().parse_args([
+            "--no-phase6-tmux", "--no-web-enum", "--no-fingerprintx",
+        ])
+        self.assertFalse(args_optout.phase6_tmux)
+        self.assertFalse(args_optout.web_enum)
+        self.assertFalse(args_optout.fingerprintx)
 
     def test_phase6c_nuclei_command_construction_and_safety_flags(self):
         recorded = []
