@@ -973,12 +973,66 @@ def extract_non_web_targets(services_list):
     return result
 
 
+def _sudo_user_home():
+    """Return the invoking SUDO_USER's home Path when running under sudo, else None."""
+    sudo_user = os.environ.get("SUDO_USER")
+    if not sudo_user or sudo_user == "root":
+        return None
+    try:
+        import pwd
+        return Path(pwd.getpwnam(sudo_user).pw_dir)
+    except Exception:
+        candidate = Path("/home") / sudo_user
+        return candidate if candidate.is_dir() else None
+
+
+def find_phase6_binary(tool_name):
+    """Resolve a Phase 6 tool binary even when sudo's secure_path strips Go/user bin dirs."""
+    found = shutil.which(tool_name)
+    if found:
+        return found
+
+    search_dirs = [
+        Path("/usr/local/bin"),
+        Path("/usr/bin"),
+        Path("/root/go/bin"),
+        Path("/root/.pdtm/go/bin"),
+        Path("/root/.local/bin"),
+        Path.home() / "go" / "bin",
+        Path.home() / ".pdtm" / "go" / "bin",
+        Path.home() / ".local" / "bin",
+    ]
+    sudo_home = _sudo_user_home()
+    if sudo_home:
+        search_dirs = [
+            sudo_home / "go" / "bin",
+            sudo_home / ".pdtm" / "go" / "bin",
+            sudo_home / ".local" / "bin",
+            sudo_home / "bin",
+        ] + search_dirs
+
+    seen = set()
+    for d in search_dirs:
+        key = str(d)
+        if key in seen:
+            continue
+        seen.add(key)
+        cand = d / tool_name
+        try:
+            if cand.is_file() and os.access(cand, os.X_OK):
+                return str(cand)
+        except OSError:
+            continue
+    return None
+
+
 def run_fingerprintx(
     host_target,
     output_dir_path,
     sanitized_scan_title_as_prefix,
     timeout_ms=2000,
     force_overwrite=False,
+    bin_path=None,
 ):
     """Run Praetorian `fingerprintx` (JSONL) against all non-web open ports on one host."""
     ip = host_target["ip"]
@@ -995,8 +1049,9 @@ def run_fingerprintx(
         out_file.unlink()
 
     list_file.write_text("\n".join(targets) + "\n", encoding="utf-8")
+    exe = bin_path or find_phase6_binary("fingerprintx") or "fingerprintx"
     cmd = [
-        "fingerprintx",
+        exe,
         "-l", str(list_file),
         "--json",
         "-t", str(max(200, int(timeout_ms))),
@@ -1013,7 +1068,7 @@ def run_fingerprintx(
         list_file.unlink(missing_ok=True)
 
 
-def run_whatweb(web_target, output_dir_path, sanitized_scan_title_as_prefix, force_overwrite=False):
+def run_whatweb(web_target, output_dir_path, sanitized_scan_title_as_prefix, force_overwrite=False, bin_path=None):
     """Run WhatWeb (aggression 1, gentle single-request fingerprinting) against one web target."""
     ip = web_target["ip"]
     port = web_target["port"]
@@ -1026,8 +1081,9 @@ def run_whatweb(web_target, output_dir_path, sanitized_scan_title_as_prefix, for
     if force_overwrite and out_file.exists():
         out_file.unlink()
 
+    exe = bin_path or find_phase6_binary("whatweb") or "whatweb"
     cmd = [
-        "whatweb",
+        exe,
         "--aggression", "1",
         "--open-timeout", "10",
         "--read-timeout", "15",
@@ -1044,7 +1100,7 @@ def run_whatweb(web_target, output_dir_path, sanitized_scan_title_as_prefix, for
         return url, "failed", str(exc)
 
 
-def run_nikto(web_target, output_dir_path, sanitized_scan_title_as_prefix, maxtime="3m", force_overwrite=False, tuning="123b"):
+def run_nikto(web_target, output_dir_path, sanitized_scan_title_as_prefix, maxtime="3m", force_overwrite=False, tuning="123b", bin_path=None):
     """Run Nikto web configuration checks against one web target with bounded maxtime & tuning.
     Default tuning '123b' covers Interesting Files (1), Misconfiguration (2), Info Disclosure (3),
     and Software Identification (b) — skipping noisy DoS/brute checks. Pass tuning='all' for everything."""
@@ -1059,8 +1115,9 @@ def run_nikto(web_target, output_dir_path, sanitized_scan_title_as_prefix, maxti
     if force_overwrite and out_file.exists():
         out_file.unlink()
 
+    exe = bin_path or find_phase6_binary("nikto") or "nikto"
     cmd = [
-        "nikto",
+        exe,
         "-h", url,
         "-Format", "json",
         "-output", str(out_file),
@@ -1088,6 +1145,7 @@ def run_nuclei(
     rate_limit=25,
     timeout=10,
     force_overwrite=False,
+    bin_path=None,
 ):
     """Run Nuclei (non-destructive tech/panel/misconfig/exposure templates, no OOB interactsh)
     against one web target, outputting JSONL for UnifiedSecurityImporter.py."""
@@ -1102,8 +1160,9 @@ def run_nuclei(
     if force_overwrite and out_file.exists():
         out_file.unlink()
 
+    exe = bin_path or find_phase6_binary("nuclei") or "nuclei"
     cmd = [
-        "nuclei",
+        exe,
         "-u", url,
         "-etags", "dos,fuzz,intrusive,brute-force",
         "-rl", str(max(1, int(rate_limit))),
@@ -1115,6 +1174,11 @@ def run_nuclei(
         "-no-color",
         "-no-interactsh",
     ]
+    # Under sudo, root often has no /root/nuclei-templates while SUDO_USER already ran `nuclei -ut`.
+    if is_root() and not (Path.home() / "nuclei-templates").is_dir():
+        sudo_home = _sudo_user_home()
+        if sudo_home and (sudo_home / "nuclei-templates").is_dir():
+            cmd.extend(["-t", str(sudo_home / "nuclei-templates")])
     if tags and str(tags).lower() != "all":
         cmd.extend(["-tags", str(tags)])
     if severity and str(severity).lower() != "all":
@@ -1175,6 +1239,7 @@ def _pane_is_idle(pane_pid):
 def wait_for_tmux_session(session, poll_interval=5, timeout=14400):
     """Wait until every window in `session` has finished its foreground worker (or session exits)."""
     deadline = time.time() + timeout
+    interactive_shells = {"sh", "bash", "zsh", "fish", "dash", "ksh"}
     while time.time() < deadline:
         if not _tmux_session_exists(session):
             return True
@@ -1182,20 +1247,34 @@ def wait_for_tmux_session(session, poll_interval=5, timeout=14400):
             tmux_cmd("list-windows", "-t", session, "-F", "#{window_index}"),
             capture_output=True, text=True, check=False,
         )
-        all_idle = True
+        all_done = True
         for line in windows.stdout.splitlines():
             widx = line.strip().split()[0] if line.strip() else ""
             if not widx:
                 continue
             ppid_res = subprocess.run(
-                tmux_cmd("list-panes", "-t", f"{session}:{widx}", "-F", "#{pane_pid}"),
+                tmux_cmd("list-panes", "-t", f"{session}:{widx}", "-F", "#{pane_dead} #{pane_pid} #{pane_current_command}"),
                 capture_output=True, text=True, check=False,
             )
-            pid_s = ppid_res.stdout.strip()
-            if pid_s.isdigit() and not _pane_is_idle(int(pid_s)):
-                all_idle = False
+            for pline in ppid_res.stdout.splitlines():
+                parts = pline.strip().split()
+                if not parts:
+                    continue
+                pane_dead = parts[0] == "1"
+                if pane_dead:
+                    continue
+                pid_s = parts[1] if len(parts) > 1 else ""
+                cmd_name = parts[2] if len(parts) > 2 else ""
+                if cmd_name not in interactive_shells:
+                    # Direct worker command is still running (pane_dead == 0)
+                    all_done = False
+                    break
+                if pid_s.isdigit() and not _pane_is_idle(int(pid_s)):
+                    all_done = False
+                    break
+            if not all_done:
                 break
-        if all_idle:
+        if all_done:
             return True
         time.sleep(poll_interval)
     return False
@@ -1237,6 +1316,7 @@ def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title,
     want_nikto = bool(getattr(cli_args, "nikto", False))
 
     active_tools = []
+    tool_bins = {}
     for flag, tool_name, warn_attr in (
         (want_nuclei, "nuclei", "_warned_missing_nuclei"),
         (want_whatweb, "whatweb", "_warned_missing_whatweb"),
@@ -1245,12 +1325,14 @@ def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title,
     ):
         if not flag:
             continue
-        if not shutil.which(tool_name):
+        resolved_bin = find_phase6_binary(tool_name)
+        if not resolved_bin:
             if not getattr(cli_args, warn_attr, False):
                 print_yellow(f"    [!] {tool_name} not found on PATH; skipping Phase 6 ({tool_name}).")
                 setattr(cli_args, warn_attr, True)
             continue
         active_tools.append(tool_name)
+        tool_bins[tool_name] = resolved_bin
 
     if not active_tools:
         return "none"
@@ -1261,7 +1343,7 @@ def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title,
     if done_sentinel.exists() and not getattr(cli_args, "_tmux_session_started", False):
         done_sentinel.unlink(missing_ok=True)
 
-    # Persist worker configuration atomically
+    # Persist worker configuration atomically (including pinned binary paths + caller PATH)
     cfg = {
         "scan_title": sanitized_scan_title,
         "output_dir": str(Path(main_output_dir_path).resolve()),
@@ -1275,6 +1357,8 @@ def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title,
         "nuclei_rate_limit": int(getattr(cli_args, "nuclei_rate_limit", 25)),
         "nuclei_workers": int(getattr(cli_args, "nuclei_workers", 4)),
         "fingerprintx_timeout": int(getattr(cli_args, "fingerprintx_timeout", 2000)),
+        "tool_bins": tool_bins,
+        "env_path": os.environ.get("PATH", ""),
     }
     cfg_tmp = queue_dir / "config.json.tmp"
     cfg_tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
@@ -1302,23 +1386,46 @@ def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title,
         vibescan_path = Path(__file__).resolve()
         py_exe = sys.executable or "python3"
 
-        for idx, tool_name in enumerate(active_tools):
-            worker_cmd = (
-                f"{shlex.quote(py_exe)} {shlex.quote(str(vibescan_path))} "
-                f"--phase6-worker {shlex.quote(tool_name)} "
-                f"--phase6-queue-dir {shlex.quote(str(queue_dir))}"
-            )
-            if idx == 0:
-                subprocess.run(tmux_cmd("new-session", "-d", "-s", session, "-n", tool_name), check=True)
-            else:
-                subprocess.run(tmux_cmd("new-window", "-t", f"{session}:", "-n", tool_name), check=True)
-            subprocess.run(tmux_cmd("send-keys", "-t", f"{session}:{tool_name}", worker_cmd, "Enter"), check=True)
+        try:
+            for idx, tool_name in enumerate(active_tools):
+                # Launch worker directly as the tmux pane command (no interactive zsh/send-keys race!)
+                worker_cmd = (
+                    f"{shlex.quote(py_exe)} -u {shlex.quote(str(vibescan_path))} "
+                    f"--phase6-worker {shlex.quote(tool_name)} "
+                    f"--phase6-queue-dir {shlex.quote(str(queue_dir))}"
+                )
+                if idx == 0:
+                    subprocess.run(
+                        tmux_cmd("new-session", "-d", "-s", session, "-n", tool_name, worker_cmd),
+                        check=True,
+                    )
+                    # Keep panes readable after completion or error so `tmux attach` always shows status
+                    subprocess.run(
+                        tmux_cmd("set-option", "-t", session, "remain-on-exit", "on"),
+                        capture_output=True, check=False,
+                    )
+                else:
+                    subprocess.run(
+                        tmux_cmd("new-window", "-t", f"{session}:", "-n", tool_name, worker_cmd),
+                        check=True,
+                    )
+        except Exception as exc:
+            print_yellow(f"    [!] Failed to launch Phase 6 tmux session '{session}' ({exc}); falling back to inline Phase 6.")
+            return None
+
+        if not _tmux_session_exists(session):
+            print_yellow(f"    [!] Phase 6 tmux session '{session}' exited immediately after launch; falling back to inline Phase 6.")
+            return None
 
         setattr(cli_args, "_tmux_session_started", True)
         print_green(f"    [+] Launched Phase 6 ({', '.join(active_tools)}) in detached tmux session '{session}'")
+        print_blue(f"    Worker logs : {queue_dir}/worker_<tool>.log")
         print_tmux_hints(session)
 
-    print_green(f"    [+] Queued {len(web_targets)} web URL(s) to tmux session '{session}' — continuing asset discovery immediately.")
+    print_green(
+        f"    [+] Queued {len(web_targets or [])} web URL(s), {len(non_web_targets or [])} headless host(s) "
+        f"to tmux session '{session}' — continuing asset discovery immediately."
+    )
     return session
 
 
@@ -1345,119 +1452,246 @@ def finalize_phase6_tmux(main_output_dir_path, sanitized_scan_title, wait=False)
 def run_phase6_queue_worker(tool_name, queue_dir):
     """Bounded-concurrency Phase 6 worker executed inside a detached tmux window."""
     global log
-    log = logging.getLogger(f"Phase6-{tool_name}")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
-
     qdir = Path(queue_dir).resolve()
-    cfg_path = qdir / "config.json"
-    # Wait briefly for config.json if worker started concurrently
-    for _ in range(30):
-        if cfg_path.is_file():
-            break
-        time.sleep(0.2)
-    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-    out_dir = Path(cfg["output_dir"]).resolve()
-    scan_title = cfg["scan_title"]
-    force_overwrite = bool(cfg.get("force_overwrite", False))
+    worker_log_path = qdir / f"worker_{tool_name}.log"
+    handlers = [logging.StreamHandler(sys.stdout)]
+    try:
+        qdir.mkdir(parents=True, exist_ok=True)
+        handlers.append(logging.FileHandler(worker_log_path, mode="a", encoding="utf-8"))
+    except OSError:
+        pass
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        handlers=handlers,
+        force=True,
+    )
+    log = logging.getLogger(f"Phase6-{tool_name}")
 
-    if tool_name == "whatweb":
-        max_workers = max(1, min(int(cfg.get("parallel_scans", 20)), 8))
-    elif tool_name == "nikto":
-        max_workers = max(1, int(cfg.get("nikto_workers", 4)))
-    elif tool_name == "fingerprintx":
-        max_workers = max(1, min(int(cfg.get("parallel_scans", 20)), 8))
-    else:
-        max_workers = max(1, int(cfg.get("nuclei_workers", 4)))
+    def _emit(msg, printer=print):
+        printer(msg, flush=True) if printer is print else printer(msg)
+        try:
+            with open(worker_log_path, "a", encoding="utf-8") as lf:
+                lf.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n")
+        except OSError:
+            pass
 
-    print_blue(f"=== Phase 6 tmux worker: {tool_name} (workers={max_workers}, out={out_dir}) ===")
-    print_blue("    tmux shortcuts: Ctrl-b w (windows) | Ctrl-b n/p (next/prev) | Ctrl-b d (detach) | Ctrl-b [ (scroll, q exit)")
-    seen_targets = set()
-    counts = {"success": 0, "skipped_exists": 0, "empty": 0, "failed": 0}
-    in_flight = {}
-    done_sentinel = qdir / "DONE"
-    batch_glob = "fpx_batch_*.json" if tool_name == "fingerprintx" else "batch_*.json"
+    try:
+        cfg_path = qdir / "config.json"
+        # Wait briefly for config.json if worker started concurrently
+        for _ in range(30):
+            if cfg_path.is_file():
+                break
+            time.sleep(0.2)
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        out_dir = Path(cfg["output_dir"]).resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        scan_title = cfg["scan_title"]
+        force_overwrite = bool(cfg.get("force_overwrite", False))
 
-    def _run_one(wt):
+        # Restore caller PATH so tmux's server environment never loses Go/local binaries
+        caller_path = cfg.get("env_path") or ""
+        if caller_path:
+            cur_path = os.environ.get("PATH", "")
+            os.environ["PATH"] = f"{caller_path}:{cur_path}" if cur_path else caller_path
+
+        tool_bins = cfg.get("tool_bins") or {}
+        resolved_bin = tool_bins.get(tool_name) or find_phase6_binary(tool_name)
+
         if tool_name == "whatweb":
-            return run_whatweb(wt, out_dir, scan_title, force_overwrite=force_overwrite)
-        if tool_name == "fingerprintx":
-            return run_fingerprintx(
+            max_workers = max(1, min(int(cfg.get("parallel_scans", 20)), 8))
+        elif tool_name == "nikto":
+            max_workers = max(1, int(cfg.get("nikto_workers", 4)))
+        elif tool_name == "fingerprintx":
+            max_workers = max(1, min(int(cfg.get("parallel_scans", 20)), 8))
+        else:
+            max_workers = max(1, int(cfg.get("nuclei_workers", 4)))
+
+        _emit(f"=== Phase 6 tmux worker: {tool_name} (bin={resolved_bin or tool_name}, workers={max_workers}, out={out_dir}) ===", print_blue)
+        _emit("    tmux shortcuts: Ctrl-b w (windows) | Ctrl-b n/p (next/prev) | Ctrl-b d (detach) | Ctrl-b [ (scroll, q exit)", print_blue)
+        seen_targets = set()
+        counts = {"success": 0, "skipped_exists": 0, "empty": 0, "failed": 0}
+        in_flight = {}
+        done_sentinel = qdir / "DONE"
+        batch_glob = "fpx_batch_*.json" if tool_name == "fingerprintx" else "batch_*.json"
+
+        def _run_one(wt):
+            if tool_name == "whatweb":
+                return run_whatweb(wt, out_dir, scan_title, force_overwrite=force_overwrite, bin_path=resolved_bin)
+            if tool_name == "fingerprintx":
+                return run_fingerprintx(
+                    wt, out_dir, scan_title,
+                    timeout_ms=int(cfg.get("fingerprintx_timeout", 2000)),
+                    force_overwrite=force_overwrite,
+                    bin_path=resolved_bin,
+                )
+            if tool_name == "nikto":
+                return run_nikto(
+                    wt, out_dir, scan_title,
+                    maxtime=cfg.get("nikto_maxtime", "3m"),
+                    force_overwrite=force_overwrite,
+                    tuning=cfg.get("nikto_tuning", "123b"),
+                    bin_path=resolved_bin,
+                )
+            return run_nuclei(
                 wt, out_dir, scan_title,
-                timeout_ms=int(cfg.get("fingerprintx_timeout", 2000)),
+                tags=cfg.get("nuclei_tags", "tech,panel,misconfig,exposure,iot"),
+                severity=cfg.get("nuclei_severity", "info,low,medium,high,critical"),
+                rate_limit=int(cfg.get("nuclei_rate_limit", 25)),
                 force_overwrite=force_overwrite,
+                bin_path=resolved_bin,
             )
-        if tool_name == "nikto":
-            return run_nikto(
-                wt, out_dir, scan_title,
-                maxtime=cfg.get("nikto_maxtime", "3m"),
-                force_overwrite=force_overwrite,
-                tuning=cfg.get("nikto_tuning", "123b"),
-            )
-        return run_nuclei(
-            wt, out_dir, scan_title,
-            tags=cfg.get("nuclei_tags", "tech,panel,misconfig,exposure,iot"),
-            severity=cfg.get("nuclei_severity", "info,low,medium,high,critical"),
-            rate_limit=int(cfg.get("nuclei_rate_limit", 25)),
-            force_overwrite=force_overwrite,
-        )
 
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        while True:
-            # 1. Discover any new batch files dropped by main campaign
-            for bfile in sorted(qdir.glob(batch_glob)):
-                try:
-                    batch_targets = json.loads(bfile.read_text(encoding="utf-8"))
-                except Exception:
-                    continue
-                for wt in batch_targets or []:
-                    if tool_name == "fingerprintx":
-                        key = (wt.get("ip"), tuple(wt.get("ports") or []))
-                        label = f"{wt.get('ip')} ({len(wt.get('ports') or [])} ports)"
-                    else:
-                        key = (wt.get("ip"), int(wt.get("port") or 0))
-                        label = wt.get("url", f"{key[0]}:{key[1]}")
-                    if key in seen_targets:
-                        continue
-                    seen_targets.add(key)
-                    fut = executor.submit(_run_one, wt)
-                    in_flight[fut] = label
-
-            # 2. Collect completed futures
-            completed = [f for f in list(in_flight) if f.done()]
-            for fut in completed:
-                url = in_flight.pop(fut)
-                try:
-                    _, status, detail = fut.result()
-                    counts[status] = counts.get(status, 0) + 1
-                    tag = {"success": "[OK]", "skipped_exists": "[SKIP]", "empty": "[EMPTY]"}.get(status, "[FAIL]")
-                    print(f"  {tag} {tool_name} {url} ({detail})", flush=True)
-                except Exception as exc:
-                    counts["failed"] += 1
-                    print(f"  [FAIL] {tool_name} {url} ({exc})", flush=True)
-
-            # 3. Exit cleanly once campaign signaled DONE and queue is completely drained
-            if done_sentinel.exists() and not in_flight:
-                # Final sweep check in case a batch file arrived just before DONE
-                pending_new = False
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            while True:
+                # 1. Discover any new batch files dropped by main campaign
                 for bfile in sorted(qdir.glob(batch_glob)):
                     try:
-                        for wt in json.loads(bfile.read_text(encoding="utf-8")) or []:
-                            k = (wt.get("ip"), tuple(wt.get("ports") or [])) if tool_name == "fingerprintx" else (wt.get("ip"), int(wt.get("port") or 0))
-                            if k not in seen_targets:
-                                pending_new = True
-                                break
+                        batch_targets = json.loads(bfile.read_text(encoding="utf-8"))
                     except Exception:
                         continue
-                if not pending_new:
-                    break
+                    for wt in batch_targets or []:
+                        if tool_name == "fingerprintx":
+                            key = (wt.get("ip"), tuple(wt.get("ports") or []))
+                            label = f"{wt.get('ip')} ({len(wt.get('ports') or [])} ports)"
+                        else:
+                            key = (wt.get("ip"), int(wt.get("port") or 0))
+                            label = wt.get("url", f"{key[0]}:{key[1]}")
+                        if key in seen_targets:
+                            continue
+                        seen_targets.add(key)
+                        fut = executor.submit(_run_one, wt)
+                        in_flight[fut] = label
 
-            time.sleep(1.0)
+                # 2. Collect completed futures
+                completed = [f for f in list(in_flight) if f.done()]
+                for fut in completed:
+                    url = in_flight.pop(fut)
+                    try:
+                        _, status, detail = fut.result()
+                        counts[status] = counts.get(status, 0) + 1
+                        tag = {"success": "[OK]", "skipped_exists": "[SKIP]", "empty": "[EMPTY]"}.get(status, "[FAIL]")
+                        _emit(f"  {tag} {tool_name} {url} ({detail})")
+                    except Exception as exc:
+                        counts["failed"] += 1
+                        _emit(f"  [FAIL] {tool_name} {url} ({exc})")
 
-    print_green(
-        f"=== Phase 6 {tool_name} worker complete: "
-        + ", ".join(f"{k}={v}" for k, v in counts.items() if v > 0 or k == "success")
-        + " ==="
+                # 3. Exit cleanly once campaign signaled DONE and queue is completely drained
+                if done_sentinel.exists() and not in_flight:
+                    # Final sweep check in case a batch file arrived just before DONE
+                    pending_new = False
+                    for bfile in sorted(qdir.glob(batch_glob)):
+                        try:
+                            for wt in json.loads(bfile.read_text(encoding="utf-8")) or []:
+                                k = (wt.get("ip"), tuple(wt.get("ports") or [])) if tool_name == "fingerprintx" else (wt.get("ip"), int(wt.get("port") or 0))
+                                if k not in seen_targets:
+                                    pending_new = True
+                                    break
+                        except Exception:
+                            continue
+                    if not pending_new:
+                        break
+
+                time.sleep(1.0)
+
+        _emit(
+            f"=== Phase 6 {tool_name} worker complete: "
+            + ", ".join(f"{k}={v}" for k, v in counts.items() if v > 0 or k == "success")
+            + " ===",
+            print_green,
+        )
+    except Exception:
+        log.exception(f"Phase 6 worker '{tool_name}' crashed")
+        raise
+
+
+def replay_phase6_queue(results_or_queue_dir, cli_args):
+    """Replay an existing `<results_dir>/.phase6_queue` without re-running Nmap Phases 1-5."""
+    target = Path(results_or_queue_dir).resolve()
+    qdir = target if target.name == ".phase6_queue" else target / ".phase6_queue"
+    cfg_path = qdir / "config.json"
+    if not cfg_path.is_file():
+        print_red(f"[!] No .phase6_queue/config.json found under {target}")
+        return False
+
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    out_dir = qdir.parent.resolve()
+    cfg["output_dir"] = str(out_dir)
+    if getattr(cli_args, "force_overwrite", False):
+        cfg["force_overwrite"] = True
+
+    want_nuclei = bool(getattr(cli_args, "web_enum", True) or getattr(cli_args, "nuclei", False))
+    want_whatweb = bool(getattr(cli_args, "web_enum", True) or getattr(cli_args, "whatweb", False))
+    want_fpx = bool(getattr(cli_args, "fingerprintx", True))
+    want_nikto = bool(getattr(cli_args, "nikto", False))
+
+    web_batches = sorted(qdir.glob("batch_*.json"))
+    fpx_batches = sorted(qdir.glob("fpx_batch_*.json"))
+    web_count = sum(len(json.loads(f.read_text(encoding="utf-8")) or []) for f in web_batches)
+    fpx_count = sum(len(json.loads(f.read_text(encoding="utf-8")) or []) for f in fpx_batches)
+
+    active_tools = []
+    tool_bins = {}
+    for flag, tool_name, has_work in (
+        (want_nuclei, "nuclei", web_count > 0),
+        (want_whatweb, "whatweb", web_count > 0),
+        (want_fpx, "fingerprintx", fpx_count > 0),
+        (want_nikto, "nikto", web_count > 0),
+    ):
+        if not flag or not has_work:
+            continue
+        resolved = find_phase6_binary(tool_name)
+        if not resolved:
+            print_yellow(f"    [!] {tool_name} not found on PATH; skipping.")
+            continue
+        active_tools.append(tool_name)
+        tool_bins[tool_name] = resolved
+
+    if not active_tools:
+        print_yellow("[!] No runnable Phase 6 tools or queued targets found.")
+        return False
+
+    cfg["tool_bins"] = tool_bins
+    cfg["env_path"] = os.environ.get("PATH", "")
+    cfg_tmp = qdir / "config.json.tmp"
+    cfg_tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    cfg_tmp.replace(cfg_path)
+    (qdir / "DONE").write_text(f"done {int(time.time())}\n", encoding="utf-8")
+
+    print_blue(
+        f"[*] Replaying Phase 6 queue ({web_count} web URL(s), {fpx_count} headless host(s)) "
+        f"-> {out_dir} using: {', '.join(active_tools)}"
     )
+
+    if getattr(cli_args, "phase6_tmux", True) and tmux_available():
+        sanitized_title = re.sub(r"[^\w\-.]", "_", str(cfg.get("scan_title") or "replay"))
+        session = phase6_tmux_session_name(sanitized_title)
+        subprocess.run(tmux_cmd("kill-session", "-t", session), capture_output=True, check=False)
+        vibescan_path = Path(__file__).resolve()
+        py_exe = sys.executable or "python3"
+        for idx, tool_name in enumerate(active_tools):
+            worker_cmd = (
+                f"{shlex.quote(py_exe)} -u {shlex.quote(str(vibescan_path))} "
+                f"--phase6-worker {shlex.quote(tool_name)} "
+                f"--phase6-queue-dir {shlex.quote(str(qdir))}"
+            )
+            if idx == 0:
+                subprocess.run(tmux_cmd("new-session", "-d", "-s", session, "-n", tool_name, worker_cmd), check=True)
+                subprocess.run(tmux_cmd("set-option", "-t", session, "remain-on-exit", "on"), capture_output=True, check=False)
+            else:
+                subprocess.run(tmux_cmd("new-window", "-t", f"{session}:", "-n", tool_name, worker_cmd), check=True)
+        print_green(f"[+] Launched Phase 6 replay in tmux session '{session}'")
+        print_blue(f"    Worker logs : {qdir}/worker_<tool>.log")
+        print_tmux_hints(session, include_kill=True)
+        if getattr(cli_args, "phase6_tmux_wait", False):
+            wait_for_tmux_session(session)
+            print_green(f"[+] Phase 6 replay session '{session}' finished.")
+        return True
+
+    # Inline sequential replay (--no-phase6-tmux or no tmux)
+    for tool_name in active_tools:
+        run_phase6_queue_worker(tool_name, str(qdir))
+    return True
 
 
 def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_dir_path, sanitized_scan_title, smb_creds, source_name="Phase 3"):
@@ -1595,7 +1829,8 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
         if web_targets:
 
             if want_whatweb:
-                if not shutil.which("whatweb"):
+                ww_bin = find_phase6_binary("whatweb")
+                if not ww_bin:
                     if not getattr(cli_args, "_warned_missing_whatweb", False):
                         print_yellow("    [!] WhatWeb not found on PATH; gracefully skipping Phase 6a (other enabled Phase 6 tools will still run).")
                         setattr(cli_args, "_warned_missing_whatweb", True)
@@ -1606,7 +1841,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                          ThreadPoolExecutor(max_workers=ww_workers) as executor:
                         def _ww_task(wt):
                             hb.mark_active(wt["url"])
-                            return run_whatweb(wt, main_output_dir_path, sanitized_scan_title, cli_args.force_overwrite)
+                            return run_whatweb(wt, main_output_dir_path, sanitized_scan_title, cli_args.force_overwrite, bin_path=ww_bin)
 
                         futs = {executor.submit(_ww_task, wt): wt["url"] for wt in web_targets}
                         for fut in as_completed(futs):
@@ -1624,7 +1859,8 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                     ))
 
             if want_nikto:
-                if not shutil.which("nikto"):
+                nk_bin = find_phase6_binary("nikto")
+                if not nk_bin:
                     if not getattr(cli_args, "_warned_missing_nikto", False):
                         print_yellow("    [!] Nikto not found on PATH; gracefully skipping Phase 6b.")
                         setattr(cli_args, "_warned_missing_nikto", True)
@@ -1642,6 +1878,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                                 maxtime=nikto_maxtime,
                                 force_overwrite=cli_args.force_overwrite,
                                 tuning=nikto_tuning,
+                                bin_path=nk_bin,
                             )
 
                         futs = {executor.submit(_nk_task, wt): wt["url"] for wt in web_targets}
@@ -1660,7 +1897,8 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                     ))
 
             if want_nuclei:
-                if not shutil.which("nuclei"):
+                nu_bin = find_phase6_binary("nuclei")
+                if not nu_bin:
                     if not getattr(cli_args, "_warned_missing_nuclei", False):
                         print_yellow("    [!] Nuclei not found on PATH; gracefully skipping Phase 6c.")
                         setattr(cli_args, "_warned_missing_nuclei", True)
@@ -1683,6 +1921,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                                 severity=nuclei_sev,
                                 rate_limit=nuclei_rl,
                                 force_overwrite=cli_args.force_overwrite,
+                                bin_path=nu_bin,
                             )
 
                         futs = {executor.submit(_nu_task, wt): wt["url"] for wt in web_targets}
@@ -1701,7 +1940,8 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                     ))
 
         if want_fpx and non_web_targets:
-            if not shutil.which("fingerprintx"):
+            fpx_bin = find_phase6_binary("fingerprintx")
+            if not fpx_bin:
                 if not getattr(cli_args, "_warned_missing_fingerprintx", False):
                     print_yellow("    [!] fingerprintx not found on PATH; gracefully skipping Phase 6d.")
                     setattr(cli_args, "_warned_missing_fingerprintx", True)
@@ -1718,6 +1958,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                             ht, main_output_dir_path, sanitized_scan_title,
                             timeout_ms=fpx_timeout,
                             force_overwrite=cli_args.force_overwrite,
+                            bin_path=fpx_bin,
                         )
 
                     futs = {executor.submit(_fpx_task, ht): ht["ip"] for ht in non_web_targets}
@@ -2167,6 +2408,8 @@ def main():
                         help=argparse.SUPPRESS)
     parser.add_argument("--phase6-queue-dir", default=None,
                         help=argparse.SUPPRESS)
+    parser.add_argument("--replay-phase6", default=None, metavar="RESULTS_DIR",
+                        help="Replay an existing <RESULTS_DIR>/.phase6_queue (Nuclei/WhatWeb/fingerprintx) without re-running Nmap Phases 1-5.")
     parser.add_argument("--subnet-batch", type=int, default=1,
                         help="Number of /24s pooled together for Phases 4-6 (default 1 = strict per-/24 freshness).")
 
@@ -2175,6 +2418,10 @@ def main():
     if args.phase6_worker and args.phase6_queue_dir:
         run_phase6_queue_worker(args.phase6_worker, args.phase6_queue_dir)
         return
+
+    if args.replay_phase6:
+        ok = replay_phase6_queue(args.replay_phase6, args)
+        sys.exit(0 if ok else 1)
 
     if args.scan_title is None: args.scan_title = prompt_user("Scan Title", validation_func=is_not_empty)
     if args.host_list is None: args.host_list = prompt_user("Host List File", validation_func=is_valid_path)

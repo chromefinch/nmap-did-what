@@ -171,13 +171,17 @@ sudo python3 organicScan.py -L ~/lab_subnets.txt \
 ```bash
 sudo tmux attach -t p6_home_lab        # Attach to watch live (omit sudo if non-root)
 sudo tmux kill-session -t p6_home_lab  # Stop background Phase 6 workers early if needed
+
+# Replay Phase 6 on an existing results folder (without re-running Nmap Phases 1-5):
+sudo python3 VibeScan.py --replay-phase6 ~/results_2026-12-19 --phase6-tmux-wait
 ```
 Once attached (prefix is **`Ctrl-b`**):
-- **`Ctrl-b w`** — Window list (pick `whatweb`, `nikto`, or `nuclei`)
+- **`Ctrl-b w`** — Window list (pick `nuclei`, `whatweb`, `fingerprintx`, or `nikto`)
 - **`Ctrl-b n`** — Next window
 - **`Ctrl-b p`** — Previous window
 - **`Ctrl-b d`** — Detach (leaves the scans running in the background)
 - **`Ctrl-b [`** — Scroll / copy mode (use arrows or `PgUp`/`PgDn`, press **`q`** to exit)
+- Per-tool worker logs are also written to `<output_dir>/.phase6_queue/worker_<tool>.log`.
 
 ---
 

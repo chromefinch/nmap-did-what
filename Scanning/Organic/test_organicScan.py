@@ -342,9 +342,9 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
             _, nk_status, _ = VibeScan.run_nikto(wt, Path(tmpdir), "lab", maxtime="2m")
         self.assertEqual(ww_status, "success")
         self.assertEqual(nk_status, "success")
-        self.assertEqual(captured[0][0], "whatweb")
+        self.assertEqual(Path(captured[0][0]).name, "whatweb")
         self.assertIn("--aggression", captured[0])
-        self.assertEqual(captured[1][0], "nikto")
+        self.assertEqual(Path(captured[1][0]).name, "nikto")
         self.assertIn("2m", captured[1])
         self.assertIn("-Tuning", captured[1])
         self.assertIn("123b", captured[1])
@@ -588,6 +588,7 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
 
     def test_phase6_tmux_enqueue_and_worker_drain(self):
         import argparse
+        import json
         tmux_calls = []
 
         def fake_subproc(cmd, *args, **kwargs):
@@ -616,7 +617,7 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
             ]
 
             with mock.patch.object(VibeScan, "tmux_available", return_value=True), \
-                 mock.patch.object(VibeScan.shutil, "which", side_effect=fake_which), \
+                 mock.patch.object(VibeScan, "find_phase6_binary", side_effect=fake_which), \
                  mock.patch.object(VibeScan.subprocess, "run", side_effect=fake_subproc):
                 s1 = VibeScan.enqueue_phase6_tmux(wt1, out_dir, "home_lab", cli)
                 s2 = VibeScan.enqueue_phase6_tmux(wt2, out_dir, "home_lab", cli)
@@ -627,24 +628,96 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
             new_sessions = [c for c in tmux_calls if "new-session" in c]
             new_windows = [c for c in tmux_calls if "new-window" in c]
             send_keys = [c for c in tmux_calls if "send-keys" in c]
+            remain_opts = [c for c in tmux_calls if "remain-on-exit" in c]
             self.assertEqual(len(new_sessions), 1)
             self.assertEqual(len(new_windows), 0)  # --web-enum runs nuclei + whatweb (whatweb missing -> skipped; nikto opt-in!)
-            self.assertEqual(len(send_keys), 1)
-            self.assertIn("--phase6-worker nuclei", " ".join(send_keys[0]))
+            self.assertEqual(len(send_keys), 0)    # Direct command launch — zero send-keys race!
+            self.assertEqual(len(remain_opts), 1)
+            self.assertIn("--phase6-worker nuclei", " ".join(new_sessions[0]))
 
-            # Drop DONE sentinel and run the nuclei worker directly to verify dedup + clean drain
+            # Verify config.json pinned resolved binary paths + PATH
             qdir = out_dir / ".phase6_queue"
+            cfg = json.loads((qdir / "config.json").read_text())
+            self.assertEqual(cfg["tool_bins"], {"nuclei": "/usr/bin/nuclei"})
+
+            # Drop DONE sentinel and run the nuclei worker directly to verify dedup, bin_path, & log file
             (qdir / "DONE").write_text("done\n")
             processed = []
+            seen_bins = []
 
             def fake_nuclei(wt, *args, **kwargs):
                 processed.append(wt["url"])
+                seen_bins.append(kwargs.get("bin_path"))
                 return wt["url"], "success", "out.jsonl"
 
             with mock.patch.object(VibeScan, "run_nuclei", side_effect=fake_nuclei):
                 VibeScan.run_phase6_queue_worker("nuclei", str(qdir))
 
             self.assertEqual(sorted(processed), ["https://192.168.99.10", "https://192.168.99.20:8006"])
+            self.assertEqual(seen_bins, ["/usr/bin/nuclei", "/usr/bin/nuclei"])
+            worker_log = qdir / "worker_nuclei.log"
+            self.assertTrue(worker_log.is_file())
+            self.assertIn("worker complete: success=2", worker_log.read_text())
+
+    def test_find_phase6_binary_sudo_user_and_replay_queue(self):
+        import argparse
+        import json as _json
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fake_home = Path(tmpdir) / "fake_learner"
+            go_bin = fake_home / "go" / "bin"
+            go_bin.mkdir(parents=True)
+            fake_fpx = go_bin / "fingerprintx"
+            fake_fpx.write_text("#!/bin/sh\nexit 0\n")
+            fake_fpx.chmod(0o755)
+
+            with mock.patch.object(VibeScan.shutil, "which", return_value=None), \
+                 mock.patch.object(VibeScan, "_sudo_user_home", return_value=fake_home):
+                resolved = VibeScan.find_phase6_binary("fingerprintx")
+            self.assertEqual(resolved, str(fake_fpx))
+
+            # Build a saved .phase6_queue (mimicking a moved results folder) and replay inline
+            res_dir = Path(tmpdir) / "results_moved"
+            qdir = res_dir / ".phase6_queue"
+            qdir.mkdir(parents=True)
+            (qdir / "config.json").write_text(_json.dumps({
+                "scan_title": "home_lab",
+                "output_dir": "/old/path/results",
+                "force_overwrite": False,
+                "parallel_scans": 4,
+                "nuclei_workers": 2,
+                "fingerprintx_timeout": 1500,
+            }))
+            (qdir / "batch_0001.json").write_text(_json.dumps([
+                {"ip": "10.0.0.5", "port": 80, "scheme": "http", "url": "http://10.0.0.5"},
+            ]))
+            (qdir / "fpx_batch_0001.json").write_text(_json.dumps([
+                {"ip": "10.0.0.5", "ports": [22], "targets": ["10.0.0.5:22"]},
+            ]))
+
+            ran = []
+            def fake_which(name):
+                return f"/opt/bin/{name}" if name in ("whatweb", "fingerprintx") else None
+            def fake_ww(wt, out_dir, title, **kw):
+                ran.append(("whatweb", wt["url"], str(out_dir), kw.get("bin_path")))
+                return wt["url"], "success", "ww.json"
+            def fake_fpx_run(ht, out_dir, title, **kw):
+                ran.append(("fingerprintx", ht["ip"], str(out_dir), kw.get("bin_path")))
+                return ht["ip"], "success", "fpx.jsonl"
+
+            cli = argparse.Namespace(
+                web_enum=True, whatweb=False, nuclei=False, nikto=False,
+                fingerprintx=True, phase6_tmux=False, phase6_tmux_wait=False,
+                force_overwrite=False,
+            )
+            with mock.patch.object(VibeScan, "find_phase6_binary", side_effect=fake_which), \
+                 mock.patch.object(VibeScan, "run_whatweb", side_effect=fake_ww), \
+                 mock.patch.object(VibeScan, "run_fingerprintx", side_effect=fake_fpx_run):
+                ok = VibeScan.replay_phase6_queue(str(res_dir), cli)
+
+            self.assertTrue(ok)
+            self.assertEqual(len(ran), 2)
+            self.assertIn(("whatweb", "http://10.0.0.5", str(res_dir.resolve()), "/opt/bin/whatweb"), ran)
+            self.assertIn(("fingerprintx", "10.0.0.5", str(res_dir.resolve()), "/opt/bin/fingerprintx"), ran)
 
     def test_phase6d_fingerprintx_non_web_extraction_and_command(self):
         svcs = [
