@@ -8,6 +8,7 @@ This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatW
 
 | Script | Purpose |
 |---|---|
+| `run_pipeline.py` | **One-command runner** that executes the full import + Wappalyzer sync + CVE/OSV/KEV/EPSS + local Exploit-DB + EOL pipeline in order (`python3 run_pipeline.py /path/to/results`). |
 | `UnifiedSecurityImporter.py` | Batch-imports Phase 4/5 Nmap XMLs (merging Phase 5 NSE & `<hostscript>` SMB outputs cleanly) + Phase 6 Nuclei / WhatWeb / `fingerprintx` / Nikto outputs into SQLite, then automatically runs device & app identification. |
 | `device_identifier.py` | Nuclei + `fingerprintx` + Wappalyzer device & app identification engine populating `assets.device_role`, `detected_apps`, `identity_confidence`, `identity_source`, and normalized `asset_apps` (auto-run on import, or standalone via `--db`). |
 | `wappalyzer_taxonomy.py` | Offline-capable loader/cache for the open-source `enthec/webappanalyzer` catalog (~4,000+ apps across ~100 standardized categories + CPEs). Run once with `--refresh` or `device_identifier.py --sync-wappalyzer` to cache locally. |
@@ -24,11 +25,29 @@ This directory turns raw Nmap XMLs (Phases 4 & 5) and web outputs (Phase 6 WhatW
 
 Kali Linux already ships (or easily installs) `exploitdb` (`searchsploit`) at `/usr/share/exploitdb/files_exploits.csv`, making it ideal for running the full import + enrichment stack. From `/path/to/nmap-did-what/data`:
 
+### Option A: Single-Command Runner (Recommended)
 ```bash
 # (One-time on Kali) Make sure local Exploit-DB index & Docker Compose are installed/up to date
 sudo apt update && sudo apt install -y exploitdb docker.io docker-compose-plugin
 sudo searchsploit -u
 
+# Optional: 10x faster first-time NVD queries
+# export NVD_API_KEY="your-free-nist-key"
+
+# Run all 5 stages (Import -> Wappalyzer/Device ID -> CVE/OSV/KEV/EPSS -> Exploit-DB -> EOL) in one shot:
+python3 run_pipeline.py ../Scanning/Organic/results
+
+# Or pass a dated results folder + optional VLAN/CIDR map:
+python3 run_pipeline.py ~/results_2026-12-19 --subnets-file ~/my_home_subnets.txt
+
+# Start (or refresh) Grafana
+cd ../grafana-docker && docker compose up -d
+```
+
+Useful `run_pipeline.py` flags: `--db PATH` (default `data/nmap_results.db`), `--offline` (strictly local caches), `--sync-wappalyzer` (force refresh; auto-synced once on first run), `--min-cvss 4.0`, `--include-os-cpes`, `--skip-cve` / `--skip-exploitdb` / `--skip-eol`, `--continue-on-error`.
+
+### Option B: Run Individual Steps Manually
+```bash
 # 1. Batch-import all Phase 4/5 XMLs and Phase 6 Nuclei/WhatWeb/fingerprintx/Nikto outputs (recursively!)
 python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
 
