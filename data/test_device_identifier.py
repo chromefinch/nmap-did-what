@@ -138,6 +138,87 @@ class TestDeviceIdentifier(unittest.TestCase):
             self.assertGreaterEqual(fts_hits, 1)
             conn.close()
 
+    def test_enterprise_cpe_tls_nse_archetypes_and_oui_generalization(self):
+        # 1. Hardware CPE (cpe:/h:*) + App CPE (cpe:/a:*)
+        role_sw, apps_sw, conf_sw, src_sw = di.classify_host(
+            {"ip": "10.10.1.2", "hostname": "", "os": "", "os_cpe": "cpe:/h:cisco:catalyst_2960", "vendor": ""},
+            [], [], [],
+        )
+        self.assertEqual(role_sw, "Firewall / Router / Proxy")
+        self.assertIn("Cisco Catalyst 2960", apps_sw)
+        self.assertIn("nmap:hw-cpe", src_sw)
+
+        role_cam, apps_cam, _, _ = di.classify_host(
+            {"ip": "10.10.2.5", "hostname": "", "os": "", "vendor": ""},
+            [], [{"port": 80, "service_info": "http", "http_title": "", "cpe": "cpe:2.3:h:axis:m3046-v:*:*:*:*:*:*:*:*"}], [],
+        )
+        self.assertEqual(role_cam, "NVR / IP Camera")
+        self.assertIn("Axis", apps_cam)
+
+        # 2. TLS certificate vendor/product mining (and public CA Let's Encrypt ignored!)
+        role_fw, apps_fw, conf_fw, src_fw = di.classify_host(
+            {"ip": "10.10.1.1", "hostname": "", "os": "", "vendor": ""},
+            [], [{"port": 443, "service_info": "https", "http_title": "", "ssl_common_name": "pa-fw01.corp", "ssl_issuer": "O=Palo Alto Networks, CN=PA-3220"}], [],
+        )
+        self.assertEqual(role_fw, "Firewall / Router / Proxy")
+        self.assertIn("Palo Alto", apps_fw)
+        self.assertEqual(src_fw, "tls-cert")
+
+        role_le, _, _, src_le = di.classify_host(
+            {"ip": "10.10.5.5", "hostname": "", "os": "", "vendor": ""},
+            [], [{"port": 443, "service_info": "https", "http_title": "", "ssl_common_name": "app.example.com", "ssl_issuer": "O=Let's Encrypt, CN=R3"}], [],
+        )
+        self.assertNotIn("tls-cert", src_le)
+        self.assertEqual(role_le, "Web / Application Server")
+
+        # 3. Phase 5 NSE script mining (smb-os-discovery + snmp-sysdescr)
+        role_win, apps_win, _, src_win = di.classify_host(
+            {"ip": "10.10.3.10", "hostname": "", "os": "", "vendor": ""},
+            [], [{"port": 445, "service_info": "microsoft-ds", "http_title": ""}], [],
+            script_rows=[{"port": 445, "script_id": "smb-os-discovery", "output": "OS: Windows Server 2022 Datacenter 20348"}],
+        )
+        self.assertEqual(role_win, "Windows / AD Server")
+        self.assertIn("Windows Server 2022", apps_win)
+        self.assertIn("nse:smb-os-discovery", src_win)
+
+        role_ups, apps_ups, _, src_ups = di.classify_host(
+            {"ip": "10.10.9.4", "hostname": "", "os": "", "vendor": ""},
+            [], [{"port": 161, "service_info": "snmp", "http_title": ""}], [],
+            script_rows=[{"port": 161, "script_id": "snmp-sysdescr", "output": "APC Web/SNMP Management Card (MB:v4.1.0 PF:v6.9.6)"}],
+        )
+        self.assertEqual(role_ups, "OT / ICS / PLC")
+        self.assertIn("APC", apps_ups)
+        self.assertIn("nse:snmp-sysdescr", src_ups)
+
+        # 4. Multi-port behavioral archetypes (zero banners needed!)
+        role_dc, _, conf_dc, src_dc = di.classify_host(
+            {"ip": "10.10.0.10", "hostname": "", "os": "", "vendor": ""},
+            [], [{"port": p, "service_info": "", "http_title": ""} for p in (53, 88, 135, 389, 445)], [],
+        )
+        self.assertEqual(role_dc, "Identity / Active Directory DC")
+        self.assertEqual(src_dc, "archetype:ad-dc")
+        self.assertEqual(conf_dc, "Medium (Port Archetype)")
+
+        role_k8s, _, _, src_k8s = di.classify_host(
+            {"ip": "10.10.4.20", "hostname": "", "os": "", "vendor": ""},
+            [], [{"port": 6443, "service_info": "", "http_title": ""}, {"port": 10250, "service_info": "", "http_title": ""}], [],
+        )
+        self.assertEqual(role_k8s, "DevOps / Container Platform")
+        self.assertEqual(src_k8s, "archetype:container")
+
+        role_ot, _, _, src_ot = di.classify_host(
+            {"ip": "10.10.8.50", "hostname": "", "os": "", "vendor": ""},
+            [], [{"port": 502, "service_info": "", "http_title": ""}], [],
+        )
+        self.assertEqual(role_ot, "OT / ICS / PLC")
+        self.assertEqual(src_ot, "archetype:ot-ics")
+
+        # 5. Expanded enterprise MAC OUI vendor families
+        self.assertEqual(di.classify_host({"ip": "10.10.6.1", "hostname": "", "os": "", "vendor": "Zebra Technologies"}, [], [], [])[0], "Printer / MFP")
+        self.assertEqual(di.classify_host({"ip": "10.10.6.2", "hostname": "", "os": "", "vendor": "Avigilon Corporation"}, [], [], [])[0], "NVR / IP Camera")
+        self.assertEqual(di.classify_host({"ip": "10.10.6.3", "hostname": "", "os": "", "vendor": "Eaton Corporation"}, [], [], [])[0], "OT / ICS / PLC")
+        self.assertEqual(di.classify_host({"ip": "10.10.6.4", "hostname": "", "os": "", "vendor": "Polycom"}, [], [], [])[0], "VoIP / PBX")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -102,7 +102,14 @@ CURATED_RULES = [
     (20, "Firewall / Router / Proxy", "Firewall / Routing", "pfSense", r"\bpfsense\b"),
     (20, "Firewall / Router / Proxy", "Firewall / Routing", "FortiGate / FortiOS", r"\b(?:fortigate|fortios|fortinet|fortimanager|fortianalyzer)\b"),
     (20, "Firewall / Router / Proxy", "Firewall / Routing", "Palo Alto PAN-OS", r"\b(?:palo[-_ ]?alto|pan[-_ ]?os|globalprotect)\b"),
-    (20, "Firewall / Router / Proxy", "Firewall / Routing", "Cisco Network / ASA", r"\b(?:cisco[-_ ]?(?:asa|ios|nx[-_ ]?os|meraki|anyconnect|firepower|ise))\b"),
+    (20, "Firewall / Router / Proxy", "Firewall / Routing", "Cisco Network / ASA", r"\b(?:cisco[-_ ]?(?:asa|ios|nx[-_ ]?os|meraki|anyconnect|firepower|ise|catalyst|nexus|wlc))\b"),
+    (20, "Firewall / Router / Proxy", "Firewall / Routing", "Juniper Junos", r"\b(?:juniper|junos)\b"),
+    (20, "Firewall / Router / Proxy", "Firewall / Routing", "Arista EOS", r"\barista[-_ ]?(?:eos|networks)\b"),
+    (20, "Firewall / Router / Proxy", "Firewall / Routing", "Check Point", r"\bcheck[-_ ]?point\b"),
+    (20, "Firewall / Router / Proxy", "Load Balancer / ADC", "F5 BIG-IP", r"\b(?:f5[-_ ]?big[-_ ]?ip|big[-_ ]?ip|f5 networks)\b"),
+    (20, "Firewall / Router / Proxy", "VPN / Remote Access", "Citrix NetScaler / ADC", r"\b(?:citrix[-_ ]?(?:netscaler|adc|gateway)|netscaler)\b"),
+    (20, "Firewall / Router / Proxy", "VPN / Remote Access", "Ivanti / Pulse Secure", r"\b(?:ivanti|pulse[-_ ]?secure|connect[-_ ]?secure)\b"),
+    (20, "Firewall / Router / Proxy", "Networking / Wireless", "HPE Aruba / Ruckus", r"\b(?:aruba[-_ ]?(?:os|networks|instant|central|clearpass)|ruckus[-_ ]?(?:wireless|unleashed))\b"),
     (20, "Firewall / Router / Proxy", "Networking / Wireless", "Ubiquiti UniFi", r"\b(?:unifi[-_ ]?(?:network|controller|os|panel)|ubiquiti[-_ ]?edgeos|edgemax)\b"),
     (20, "Firewall / Router / Proxy", "Firewall / Routing", "MikroTik RouterOS", r"\b(?:mikrotik|routeros)\b"),
     (20, "Firewall / Router / Proxy", "Firewall / Routing", "Sophos Firewall", r"\b(?:sophos[-_ ]?(?:xg|utm|firewall))\b"),
@@ -142,14 +149,16 @@ CURATED_RULES = [
     (30, "NVR / IP Camera", "Surveillance / NVR", "Axis IP Camera", r"\baxis[-_ ]?(?:camera|network|vapix)\b"),
     (30, "NVR / IP Camera", "Surveillance / NVR", "Reolink / Amcrest Camera", r"\b(?:reolink|amcrest)\b"),
 
-    # --- Priority 32: NAS / Storage ---
+    # --- Priority 32: NAS / Storage / Power / UPS ---
     (32, "NAS / Storage", "NAS / Storage", "TrueNAS", r"\b(?:truenas|freenas)\b"),
     (32, "NAS / Storage", "NAS / Storage", "Synology DSM", r"\b(?:synology|diskstation)\b"),
     (32, "NAS / Storage", "NAS / Storage", "QNAP QTS", r"\bqnap\b"),
+    (32, "NAS / Storage", "NAS / Storage", "NetApp ONTAP", r"\b(?:netapp|ontap)\b"),
     (32, "NAS / Storage", "NAS / Storage", "Unraid", r"\bunraid\b"),
     (32, "NAS / Storage", "NAS / Storage", "OpenMediaVault", r"\bopenmediavault\b"),
     (32, "NAS / Storage", "NAS / Storage", "MinIO", r"\bminio\b"),
     (32, "NAS / Storage", "Backup / Storage", "Veeam Backup", r"\bveeam\b"),
+    (32, "OT / ICS / PLC", "Power / Facility", "APC / Eaton / Vertiv UPS", r"\b(?:apc[-_ ]?(?:web/snmp|smart[-_ ]?ups|network management)|american power conversion|eaton[-_ ]?(?:ups|power)|vertiv|liebert|raritan[-_ ]?pdu|cyberpower)\b"),
 
     # --- Priority 34: Printer / MFP ---
     (34, "Printer / MFP", "Printing", "HP Printer", r"\b(?:hp[-_ ]?(?:laserjet|officejet|deskjet|pagewide|color[-_ ]?laserjet|embedded web server))\b"),
@@ -259,6 +268,182 @@ FINGERPRINTX_PROTOCOLS = {
     "telnet": (74, "Network / Legacy Appliance", "Remote Access / Legacy", "Telnet"),
 }
 
+# Enterprise hardware / OEM vendor families -> (priority, device_role, app_category, canonical_label)
+# Reused across MAC OUI, Hardware CPEs (cpe:/h:*), TLS vendor certs, and SNMP sysDescr.
+ENTERPRISE_VENDOR_ROLES = [
+    (12, "Out-of-Band BMC / IPMI", "Out-of-Band Management", "Out-of-Band BMC", (
+        "idrac", "hp ilo", "hpe ilo", "integrated lights-out", "xclarity", "aten international", "american megatrends",
+    )),
+    (22, "Firewall / Router / Proxy", "Networking / Routing", "Network Appliance", (
+        "cisco", "juniper", "arista", "aruba", "extreme networks", "brocade", "ruckus",
+        "meraki", "fortinet", "palo alto", "check point", "f5 networks", "watchguard",
+        "barracuda", "sonicwall", "sophos", "ubiquiti", "mikrotik", "netgear", "tp-link",
+        "citrix", "ivanti", "pulse secure", "cradlepoint", "silver peak", "velocloud",
+        "d-link", "zyxel", "huawei technologies", "h3c", "allied telesis",
+    )),
+    (30, "NVR / IP Camera", "Surveillance / Physical Security", "IP Camera / Physical Security", (
+        "axis communications", "hikvision", "dahua", "hanwha", "samsung techwin",
+        "bosch security", "avigilon", "pelco", "verkada", "hid global", "lenel",
+        "genetec", "mobotix", "vivotek", "flir", "reolink", "amcrest",
+    )),
+    (32, "NAS / Storage", "NAS / Storage", "Storage / NAS Appliance", (
+        "netapp", "synology", "qnap", "pure storage", "nimble storage", "ixsystems",
+        "emc corporation", "dell emc", "buffalo", "drobo",
+    )),
+    (34, "Printer / MFP", "Printing", "Network Printer / MFP", (
+        "ricoh", "xerox", "konica minolta", "kyocera", "lexmark", "zebra technologies",
+        "brother industries", "canon", "seiko epson", "epson", "oki data", "pantum",
+        "toshiba tec",
+    )),
+    (36, "VoIP / PBX", "VoIP / Communications", "VoIP / Conferencing Device", (
+        "polycom", "avaya", "yealink", "mitel", "grandstream", "snom", "audiocodes",
+        "sangoma", "shoretel", "alcatel-lucent", "plantronics", "poly ",
+    )),
+    (38, "OT / ICS / PLC", "OT / Industrial Control", "OT / Building / Power Device", (
+        "american power conversion", "apc ", "schneider electric", "eaton", "vertiv",
+        "liebert", "raritan", "cyberpower", "tripp lite", "siemens", "rockwell automation",
+        "allen-bradley", "honeywell", "johnson controls", "beckhoff", "moxa", "wago",
+        "crestron", "extron", "biamp", "phoenix contact", "advantech", "omron",
+    )),
+    (42, "Hypervisor / Virtualization", "Virtualization", "Virtualization Host", (
+        "vmware", "xensource", "proxmox", "nutanix",
+    )),
+    (58, "IoT / Smart Home", "IoT / Smart Home", "IoT Device", (
+        "espressif", "tuya", "shelly", "sonos", "roku", "philips lighting", "signify",
+        "nest labs", "ring ", "ecobee", "lutron", "wemo", "belkin",
+    )),
+]
+
+# Public certificate authorities ignored when mining vendor identity from TLS issuers
+PUBLIC_TLS_CAS = (
+    "let's encrypt", "lets encrypt", "digicert", "sectigo", "comodo", "globalsign",
+    "godaddy", "entrust", "identrust", "zerossl", "google trust services", "gts ca",
+    "amazon", "cloudflare", "buypass", "actalis", "starfield", "baltimore", "usertrust",
+    "isrg root",
+)
+
+GENERIC_CPE_PRODUCTS = {
+    "openssh", "openssl", "linux_kernel", "python", "php", "nginx", "http_server",
+    "apache", "lighttpd", "iis", "glibc", "busybox", "dropbear_ssh_server",
+    "windows", "ubuntu_linux", "debian_linux", "freebsd", "openbsd",
+}
+
+# Compressed Nmap/NVD CPE vendor tokens -> canonical vendor strings used in ENTERPRISE_VENDOR_ROLES / CURATED_RULES
+CPE_VENDOR_ALIASES = {
+    "axis": "axis communications",
+    "paloaltonetworks": "palo alto",
+    "checkpoint": "check point",
+    "f5": "f5 networks",
+    "apc": "american power conversion",
+    "zebra": "zebra technologies",
+    "brother": "brother industries",
+    "extremenetworks": "extreme networks",
+    "konicaminolta": "konica minolta",
+    "rockwellautomation": "rockwell automation",
+    "schneider-electric": "schneider electric",
+    "schneider_electric": "schneider electric",
+    "johnsoncontrols": "johnson controls",
+    "hidglobal": "hid global",
+    "seiko_epson": "seiko epson",
+    "huawei": "huawei technologies",
+    "alliedtelesis": "allied telesis",
+    "bosch": "bosch security",
+    "poly": "polycom",
+    "pulsesecure": "pulse secure",
+    "purestorage": "pure storage",
+    "dell_emc": "dell emc",
+    "emc": "emc corporation",
+    "tripplite": "tripp lite",
+    "phoenixcontact": "phoenix contact",
+    "okidata": "oki data",
+    "toshibatec": "toshiba tec",
+    "philips": "philips lighting",
+    "nest": "nest labs",
+    "ring": "ring ",
+}
+
+
+def _match_enterprise_vendor(text):
+    """Match a vendor/OEM string (MAC OUI, hardware CPE, TLS cert, SNMP sysDescr) against ENTERPRISE_VENDOR_ROLES."""
+    low = (text or "").lower()
+    if not low:
+        return None
+    for prio, role, cat, default_label, keywords in ENTERPRISE_VENDOR_ROLES:
+        for kw in keywords:
+            if kw in low:
+                return prio, role, cat, default_label
+    return None
+
+
+def _parse_cpe_tuple(raw_cpe):
+    """Parse CPE 2.2 (`cpe:/h:vendor:product:ver`) or CPE 2.3 (`cpe:2.3:h:vendor:product:ver:...`)."""
+    c = (raw_cpe or "").strip()
+    if not c:
+        return None
+    if c.startswith("cpe:2.3:"):
+        parts = c.split(":")
+        if len(parts) >= 5:
+            return (
+                parts[2].lower(),
+                parts[3].lower(),
+                parts[4].lower(),
+                parts[5] if len(parts) > 5 and parts[5] not in ("*", "-") else "",
+            )
+    elif c.startswith("cpe:/"):
+        parts = c[5:].split(":")
+        if len(parts) >= 3:
+            return (
+                parts[0].lower(),
+                parts[1].lower(),
+                parts[2].lower(),
+                parts[3] if len(parts) > 3 and parts[3] not in ("*", "-") else "",
+            )
+    return None
+
+
+def _humanize_cpe_name(vendor, product):
+    v = (vendor or "").replace("_", " ").strip()
+    p = (product or "").replace("_", " ").strip()
+    if not p or p in ("*", "-"):
+        return v.title()
+    if v and v not in ("*", "-") and v.lower() not in p.lower():
+        return f"{v} {p}".title()
+    return p.title()
+
+
+def _detect_behavioral_archetype(open_ports, svc_all=""):
+    """Classify hosts from standard enterprise multi-port behavioral archetypes (works with zero banners!).
+    Returns `(role, app_name, category, source)` or None."""
+    if not open_ports:
+        return None
+    if {88, 389}.issubset(open_ports) or {53, 88, 445}.issubset(open_ports) or {389, 636, 3268}.issubset(open_ports):
+        return "Identity / Active Directory DC", "Active Directory Domain Controller", "Identity / Auth", "archetype:ad-dc"
+    ot_hits = open_ports & {102, 502, 4840, 20000, 44818, 47808}
+    if ot_hits:
+        ot_names = {102: "Siemens S7", 502: "Modbus", 4840: "OPC UA", 20000: "DNP3", 44818: "EtherNet/IP", 47808: "BACnet"}
+        lbl = ", ".join(ot_names[p] for p in sorted(ot_hits))
+        return "OT / ICS / PLC", f"OT/ICS ({lbl})", "OT / Industrial Control", "archetype:ot-ics"
+    if open_ports & {6443, 10250, 2375, 2376}:
+        lbl = "Kubernetes Node" if (open_ports & {6443, 10250}) else "Docker API Host"
+        return "DevOps / Container Platform", lbl, "Containers / PaaS", "archetype:container"
+    if {443, 902}.issubset(open_ports):
+        return "Hypervisor / Virtualization", "VMware ESXi", "Virtualization", "archetype:esxi"
+    if 8006 in open_ports and "nginx" not in svc_all:
+        return "Hypervisor / Virtualization", "Proxmox VE", "Virtualization", "archetype:proxmox"
+    if 25 in open_ports and (open_ports & {143, 465, 587, 993, 995}):
+        return "Mail Server", "SMTP / IMAP Mail Server", "Email / Messaging", "archetype:mail"
+    if (open_ports & {179, 830, 1812, 1813}) or (161 in open_ports and (open_ports & {22, 23}) and not (open_ports & {445, 3389})):
+        return "Firewall / Router / Proxy", "Network Switch / Router", "Networking / Routing", "archetype:net-infra"
+    db_ports = {1433: "Microsoft SQL Server", 1521: "Oracle Database", 3306: "MySQL / MariaDB",
+                5432: "PostgreSQL", 6379: "Redis", 9042: "Cassandra", 27017: "MongoDB"}
+    db_hits = [db_ports[p] for p in sorted(open_ports) if p in db_ports]
+    if db_hits:
+        return "Database Server", ", ".join(db_hits[:3]), "Databases", "archetype:database"
+    if 445 in open_ports and (open_ports & {5985, 5986}):
+        return "Windows / AD Server", "Windows Server (WinRM)", "Windows Infrastructure", "archetype:win-server"
+    return None
+
+
 # Tag-based role inference for any Nuclei template not explicitly in CURATED_RULES
 NUCLEI_TAG_ROLES = [
     (12, "Out-of-Band BMC / IPMI", "Out-of-Band Management", {"bmc", "ipmi", "ilo", "idrac", "redfish"}),
@@ -330,7 +515,7 @@ def _match_curated(blob):
     return hits
 
 
-def classify_host_detailed(asset_row, nuclei_rows, port_rows, whatweb_rows, fingerprintx_rows=None, taxonomy=None):
+def classify_host_detailed(asset_row, nuclei_rows, port_rows, whatweb_rows, fingerprintx_rows=None, taxonomy=None, script_rows=None):
     """
     Classify a single host into:
       `(device_role, detected_apps, identity_confidence, identity_source, app_records)`
@@ -340,6 +525,7 @@ def classify_host_detailed(asset_row, nuclei_rows, port_rows, whatweb_rows, fing
     """
     hostname = asset_row.get("hostname") or ""
     os_name = asset_row.get("os") or ""
+    os_cpe_csv = asset_row.get("os_cpe") or ""
     vendor = asset_row.get("vendor") or ""
     tax = taxonomy if isinstance(taxonomy, WappalyzerTaxonomy) else WappalyzerTaxonomy()
 
@@ -587,11 +773,150 @@ def classify_host_detailed(asset_row, nuclei_rows, port_rows, whatweb_rows, fing
     for pr in port_rows or []:
         svc = (pr.get("service_info") or "").strip()
         title = (pr.get("http_title") or "").strip()
+        ssl_cn = (pr.get("ssl_common_name") or "").strip()
+        ssl_iss = (pr.get("ssl_issuer") or "").strip()
+        cpe_csv = (pr.get("cpe") or "").strip()
         pnum = int(pr.get("port") or 0)
         if title and title.lower() not in ("site doesn't have a title.", "404 not found", "403 forbidden", "400 bad request", "welcome to nginx!"):
             tier2_blobs.append(("nmap:http-title", title, pnum, ""))
         if svc:
             tier2_blobs.append(("nmap:service", svc, pnum, ""))
+
+        # #2: TLS Certificate Subject / Issuer mining (skip public CAs like Let's Encrypt / DigiCert)
+        tls_parts = []
+        if ssl_cn:
+            tls_parts.append(ssl_cn)
+        if ssl_iss and not any(ca in ssl_iss.lower() for ca in PUBLIC_TLS_CAS):
+            tls_parts.append(ssl_iss)
+        if tls_parts:
+            tls_blob = " ".join(tls_parts)
+            tls_curated = _match_curated(tls_blob)
+            if tls_curated:
+                for prio, role, cat, app_name in tls_curated:
+                    _record_app(app_name, prio, role, cat, version="", source="tls-cert", tier=3, port=pnum)
+                if "tls-cert" not in fallback_sources:
+                    fallback_sources.append("tls-cert")
+            else:
+                vm = _match_enterprise_vendor(tls_blob)
+                if vm:
+                    v_prio, v_role, v_cat, v_label = vm
+                    _record_app(v_label, v_prio, v_role, v_cat, version="", source="tls-cert", tier=3, port=pnum)
+                    if "tls-cert" not in fallback_sources:
+                        fallback_sources.append("tls-cert")
+
+        # #1: Nmap Service & Hardware CPE Auto-Taxonomy (cpe:/h:* and cpe:/a:*)
+        if cpe_csv:
+            for raw_c in re.split(r"[,;\s]+", cpe_csv):
+                parsed_c = _parse_cpe_tuple(raw_c)
+                if not parsed_c:
+                    continue
+                c_part, c_vend, c_prod, c_ver = parsed_c
+                if c_prod in GENERIC_CPE_PRODUCTS:
+                    continue
+                human = _humanize_cpe_name(c_vend, c_prod)
+                expanded_vend = CPE_VENDOR_ALIASES.get(c_vend, c_vend.replace("_", " "))
+                cpe_search = f"{expanded_vend} {c_prod.replace('_', ' ')}"
+                if c_part == "h":
+                    chits = _match_curated(cpe_search)
+                    if chits:
+                        prio, role, cat, _ = min(chits, key=lambda x: x[0])
+                        _record_app(human, prio, role, cat, version=c_ver, source="nmap:hw-cpe", tier=3, port=pnum)
+                        if "nmap:hw-cpe" not in fallback_sources:
+                            fallback_sources.append("nmap:hw-cpe")
+                    else:
+                        vm = _match_enterprise_vendor(cpe_search)
+                        if vm:
+                            v_prio, v_role, v_cat, _ = vm
+                            _record_app(human, v_prio, v_role, v_cat, version=c_ver, source="nmap:hw-cpe", tier=3, port=pnum)
+                            if "nmap:hw-cpe" not in fallback_sources:
+                                fallback_sources.append("nmap:hw-cpe")
+                elif c_part == "a":
+                    chits = _match_curated(cpe_search)
+                    if chits:
+                        for prio, role, cat, app_name in chits:
+                            _record_app(app_name, prio, role, cat, version=c_ver, source="nmap:cpe", tier=3, port=pnum)
+                        if "nmap:cpe" not in fallback_sources:
+                            fallback_sources.append("nmap:cpe")
+                    else:
+                        wmatch = tax.lookup(c_prod.replace("_", " "))
+                        if wmatch and not wmatch["is_runtime_only"]:
+                            _record_app(
+                                wmatch["name"], wmatch["role_priority"], wmatch["device_role"],
+                                wmatch["app_category"], version=c_ver, source="nmap:cpe+wappalyzer", tier=3, port=pnum,
+                            )
+                            if "nmap:cpe+wappalyzer" not in fallback_sources:
+                                fallback_sources.append("nmap:cpe+wappalyzer")
+
+    # Also mine hardware CPEs on assets.os_cpe (e.g. cpe:/h:cisco:catalyst_2960, cpe:/h:hp:laserjet)
+    if os_cpe_csv:
+        for raw_c in re.split(r"[,;\s]+", os_cpe_csv):
+            parsed_c = _parse_cpe_tuple(raw_c)
+            if not parsed_c or parsed_c[0] != "h":
+                continue
+            _, c_vend, c_prod, c_ver = parsed_c
+            human = _humanize_cpe_name(c_vend, c_prod)
+            expanded_vend = CPE_VENDOR_ALIASES.get(c_vend, c_vend.replace("_", " "))
+            cpe_search = f"{expanded_vend} {c_prod.replace('_', ' ')}"
+            chits = _match_curated(cpe_search)
+            if chits:
+                prio, role, cat, _ = min(chits, key=lambda x: x[0])
+                _record_app(human, prio, role, cat, version=c_ver, source="nmap:hw-cpe", tier=3, port=0)
+                if "nmap:hw-cpe" not in fallback_sources:
+                    fallback_sources.append("nmap:hw-cpe")
+            else:
+                vm = _match_enterprise_vendor(cpe_search)
+                if vm:
+                    v_prio, v_role, v_cat, _ = vm
+                    _record_app(human, v_prio, v_role, v_cat, version=c_ver, source="nmap:hw-cpe", tier=3, port=0)
+                    if "nmap:hw-cpe" not in fallback_sources:
+                        fallback_sources.append("nmap:hw-cpe")
+
+    # #3: Phase 5 NSE Script Mining (smb-os-discovery, rdp-ntlm-info, snmp-sysdescr, snmp-info, ssl-cert)
+    for sr in script_rows or []:
+        sid = (sr.get("script_id") or "").strip().lower()
+        sout = (sr.get("output") or "").strip()
+        sport = int(sr.get("port") or 0)
+        if not sid or not sout:
+            continue
+        if sid in ("snmp-sysdescr", "snmp-info"):
+            chits = _match_curated(sout)
+            if chits:
+                for prio, role, cat, app_name in chits:
+                    _record_app(app_name, prio, role, cat, version="", source=f"nse:{sid}", tier=3, port=sport)
+                if f"nse:{sid}" not in fallback_sources:
+                    fallback_sources.append(f"nse:{sid}")
+            else:
+                vm = _match_enterprise_vendor(sout)
+                if vm:
+                    v_prio, v_role, v_cat, v_label = vm
+                    _record_app(v_label, v_prio, v_role, v_cat, version="", source=f"nse:{sid}", tier=3, port=sport)
+                    if f"nse:{sid}" not in fallback_sources:
+                        fallback_sources.append(f"nse:{sid}")
+        elif sid in ("smb-os-discovery", "rdp-ntlm-info"):
+            m_ws = re.search(r"Windows\s+Server\s+(2008|2012|2016|2019|2022|2025)(?:\s+R2)?", sout, re.I)
+            m_wd = re.search(r"Windows\s+(11|10|8\.1|8|7)\b", sout, re.I)
+            if m_ws:
+                _record_app(m_ws.group(0).strip(), 45, "Windows / AD Server", "Windows Server", version=m_ws.group(1), source=f"nse:{sid}", tier=3, port=sport)
+                if f"nse:{sid}" not in fallback_sources:
+                    fallback_sources.append(f"nse:{sid}")
+            elif m_wd:
+                _record_app(m_wd.group(0).strip(), 52, "Windows Workstation", "Workstation", version=m_wd.group(1), source=f"nse:{sid}", tier=3, port=sport)
+                if f"nse:{sid}" not in fallback_sources:
+                    fallback_sources.append(f"nse:{sid}")
+        elif sid == "ssl-cert":
+            # Extract Subject/Issuer lines from raw ssl-cert output when ports.ssl_* columns weren't populated
+            cert_lines = [ln for ln in sout.splitlines() if ln.strip().lower().startswith(("subject:", "issuer:"))]
+            cert_blob = " ".join(
+                ln for ln in cert_lines
+                if not (ln.strip().lower().startswith("issuer:") and any(ca in ln.lower() for ca in PUBLIC_TLS_CAS))
+            )
+            if cert_blob:
+                chits = _match_curated(cert_blob)
+                if chits:
+                    for prio, role, cat, app_name in chits:
+                        _record_app(app_name, prio, role, cat, version="", source="tls-cert", tier=3, port=sport)
+                    if "tls-cert" not in fallback_sources:
+                        fallback_sources.append("tls-cert")
     for wr in whatweb_rows or []:
         wtitle = (wr.get("title") or "").strip()
         wtech = (wr.get("technologies") or "").strip()
@@ -688,6 +1013,15 @@ def classify_host_detailed(asset_row, nuclei_rows, port_rows, whatweb_rows, fing
     vend_low = vendor.lower()
     svc_all = " ".join((pr.get("service_info") or "").lower() for pr in (port_rows or []))
 
+    # #4: Multi-port Behavioral Archetypes (AD DC, OT/ICS, K8s/Docker, ESXi, Mail, BGP/SNMP Switch, DB, WinRM Server)
+    arch = _detect_behavioral_archetype(open_ports, svc_all=svc_all)
+    if arch:
+        a_role, a_app, a_cat, a_src = arch
+        return a_role, a_app, "Medium (Port Archetype)", a_src, [{
+            "port": 0, "app_name": a_app, "app_category": a_cat, "version": "",
+            "confidence": "Medium (Port Archetype)", "source": a_src, "url": "",
+        }]
+
     if 554 in open_ports or 8554 in open_ports:
         return "NVR / IP Camera", "RTSP Stream", "Low (OS/Port/MAC)", "port:rtsp", []
     if 9100 in open_ports or 515 in open_ports or (631 in open_ports and "cups" in svc_all):
@@ -702,14 +1036,15 @@ def classify_host_detailed(asset_row, nuclei_rows, port_rows, whatweb_rows, fing
         return "IoT / Smart Home", "Tuya Smart Device", "Low (OS/Port/MAC)", "port:tuya", []
     if open_ports == {2189}:
         return "Firewall / Router / Proxy", "Router / UPnP Gateway", "Low (OS/Port/MAC)", "port:upnp-gw", []
-    if any(k in vend_low for k in ("cisco", "juniper", "aruba", "ubiquiti", "mikrotik", "netgear", "tp-link", "fortinet", "palo alto", "sonicwall", "arista")):
-        return "Firewall / Router / Proxy", vendor, "Low (OS/Port/MAC)", "mac-oui", []
+    # #5: Expanded Enterprise MAC OUI Vendor Families
     if "proxmox" in vend_low:
         return "Linux Server / VM", "Proxmox Guest VM", "Low (OS/Port/MAC)", "mac-oui", []
     if "raspberry pi" in vend_low:
         return "IoT / Embedded Linux", "Raspberry Pi", "Low (OS/Port/MAC)", "mac-oui", []
-    if "espressif" in vend_low or "microchip" in vend_low or "tuya" in vend_low or "shelly" in vend_low:
-        return "IoT / Smart Home", vendor, "Low (OS/Port/MAC)", "mac-oui", []
+    ent_vend = _match_enterprise_vendor(vendor)
+    if ent_vend:
+        _, v_role, _, _ = ent_vend
+        return v_role, vendor, "Low (OS/Port/MAC)", "mac-oui", []
     if "apple" in vend_low or "ios" in os_low or "mac os" in os_low or "macos" in os_low:
         return "Apple Device / Workstation", vendor or "Apple", "Low (OS/Port/MAC)", "os/mac", []
     if "windows" in os_low or (445 in open_ports and (3389 in open_ports or 135 in open_ports)):
@@ -725,12 +1060,13 @@ def classify_host_detailed(asset_row, nuclei_rows, port_rows, whatweb_rows, fing
     return "Unclassified", "", "Low (OS/Port/MAC)", "none", []
 
 
-def classify_host(asset_row, nuclei_rows, port_rows, whatweb_rows, fingerprintx_rows=None, taxonomy=None):
+def classify_host(asset_row, nuclei_rows, port_rows, whatweb_rows, fingerprintx_rows=None, taxonomy=None, script_rows=None):
     """Backward-compatible 4-tuple wrapper around `classify_host_detailed()`."""
     role, apps_str, conf, src, _ = classify_host_detailed(
         asset_row, nuclei_rows, port_rows, whatweb_rows,
         fingerprintx_rows=fingerprintx_rows,
         taxonomy=taxonomy,
+        script_rows=script_rows,
     )
     return role, apps_str, conf, src
 
@@ -760,7 +1096,7 @@ def refresh_device_identities(
     )
 
     assets = cur.execute(
-        "SELECT ip, ip_int, subnet, hostname, os, vendor, latest_host_id FROM assets ORDER BY ip_int ASC"
+        "SELECT ip, ip_int, subnet, hostname, os, os_cpe, vendor, latest_host_id FROM assets ORDER BY ip_int ASC"
     ).fetchall()
 
     nuclei_by_ip = {}
@@ -788,9 +1124,24 @@ def refresh_device_identities(
 
     ports_by_host_id = {}
     for row in cur.execute(
-        "SELECT host_id, port, service_info, http_title FROM ports WHERE state = 'open'"
+        "SELECT host_id, port, service_info, http_title, cpe, ssl_common_name, ssl_issuer FROM ports WHERE state = 'open'"
     ).fetchall():
         ports_by_host_id.setdefault(row["host_id"], []).append(dict(row))
+
+    scripts_by_host_id = {}
+    try:
+        for row in cur.execute(
+            """
+            SELECT p.host_id, p.port, sr.script_id, sr.output
+            FROM script_results sr
+            JOIN ports p ON sr.port_id = p.id
+            WHERE p.state = 'open'
+              AND sr.script_id IN ('smb-os-discovery', 'rdp-ntlm-info', 'snmp-sysdescr', 'snmp-info', 'ssl-cert', 'nbstat')
+            """
+        ).fetchall():
+            scripts_by_host_id.setdefault(row["host_id"], []).append(dict(row))
+    except sqlite3.OperationalError:
+        pass
 
     whatweb_by_ip = {}
     for row in cur.execute(
@@ -812,6 +1163,7 @@ def refresh_device_identities(
             whatweb_by_ip.get(ip, []),
             fingerprintx_rows=fpx_by_ip.get(ip, []),
             taxonomy=tax,
+            script_rows=scripts_by_host_id.get(adict.get("latest_host_id"), []),
         )
         cur.execute(
             """
