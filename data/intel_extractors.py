@@ -500,3 +500,72 @@ def extract_nuclei_cve_ids(template_id, cve_ids_csv=""):
         if t not in out:
             out.append(t)
     return out
+
+
+def extract_fingerprintx_intel(protocol, version="", banner="", metadata_json=""):
+    """
+    Extract versioned CPEs and software intel from Praetorian `fingerprintx` rows:
+      1. Direct versioned `cpes` inside `metadata_json` (skipping unversioned `*`/`-` CPEs)
+      2. Versioned `responseHeaders` (`Server`, `X-Powered-By`, `X-Generator`), `version`, and `banner`
+         matched against `_HTTP_INTEL_REGEXES` -> `(slug, version, evidence_label)`.
+
+    Returns `(direct_cpes, slug_ver_list)` where:
+      - `direct_cpes` = `[(cpe23, evidence_label), ...]`
+      - `slug_ver_list` = `[(slug, version, evidence_label), ...]`
+    """
+    direct_cpes = []
+    slug_items = []
+    seen_cpes = set()
+    seen_slugs = set()
+
+    meta_obj = {}
+    if metadata_json:
+        try:
+            parsed = json.loads(metadata_json) if isinstance(metadata_json, str) else metadata_json
+            if isinstance(parsed, dict):
+                meta_obj = parsed
+        except Exception:
+            meta_obj = {}
+
+    proto = (protocol or "").strip().lower()
+
+    # 1. Direct versioned CPEs reported by fingerprintx
+    for raw_cpe in meta_obj.get("cpes") or []:
+        c = str(raw_cpe or "").strip()
+        if not c.startswith("cpe:2.3:"):
+            continue
+        parts = c.split(":")
+        if len(parts) < 6:
+            continue
+        ver_part = parts[5]
+        if ver_part in ("", "*", "-"):
+            continue
+        c_norm = normalize_cpe23_for_nvd(c)
+        if c_norm not in seen_cpes:
+            seen_cpes.add(c_norm)
+            direct_cpes.append((c_norm, f"fingerprintx ({proto}): {parts[4]} {ver_part}"))
+
+    # 2. Versioned banners & HTTP response headers (Server, X-Powered-By, etc.)
+    blob_parts = [str(version or ""), str(banner or "")]
+    resp_headers = meta_obj.get("responseHeaders") or {}
+    if isinstance(resp_headers, dict):
+        for hk, hv in resp_headers.items():
+            if str(hk).lower() in ("server", "x-powered-by", "x-generator"):
+                vals = hv if isinstance(hv, list) else [hv]
+                blob_parts.extend(str(v) for v in vals if v)
+    blob = "\n".join(p for p in blob_parts if p)
+
+    if blob:
+        for pat, slug, label in _HTTP_INTEL_REGEXES:
+            m = pat.search(blob)
+            if not m:
+                continue
+            ver = clean_version(m.group(1))
+            if not ver or _is_bogus_slug_version(slug, ver):
+                continue
+            key = (slug, ver)
+            if key not in seen_slugs:
+                seen_slugs.add(key)
+                slug_items.append((slug, ver, f"{label} (fingerprintx:{proto})"))
+
+    return direct_cpes, slug_items

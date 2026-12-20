@@ -139,6 +139,94 @@ class TestWappalyzerAndFingerprintx(unittest.TestCase):
         self.assertEqual(len(recs), 4)
         self.assertEqual({r["app_category"] for r in recs}, {"Monitoring / Analytics", "Surveillance / NVR", "AI / LLM", "Media / Streaming"})
 
+    def test_fingerprintx_http_headers_and_iot_metadata_identification(self):
+        # OPNsense on non-standard HTTPS :3443
+        role, apps, conf, src, _ = di.classify_host_detailed(
+            {"ip": "172.16.8.8", "hostname": "", "os": "", "vendor": ""},
+            [], [], [],
+            fingerprintx_rows=[{
+                "port": 3443, "protocol": "https", "version": "OPNsense", "banner": "",
+                "metadata_json": json.dumps({"cpes": ["cpe:2.3:a:php:php:*:*:*:*:*:*:*:*"]}),
+            }],
+        )
+        self.assertEqual(role, "Firewall / Router / Proxy")
+        self.assertIn("OPNsense", apps)
+        self.assertEqual(conf, "High (Fingerprintx)")
+
+        # Smart TV / Streaming Receiver (NRDP) + AirPlay + HomeKit bridge
+        role_tv, apps_tv, conf_tv, _, _ = di.classify_host_detailed(
+            {"ip": "192.168.32.150", "hostname": "", "os": "", "vendor": ""},
+            [], [], [],
+            fingerprintx_rows=[{
+                "port": 9080, "protocol": "http", "version": "NRDP/2026.2.3.0-abc", "banner": "",
+                "metadata_json": json.dumps({"responseHeaders": {"Server": ["NRDP/2026.2.3.0-abc"]}}),
+            }],
+        )
+        self.assertEqual(role_tv, "IoT / Smart Home")
+        self.assertIn("NRDP", apps_tv)
+        self.assertEqual(conf_tv, "High (Fingerprintx)")
+
+        role_hk, apps_hk, conf_hk, _, _ = di.classify_host_detailed(
+            {"ip": "192.168.32.7", "hostname": "", "os": "", "vendor": ""},
+            [], [], [],
+            fingerprintx_rows=[{
+                "port": 21064, "protocol": "http", "version": "", "banner": "",
+                "metadata_json": json.dumps({"responseHeaders": {"Content-Type": ["application/hap+json"]}}),
+            }],
+        )
+        self.assertEqual(role_hk, "IoT / Smart Home")
+        self.assertIn("Apple HomeKit Bridge", apps_hk)
+        self.assertEqual(conf_hk, "High (Fingerprintx)")
+
+        # Bare generic HTTP 404 with no product info must NOT falsely elevate to High (Fingerprintx)
+        _, _, conf_404, _, _ = di.classify_host_detailed(
+            {"ip": "192.168.32.32", "hostname": "", "os": "", "vendor": ""},
+            [], [{"port": 5556, "service_info": "http", "http_title": ""}], [],
+            fingerprintx_rows=[{
+                "port": 5556, "protocol": "http", "version": "", "banner": "",
+                "metadata_json": json.dumps({"status": "404 Not Found", "responseHeaders": {}}),
+            }],
+        )
+        self.assertNotEqual(conf_404, "High (Fingerprintx)")
+
+    def test_fingerprintx_cpes_and_headers_feed_cve_enricher(self):
+        import cve_enricher
+        import intel_extractors
+
+        direct_cpes, slug_items = intel_extractors.extract_fingerprintx_intel(
+            protocol="https",
+            version="nginx/1.24.0",
+            banner="",
+            metadata_json=json.dumps({
+                "cpes": [
+                    "cpe:2.3:a:python:python:*:*:*:*:*:*:*:*",        # wildcard -> must skip
+                    "cpe:2.3:a:openbsd:openssh:9.6p1:*:*:*:*:*:*:*",   # versioned -> keep & normalize
+                ],
+                "responseHeaders": {"Server": ["nginx/1.24.0"]},
+            }),
+        )
+        self.assertEqual(len(direct_cpes), 1)
+        self.assertIn("openssh:9.6:p1", direct_cpes[0][0])
+        self.assertTrue(any(s == "nginx" and v == "1.24.0" for s, v, _ in slug_items))
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "fpx_cve.db"
+            conn = sqlite3.connect(str(db))
+            imp.init_database(str(db), conn=conn)
+            conn.execute(
+                """
+                INSERT INTO fingerprintx_results (ip, ip_int, subnet, port, protocol, version, banner, metadata_json)
+                VALUES ('10.1.2.3', 167838211, '10.1.2.0/24', 443, 'https', 'nginx/1.24.0', '', ?)
+                """,
+                (json.dumps({"cpes": ["cpe:2.3:a:openbsd:openssh:9.6p1:*:*:*:*:*:*:*"]}),),
+            )
+            conn.commit()
+            rows, _ = cve_enricher.collect_asset_cpes(conn, services_only=True)
+            conn.close()
+            found_cpes = {r[8] for r in rows}
+            self.assertIn("cpe:2.3:a:f5:nginx:1.24.0:*:*:*:*:*:*:*", found_cpes)
+            self.assertIn("cpe:2.3:a:openbsd:openssh:9.6:p1:*:*:*:*:*:*", found_cpes)
+
 
 if __name__ == "__main__":
     unittest.main()

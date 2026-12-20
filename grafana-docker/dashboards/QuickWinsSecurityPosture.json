@@ -30,6 +30,18 @@
       "targetBlank": false,
       "title": "Dashboards",
       "type": "dashboards"
+    },
+    {
+      "asDropdown": false,
+      "icon": "bolt",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Reset Filters (All)",
+      "tooltip": "Reset all dashboard filters to default",
+      "type": "link",
+      "url": "/d/nmap-quick-wins?var-Subnet=All&var-Severity=ALL&var-SearchField=Any&var-SearchTerm="
     }
   ],
   "panels": [
@@ -70,7 +82,15 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "links": [
+            {
+              "title": "Show ALL Severities",
+              "url": "/d/nmap-quick-wins?${Subnet:queryparam}&var-Severity=ALL&${SearchField:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": []
       },
@@ -139,7 +159,15 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "links": [
+            {
+              "title": "Filter: CRITICAL",
+              "url": "/d/nmap-quick-wins?${Subnet:queryparam}&var-Severity=CRITICAL&${SearchField:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": []
       },
@@ -212,7 +240,15 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "links": [
+            {
+              "title": "Filter: HIGH",
+              "url": "/d/nmap-quick-wins?${Subnet:queryparam}&var-Severity=HIGH&${SearchField:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": []
       },
@@ -281,7 +317,15 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "links": [
+            {
+              "title": "Filter: MEDIUM",
+              "url": "/d/nmap-quick-wins?${Subnet:queryparam}&var-Severity=MEDIUM&${SearchField:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": []
       },
@@ -458,7 +502,7 @@
     {
       "id": 10,
       "type": "piechart",
-      "title": "Findings by Severity",
+      "title": "Findings by Severity (Click to Filter)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -474,7 +518,15 @@
           "color": {
             "mode": "palette-classic"
           },
-          "mappings": []
+          "mappings": [],
+          "links": [
+            {
+              "title": "Filter dashboard to severity: ${__data.fields.severity}",
+              "url": "/d/nmap-quick-wins?${Subnet:queryparam}&var-Severity=${__data.fields.severity:percentencode}&${SearchField:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": [
           {
@@ -1303,6 +1355,260 @@
           ]
         }
       ]
+    },
+    {
+      "id": 25,
+      "type": "table",
+      "title": "Peer Outlier Detection: Unusual Open Ports Within Same Device Role (Spot the Odd Device Out)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 12,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "HIGH": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "MEDIUM": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ip"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Host Deep-Dive (${__value.text})",
+                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "outlier_port"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "WITH scoped_assets AS (\n  SELECT a.ip, a.ip_int, a.subnet, a.hostname, a.latest_host_id,\n         COALESCE(NULLIF(a.device_role, ''), 'Unclassified') AS device_role\n  FROM assets a\n  WHERE a.last_seen >= $__from AND a.last_seen <= $__to\n    AND COALESCE(NULLIF(a.device_role, ''), 'Unclassified') != 'Unclassified'\n    AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n),\nrole_sizes AS (\n  SELECT device_role, COUNT(*) AS peer_group_size\n  FROM scoped_assets\n  GROUP BY device_role\n  HAVING COUNT(*) >= 3\n),\nrole_ports AS (\n  SELECT sa.device_role, CAST(p.port AS INTEGER) AS port,\n         COUNT(DISTINCT sa.ip) AS peers_with_port\n  FROM scoped_assets sa\n  JOIN role_sizes rs ON rs.device_role = sa.device_role\n  JOIN ports p ON p.host_id = sa.latest_host_id AND p.state = 'open'\n  GROUP BY sa.device_role, CAST(p.port AS INTEGER)\n)\nSELECT\n  CASE\n    WHEN CAST(p.port AS INTEGER) IN (21, 22, 23, 69, 161, 445, 2375, 3128, 3389, 5900, 5901, 6379, 8006, 9200, 27017) THEN 'HIGH'\n    ELSE 'MEDIUM'\n  END AS severity,\n  sa.device_role,\n  sa.ip,\n  sa.subnet,\n  sa.hostname,\n  CAST(p.port AS INTEGER) AS outlier_port,\n  COALESCE(NULLIF(p.service_info, ''), p.protocol) AS service_info,\n  rp.peers_with_port || ' / ' || rs.peer_group_size || ' peers (' || ROUND(100.0 * rp.peers_with_port / rs.peer_group_size, 0) || '%)' AS peer_prevalence\nFROM scoped_assets sa\nJOIN role_sizes rs ON rs.device_role = sa.device_role\nJOIN ports p ON p.host_id = sa.latest_host_id AND p.state = 'open'\nJOIN role_ports rp ON rp.device_role = sa.device_role AND rp.port = CAST(p.port AS INTEGER)\nWHERE rp.peers_with_port <= 2\n  AND (1.0 * rp.peers_with_port / rs.peer_group_size) <= 0.34\n  AND ('${SearchTerm}' = '' OR (\n    sa.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR sa.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR sa.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR sa.device_role LIKE '%' || '${SearchTerm}' || '%'\n    OR COALESCE(p.service_info, '') LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(p.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE WHEN CAST(p.port AS INTEGER) IN (21, 22, 23, 69, 161, 445, 2375, 3128, 3389, 5900, 5901, 6379, 8006, 9200, 27017) THEN 1 ELSE 2 END ASC,\n  (1.0 * rp.peers_with_port / rs.peer_group_size) ASC,\n  sa.device_role ASC, sa.ip_int ASC, outlier_port ASC\nLIMIT 150;\n",
+          "rawQueryText": "WITH scoped_assets AS (\n  SELECT a.ip, a.ip_int, a.subnet, a.hostname, a.latest_host_id,\n         COALESCE(NULLIF(a.device_role, ''), 'Unclassified') AS device_role\n  FROM assets a\n  WHERE a.last_seen >= $__from AND a.last_seen <= $__to\n    AND COALESCE(NULLIF(a.device_role, ''), 'Unclassified') != 'Unclassified'\n    AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n),\nrole_sizes AS (\n  SELECT device_role, COUNT(*) AS peer_group_size\n  FROM scoped_assets\n  GROUP BY device_role\n  HAVING COUNT(*) >= 3\n),\nrole_ports AS (\n  SELECT sa.device_role, CAST(p.port AS INTEGER) AS port,\n         COUNT(DISTINCT sa.ip) AS peers_with_port\n  FROM scoped_assets sa\n  JOIN role_sizes rs ON rs.device_role = sa.device_role\n  JOIN ports p ON p.host_id = sa.latest_host_id AND p.state = 'open'\n  GROUP BY sa.device_role, CAST(p.port AS INTEGER)\n)\nSELECT\n  CASE\n    WHEN CAST(p.port AS INTEGER) IN (21, 22, 23, 69, 161, 445, 2375, 3128, 3389, 5900, 5901, 6379, 8006, 9200, 27017) THEN 'HIGH'\n    ELSE 'MEDIUM'\n  END AS severity,\n  sa.device_role,\n  sa.ip,\n  sa.subnet,\n  sa.hostname,\n  CAST(p.port AS INTEGER) AS outlier_port,\n  COALESCE(NULLIF(p.service_info, ''), p.protocol) AS service_info,\n  rp.peers_with_port || ' / ' || rs.peer_group_size || ' peers (' || ROUND(100.0 * rp.peers_with_port / rs.peer_group_size, 0) || '%)' AS peer_prevalence\nFROM scoped_assets sa\nJOIN role_sizes rs ON rs.device_role = sa.device_role\nJOIN ports p ON p.host_id = sa.latest_host_id AND p.state = 'open'\nJOIN role_ports rp ON rp.device_role = sa.device_role AND rp.port = CAST(p.port AS INTEGER)\nWHERE rp.peers_with_port <= 2\n  AND (1.0 * rp.peers_with_port / rs.peer_group_size) <= 0.34\n  AND ('${SearchTerm}' = '' OR (\n    sa.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR sa.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR sa.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR sa.device_role LIKE '%' || '${SearchTerm}' || '%'\n    OR COALESCE(p.service_info, '') LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(p.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE WHEN CAST(p.port AS INTEGER) IN (21, 22, 23, 69, 161, 445, 2375, 3128, 3389, 5900, 5901, 6379, 8006, 9200, 27017) THEN 1 ELSE 2 END ASC,\n  (1.0 * rp.peers_with_port / rs.peer_group_size) ASC,\n  sa.device_role ASC, sa.ip_int ASC, outlier_port ASC\nLIMIT 150;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "type": "table",
+      "title": "Peer Outlier Detection: Version, EOL & CVE Drift Across Peers (Click IP for Deep-Dive)",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "sqlite-nmap"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 45,
+        "w": 12,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#4ecda7",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "HIGH": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "MEDIUM": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ip"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Host Deep-Dive (${__value.text})",
+                    "url": "/d/nmap-host-deepdive?var-Host=${__value.text}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "sqlite-nmap"
+          },
+          "queryText": "WITH scoped_assets AS (\n  SELECT a.ip, a.ip_int, a.subnet, a.hostname, a.latest_host_id,\n         COALESCE(NULLIF(a.device_role, ''), 'Unclassified') AS device_role\n  FROM assets a\n  WHERE a.last_seen >= $__from AND a.last_seen <= $__to\n    AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n),\neol_peer_products AS (\n  SELECT product,\n         COUNT(DISTINCT ip) AS peer_hosts,\n         COUNT(DISTINCT matched_cycle) AS distinct_cycles,\n         SUM(CASE WHEN eol_status = 'SUPPORTED' THEN 1 ELSE 0 END) AS supported_peers,\n         GROUP_CONCAT(DISTINCT matched_cycle) AS all_cycles\n  FROM asset_eol\n  WHERE ('${Subnet}' = 'ALL' OR subnet = '${Subnet}')\n    AND matched_cycle != ''\n  GROUP BY product\n  HAVING COUNT(DISTINCT ip) >= 2 AND COUNT(DISTINCT matched_cycle) >= 2\n),\neol_outliers AS (\n  SELECT\n    CASE WHEN e.eol_status = 'EOL' AND ep.supported_peers > 0 THEN 'HIGH' ELSE 'MEDIUM' END AS severity,\n    CASE WHEN e.eol_status = 'EOL' AND ep.supported_peers > 0 THEN 'EOL vs Supported Peer' ELSE 'Version Drift' END AS drift_type,\n    COALESCE(sa.device_role, 'Tracked Software') AS device_role,\n    e.ip,\n    COALESCE(sa.ip_int, e.ip_int, 0) AS ip_int,\n    e.subnet,\n    COALESCE(sa.hostname, e.hostname, '') AS hostname,\n    e.product || ' ' || COALESCE(NULLIF(e.detected_version, ''), e.matched_cycle) || ' [' || e.eol_status || '] vs peers (' || ep.all_cycles || ')' AS outlier_detail\n  FROM asset_eol e\n  JOIN eol_peer_products ep ON ep.product = e.product\n  LEFT JOIN scoped_assets sa ON sa.ip = e.ip\n  WHERE e.eol_status IN ('EOL', 'EOL_SOON')\n     OR e.matched_cycle != (SELECT MAX(e2.matched_cycle) FROM asset_eol e2 WHERE e2.product = e.product AND e2.matched_cycle != '')\n),\nhost_cve_counts AS (\n  SELECT sa.ip, sa.ip_int, sa.subnet, sa.hostname, sa.device_role,\n         COUNT(DISTINCT c.cve_id) AS cve_cnt,\n         SUM(CASE WHEN c.is_kev = 1 OR c.has_public_exploit = 1 THEN 1 ELSE 0 END) AS exp_cnt\n  FROM scoped_assets sa\n  LEFT JOIN asset_cves c ON c.ip = sa.ip\n  WHERE sa.device_role != 'Unclassified'\n  GROUP BY sa.ip, sa.ip_int, sa.subnet, sa.hostname, sa.device_role\n),\nrole_cve_stats AS (\n  SELECT device_role, COUNT(*) AS peers, AVG(cve_cnt) AS avg_cves\n  FROM host_cve_counts\n  GROUP BY device_role\n  HAVING COUNT(*) >= 3\n),\ncve_outliers AS (\n  SELECT\n    CASE WHEN h.exp_cnt > 0 OR h.cve_cnt >= 20 THEN 'HIGH' ELSE 'MEDIUM' END AS severity,\n    'CVE Spike vs Peers' AS drift_type,\n    h.device_role,\n    h.ip,\n    h.ip_int,\n    h.subnet,\n    h.hostname,\n    h.cve_cnt || ' CVEs (peer avg ' || ROUND(r.avg_cves, 1) || ' across ' || r.peers || ' peers' ||\n      CASE WHEN h.exp_cnt > 0 THEN ', ' || h.exp_cnt || ' KEV/Exploit-DB' ELSE '' END || ')' AS outlier_detail\n  FROM host_cve_counts h\n  JOIN role_cve_stats r ON r.device_role = h.device_role\n  WHERE h.cve_cnt >= 3 AND h.cve_cnt > (r.avg_cves * 1.5)\n),\ncombined AS (\n  SELECT * FROM eol_outliers\n  UNION ALL\n  SELECT * FROM cve_outliers\n)\nSELECT severity, drift_type, device_role, ip, subnet, hostname, outlier_detail\nFROM combined\nWHERE ('${SearchTerm}' = '' OR (\n    ip LIKE '%' || '${SearchTerm}' || '%'\n    OR subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR device_role LIKE '%' || '${SearchTerm}' || '%'\n    OR drift_type LIKE '%' || '${SearchTerm}' || '%'\n    OR outlier_detail LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE severity WHEN 'HIGH' THEN 1 ELSE 2 END ASC,\n  drift_type ASC, ip_int ASC\nLIMIT 150;\n",
+          "rawQueryText": "WITH scoped_assets AS (\n  SELECT a.ip, a.ip_int, a.subnet, a.hostname, a.latest_host_id,\n         COALESCE(NULLIF(a.device_role, ''), 'Unclassified') AS device_role\n  FROM assets a\n  WHERE a.last_seen >= $__from AND a.last_seen <= $__to\n    AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}')\n),\neol_peer_products AS (\n  SELECT product,\n         COUNT(DISTINCT ip) AS peer_hosts,\n         COUNT(DISTINCT matched_cycle) AS distinct_cycles,\n         SUM(CASE WHEN eol_status = 'SUPPORTED' THEN 1 ELSE 0 END) AS supported_peers,\n         GROUP_CONCAT(DISTINCT matched_cycle) AS all_cycles\n  FROM asset_eol\n  WHERE ('${Subnet}' = 'ALL' OR subnet = '${Subnet}')\n    AND matched_cycle != ''\n  GROUP BY product\n  HAVING COUNT(DISTINCT ip) >= 2 AND COUNT(DISTINCT matched_cycle) >= 2\n),\neol_outliers AS (\n  SELECT\n    CASE WHEN e.eol_status = 'EOL' AND ep.supported_peers > 0 THEN 'HIGH' ELSE 'MEDIUM' END AS severity,\n    CASE WHEN e.eol_status = 'EOL' AND ep.supported_peers > 0 THEN 'EOL vs Supported Peer' ELSE 'Version Drift' END AS drift_type,\n    COALESCE(sa.device_role, 'Tracked Software') AS device_role,\n    e.ip,\n    COALESCE(sa.ip_int, e.ip_int, 0) AS ip_int,\n    e.subnet,\n    COALESCE(sa.hostname, e.hostname, '') AS hostname,\n    e.product || ' ' || COALESCE(NULLIF(e.detected_version, ''), e.matched_cycle) || ' [' || e.eol_status || '] vs peers (' || ep.all_cycles || ')' AS outlier_detail\n  FROM asset_eol e\n  JOIN eol_peer_products ep ON ep.product = e.product\n  LEFT JOIN scoped_assets sa ON sa.ip = e.ip\n  WHERE e.eol_status IN ('EOL', 'EOL_SOON')\n     OR e.matched_cycle != (SELECT MAX(e2.matched_cycle) FROM asset_eol e2 WHERE e2.product = e.product AND e2.matched_cycle != '')\n),\nhost_cve_counts AS (\n  SELECT sa.ip, sa.ip_int, sa.subnet, sa.hostname, sa.device_role,\n         COUNT(DISTINCT c.cve_id) AS cve_cnt,\n         SUM(CASE WHEN c.is_kev = 1 OR c.has_public_exploit = 1 THEN 1 ELSE 0 END) AS exp_cnt\n  FROM scoped_assets sa\n  LEFT JOIN asset_cves c ON c.ip = sa.ip\n  WHERE sa.device_role != 'Unclassified'\n  GROUP BY sa.ip, sa.ip_int, sa.subnet, sa.hostname, sa.device_role\n),\nrole_cve_stats AS (\n  SELECT device_role, COUNT(*) AS peers, AVG(cve_cnt) AS avg_cves\n  FROM host_cve_counts\n  GROUP BY device_role\n  HAVING COUNT(*) >= 3\n),\ncve_outliers AS (\n  SELECT\n    CASE WHEN h.exp_cnt > 0 OR h.cve_cnt >= 20 THEN 'HIGH' ELSE 'MEDIUM' END AS severity,\n    'CVE Spike vs Peers' AS drift_type,\n    h.device_role,\n    h.ip,\n    h.ip_int,\n    h.subnet,\n    h.hostname,\n    h.cve_cnt || ' CVEs (peer avg ' || ROUND(r.avg_cves, 1) || ' across ' || r.peers || ' peers' ||\n      CASE WHEN h.exp_cnt > 0 THEN ', ' || h.exp_cnt || ' KEV/Exploit-DB' ELSE '' END || ')' AS outlier_detail\n  FROM host_cve_counts h\n  JOIN role_cve_stats r ON r.device_role = h.device_role\n  WHERE h.cve_cnt >= 3 AND h.cve_cnt > (r.avg_cves * 1.5)\n),\ncombined AS (\n  SELECT * FROM eol_outliers\n  UNION ALL\n  SELECT * FROM cve_outliers\n)\nSELECT severity, drift_type, device_role, ip, subnet, hostname, outlier_detail\nFROM combined\nWHERE ('${SearchTerm}' = '' OR (\n    ip LIKE '%' || '${SearchTerm}' || '%'\n    OR subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR device_role LIKE '%' || '${SearchTerm}' || '%'\n    OR drift_type LIKE '%' || '${SearchTerm}' || '%'\n    OR outlier_detail LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE severity WHEN 'HIGH' THEN 1 ELSE 2 END ASC,\n  drift_type ASC, ip_int ASC\nLIMIT 150;\n",
+          "queryType": "table",
+          "refId": "A",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ]
     }
   ],
   "refresh": "",
@@ -1458,5 +1764,5 @@
   "timezone": "browser",
   "title": "2. Security Posture & Quick-Win Remediations",
   "uid": "nmap-quick-wins",
-  "version": 1
+  "version": 3
 }

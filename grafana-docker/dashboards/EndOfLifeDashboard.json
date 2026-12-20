@@ -30,6 +30,18 @@
       "targetBlank": false,
       "title": "Dashboards",
       "type": "dashboards"
+    },
+    {
+      "asDropdown": false,
+      "icon": "bolt",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Reset Filters (All)",
+      "tooltip": "Reset all dashboard filters to default",
+      "type": "link",
+      "url": "/d/nmap-eol?var-Subnet=All&var-EolStatus=ALL&var-Product=All&var-SearchTerm="
     }
   ],
   "panels": [
@@ -66,7 +78,15 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "links": [
+            {
+              "title": "Filter: EOL Only",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=EOL&${Product:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": []
       },
@@ -204,7 +224,15 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "links": [
+            {
+              "title": "Filter: EOL_SOON Only",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=EOL_SOON&${Product:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": []
       },
@@ -269,7 +297,15 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "links": [
+            {
+              "title": "Filter: SUPPORTED Only",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=SUPPORTED&${Product:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": []
       },
@@ -472,7 +508,15 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "none",
+          "links": [
+            {
+              "title": "Show ALL Statuses & Products",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=ALL&var-Product=All&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": []
       },
@@ -576,7 +620,7 @@
     {
       "id": 10,
       "type": "piechart",
-      "title": "Lifecycle Status Breakdown",
+      "title": "Lifecycle Status Breakdown (Click to Filter)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -592,7 +636,15 @@
           "color": {
             "mode": "palette-classic"
           },
-          "mappings": []
+          "mappings": [],
+          "links": [
+            {
+              "title": "Filter EOL dashboard to status: ${__data.fields.eol_status}",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=${__data.fields.eol_status:percentencode}&${Product:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": [
           {
@@ -673,8 +725,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT e.eol_status, COUNT(*) AS count\nFROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END;\n",
-          "rawQueryText": "SELECT e.eol_status, COUNT(*) AS count\nFROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END;\n",
+          "queryText": "SELECT e.eol_status, COUNT(*) AS count\nFROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END;\n",
+          "rawQueryText": "SELECT e.eol_status, COUNT(*) AS count\nFROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -687,7 +739,7 @@
     {
       "id": 11,
       "type": "bargauge",
-      "title": "Top End-of-Life Products (Instance Count)",
+      "title": "Top End-of-Life Products (Click to Filter)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -720,7 +772,15 @@
                 "value": 5
               }
             ]
-          }
+          },
+          "links": [
+            {
+              "title": "Filter EOL dashboard to product: ${__data.fields.product}",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&${EolStatus:queryparam}&var-Product=${__data.fields.product:percentencode}&${SearchTerm:queryparam}&${__url_time_range}",
+              "targetBlank": false,
+              "oneClick": true
+            }
+          ]
         },
         "overrides": []
       },
@@ -743,8 +803,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT e.product, COUNT(*) AS eol_instances\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.product\nORDER BY eol_instances DESC\nLIMIT 12;\n",
-          "rawQueryText": "SELECT e.product, COUNT(*) AS eol_instances\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.product\nORDER BY eol_instances DESC\nLIMIT 12;\n",
+          "queryText": "SELECT e.product, COUNT(*) AS eol_instances\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.product\nORDER BY eol_instances DESC\nLIMIT 12;\n",
+          "rawQueryText": "SELECT e.product, COUNT(*) AS eol_instances\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.product\nORDER BY eol_instances DESC\nLIMIT 12;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -757,7 +817,7 @@
     {
       "id": 12,
       "type": "table",
-      "title": "EOL Exposure by Subnet / VLAN",
+      "title": "EOL Exposure by Subnet / VLAN (Click Subnet to Filter)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -852,6 +912,29 @@
                     }
                   ]
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "subnet"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Filter EOL to subnet: ${__value.text}",
+                    "url": "/d/nmap-eol?var-Subnet=${__value.text:percentencode}&${EolStatus:queryparam}&${Product:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+                    "targetBlank": false,
+                    "oneClick": true
+                  }
+                ]
               }
             ]
           }
@@ -1436,5 +1519,5 @@
   "timezone": "browser",
   "title": "7. Software & OS End-of-Life (endoflife.date)",
   "uid": "nmap-eol",
-  "version": 1
+  "version": 2
 }

@@ -153,7 +153,7 @@ CURATED_RULES = [
 
     # --- Priority 34: Printer / MFP ---
     (34, "Printer / MFP", "Printing", "HP Printer", r"\b(?:hp[-_ ]?(?:laserjet|officejet|deskjet|pagewide|color[-_ ]?laserjet|embedded web server))\b"),
-    (34, "Printer / MFP", "Printing", "Brother / Canon / Epson / Ricoh Printer", r"\b(?:brother[-_ ]?(?:hl|mfc|dcp)|canon[-_ ]?(?:imagerunner|mf|pixma)|epson[-_ ]?web[-_ ]?config|ricoh[-_ ]?web|xerox[-_ ]?workcentre|kyocera|lexmark|konica[-_ ]?minolta)\b"),
+    (34, "Printer / MFP", "Printing", "Brother / Canon / Epson / Ricoh Printer", r"\b(?:brother[-_ ]?(?:hl|mfc|dcp)|canon[-_ ]?(?:imagerunner|mf|pixma)|epson[-_ ]?(?:web[-_ ]?config|linux|upnp)|ricoh[-_ ]?web|xerox[-_ ]?workcentre|kyocera|lexmark|konica[-_ ]?minolta)\b"),
     (34, "Printer / MFP", "Printing", "CUPS Print Server", r"\bcups[-_ ]?(?:panel|web|detect|print)\b"),
 
     # --- Priority 36: VoIP / PBX ---
@@ -199,11 +199,15 @@ CURATED_RULES = [
     (55, "Media / App Server", "Media / Downloads", "Transmission / Deluge", r"\b(?:transmission[-_ ]?web|deluge[-_ ]?web)\b"),
     (55, "Media / App Server", "Media / Automation", "*arr Media Stack", r"\b(?:sonarr|radarr|lidarr|prowlarr|overseerr|jellyseerr|bazarr)\b"),
 
-    # --- Priority 60: Smart Home / IoT / Utility ---
+    # --- Priority 60: Smart Home / IoT / Streaming / Utility ---
     (60, "IoT / Smart Home", "IoT / Smart Home", "Home Assistant", r"\bhome[-_ ]?assistant\b"),
+    (60, "IoT / Smart Home", "IoT / Smart Home", "Apple HomeKit Bridge", r"application/hap\+json|\bhap\+json\b|\bhomekit\b"),
     (60, "IoT / Smart Home", "IoT / Smart Home", "Node-RED", r"\bnode[-_ ]?red\b"),
-    (60, "IoT / Smart Home", "IoT / Smart Home", "Homebridge / Zigbee2MQTT", r"\b(?:homebridge|zigbee2mqtt|esphome|tasmota)\b"),
+    (60, "IoT / Smart Home", "IoT / Smart Home", "Homebridge / Zigbee2MQTT", r"\b(?:homebridge|zigbee2mqtt|esphome|tasmota|shelly|wled)\b"),
     (60, "IoT / Smart Home", "IoT / Smart Home", "OctoPrint / Klipper", r"\b(?:octoprint|mainsail|fluidd)\b"),
+    (60, "IoT / Smart Home", "Media / Streaming", "Smart TV / Streaming Receiver (NRDP)", r"\bnrdp/\d|\broku\b|\bwebos\b|\btizen\b|\bchromecast\b|\bson[oy]s?\s*esdk\b|\besdk\b"),
+    (60, "Apple Device / Workstation", "Media / Streaming", "Apple AirPlay / AirTunes", r"\bairtunes/\d|\bairplay\b"),
+    (60, "IoT / Smart Home", "IoT / Smart Home", "Sonos Speaker", r"\bsonos\b"),
     (65, "Network Utility / App", "Networking / Utility", "OpenSpeedTest", r"\bopenspeedtest\b"),
     (65, "Dashboard / Portal", "Dashboard / Portal", "Heimdall", r"\bheimdall\b"),
     (65, "Dashboard / Portal", "Dashboard / Portal", "Homarr / Homepage / Dashy", r"\b(?:homarr|organizr|dashy)\b"),
@@ -467,24 +471,85 @@ def classify_host_detailed(asset_row, nuclei_rows, port_rows, whatweb_rows, fing
                 nuclei_sources.append(tid)
 
     # ------------------------------------------------------------------
-    # TIER 1B: PRAETORIAN FINGERPRINTX (HEADLESS / NON-WEB GROUND TRUTH)
+    # TIER 1B: PRAETORIAN FINGERPRINTX (HEADLESS + DEEP HTTP/TLS HEADER/CPE INTEL)
     # ------------------------------------------------------------------
     for row in fingerprintx_rows or []:
         proto = (row.get("protocol") or "").strip().lower()
-        if not proto or proto in ("http", "https"):
+        if not proto:
             continue
         fport = int(row.get("port") or 0)
-        fver = _extract_best_version(row.get("version") or row.get("banner") or "", proto)
+        raw_ver = (row.get("version") or "").strip()
         banner = (row.get("banner") or "").strip()
+        fver = _extract_best_version(raw_ver or banner, proto)
         meta_raw = row.get("metadata_json") or "{}"
-        meta_blob = f"{proto} {row.get('version') or ''} {banner} {meta_raw}"
+        meta_obj = {}
+        try:
+            parsed = json.loads(meta_raw) if isinstance(meta_raw, str) else meta_raw
+            if isinstance(parsed, dict):
+                meta_obj = parsed
+        except Exception:
+            meta_obj = {}
 
-        # Check curated rules first (e.g. Cisco SSH, Proxmox, Synology, Mikrotik in metadata/banner)
-        curated_fpx = _match_curated(meta_blob)
+        # Extract high-signal header values (Server, X-Powered-By, Content-Type, WWW-Authenticate)
+        header_vals = []
+        resp_headers = meta_obj.get("responseHeaders") or {}
+        if isinstance(resp_headers, dict):
+            for hk, hv in resp_headers.items():
+                hk_low = str(hk).lower()
+                if hk_low in ("server", "x-powered-by", "content-type", "www-authenticate", "x-generator", "x-application-context"):
+                    vals = hv if isinstance(hv, list) else [hv]
+                    for v in vals:
+                        if v:
+                            header_vals.append(str(v))
+        header_blob = " ".join(header_vals)
+        cpe_list = [str(c) for c in (meta_obj.get("cpes") or []) if c]
+        meta_blob = f"{proto} {raw_ver} {banner} {header_blob} {' '.join(cpe_list)} {meta_raw}"
+
+        # 1. Curated high-precision rules work across BOTH headless AND HTTP/HTTPS fingerprintx hits
+        #    (e.g., OPNsense on :3443, AirTunes/1005.13.2, NRDP/2026.2.3.0, application/hap+json, EPSON_Linux UPnP)
+        curated_fpx = _match_curated(f"{raw_ver} {banner} {header_blob} {' '.join(cpe_list)}")
+        if not curated_fpx and proto not in ("http", "https"):
+            curated_fpx = _match_curated(meta_blob)
         if curated_fpx:
             for prio, role, cat, app_name in curated_fpx:
-                _record_app(app_name, prio, role, cat, version=fver, source=f"fingerprintx:{proto}", tier=2, port=fport)
+                app_ver = fver or _extract_best_version(header_blob, app_name)
+                _record_app(app_name, prio, role, cat, version=app_ver, source=f"fingerprintx:{proto}", tier=2, port=fport)
             if proto not in fpx_sources:
+                fpx_sources.append(proto)
+            continue
+
+        # 2. For HTTP/HTTPS fingerprintx rows, mine Server / X-Powered-By / CPEs via Wappalyzer taxonomy
+        #    (never blindly mark bare generic 404/nginx ports as High Fingerprintx!)
+        if proto in ("http", "https"):
+            matched_http_fpx = False
+            tokens = []
+            if raw_ver:
+                tokens.append(raw_ver)
+            for hv in header_vals:
+                tokens.extend(re.split(r"[\s,;]+", hv))
+            for cpe_s in cpe_list:
+                parts = cpe_s.split(":")
+                if len(parts) >= 5 and parts[4] not in ("*", "-", ""):
+                    tokens.append(parts[4].replace("_", " "))
+            for tok in tokens:
+                base_tok = tok.split("/", 1)[0].strip()
+                if not base_tok or len(base_tok) < 3:
+                    continue
+                wmatch = tax.lookup(base_tok)
+                if wmatch and not wmatch["is_runtime_only"]:
+                    tver = _extract_best_version(tok, base_tok)
+                    _record_app(
+                        wmatch["name"],
+                        wmatch["role_priority"],
+                        wmatch["device_role"],
+                        wmatch["app_category"],
+                        version=tver,
+                        source=f"fingerprintx:{proto}",
+                        tier=2,
+                        port=fport,
+                    )
+                    matched_http_fpx = True
+            if matched_http_fpx and proto not in fpx_sources:
                 fpx_sources.append(proto)
             continue
 

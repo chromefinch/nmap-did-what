@@ -30,6 +30,18 @@
       "targetBlank": false,
       "title": "Dashboards",
       "type": "dashboards"
+    },
+    {
+      "asDropdown": false,
+      "icon": "bolt",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Reset Filters (All)",
+      "tooltip": "Reset all dashboard filters to default",
+      "type": "link",
+      "url": "/d/nmap-web-surface?var-Subnet=All&var-SearchField=Any&var-SearchTerm="
     }
   ],
   "panels": [
@@ -716,8 +728,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.template_id,\n  nu.template_name,\n  COUNT(DISTINCT nu.ip || ':' || nu.port) AS affected_apps\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY UPPER(nu.severity), nu.template_id, nu.template_name\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  affected_apps DESC;\n",
-          "rawQueryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.template_id,\n  nu.template_name,\n  COUNT(DISTINCT nu.ip || ':' || nu.port) AS affected_apps\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY UPPER(nu.severity), nu.template_id, nu.template_name\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  affected_apps DESC;\n",
+          "queryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.template_id,\n  nu.template_name,\n  COUNT(DISTINCT nu.ip || ':' || nu.port) AS affected_apps\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect', 'xss-deprecated-header', 'missing-cookie-samesite-strict', 'weak-csp-detect', 'weak-hsts-detect', 'cookies-without-secure', 'cookies-without-httponly')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY UPPER(nu.severity), nu.template_id, nu.template_name\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  affected_apps DESC;\n",
+          "rawQueryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.template_id,\n  nu.template_name,\n  COUNT(DISTINCT nu.ip || ':' || nu.port) AS affected_apps\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect', 'xss-deprecated-header', 'missing-cookie-samesite-strict', 'weak-csp-detect', 'weak-hsts-detect', 'cookies-without-secure', 'cookies-without-httponly')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY UPPER(nu.severity), nu.template_id, nu.template_name\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  affected_apps DESC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -730,7 +742,7 @@
     {
       "id": 21,
       "type": "table",
-      "title": "Nuclei Findings Explorer \u2014 Panels, Misconfigs & Exposures (Click IP for Deep-Dive)",
+      "title": "Nuclei Findings Explorer \u2014 Panels, Misconfigs & Exposures (Header Noise Rolled Up Below)",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -870,8 +882,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  nu.template_id, nu.template_name,\n  nu.matched_at,\n  nu.extracted_results,\n  nu.cve_ids,\n  nu.remediation,\n  datetime(nu.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
-          "rawQueryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  nu.template_id, nu.template_name,\n  nu.matched_at,\n  nu.extracted_results,\n  nu.cve_ids,\n  nu.remediation,\n  datetime(nu.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
+          "queryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  nu.template_id, nu.template_name,\n  nu.matched_at,\n  nu.extracted_results,\n  nu.cve_ids,\n  nu.remediation,\n  datetime(nu.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect', 'xss-deprecated-header', 'missing-cookie-samesite-strict', 'weak-csp-detect', 'weak-hsts-detect', 'cookies-without-secure', 'cookies-without-httponly')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  UPPER(nu.severity) AS severity,\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  nu.template_id, nu.template_name,\n  nu.matched_at,\n  nu.extracted_results,\n  nu.cve_ids,\n  nu.remediation,\n  datetime(nu.import_ts / 1000, 'unixepoch') AS scanned_utc\nFROM nuclei_results nu\nWHERE nu.template_id NOT IN ('http-missing-security-headers', 'tech-detect', 'xss-deprecated-header', 'missing-cookie-samesite-strict', 'weak-csp-detect', 'weak-hsts-detect', 'cookies-without-secure', 'cookies-without-httponly')\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY\n  CASE lower(nu.severity) WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END ASC,\n  nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -965,6 +977,58 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "header_grade"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "A": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "B": {
+                        "color": "semi-dark-green",
+                        "index": 1
+                      },
+                      "C": {
+                        "color": "yellow",
+                        "index": 2
+                      },
+                      "D": {
+                        "color": "orange",
+                        "index": 3
+                      },
+                      "F": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "-": {
+                        "color": "text",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -979,8 +1043,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  a.ip, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n  COALESCE(w.url, CASE WHEN CAST(p.port AS INTEGER) IN (443,8443,4443,9443) OR lower(p.service_info) LIKE '%ssl%' OR lower(p.service_info) LIKE '%https%' THEN 'https://' ELSE 'http://' END || a.ip || ':' || p.port) AS url,\n  w.http_status AS status,\n  COALESCE(NULLIF(w.title, ''), p.http_title) AS title,\n  COALESCE((\n    SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(nu.matcher_name, ''), nu.template_id))\n    FROM nuclei_results nu\n    WHERE nu.ip = a.ip AND CAST(nu.port AS INTEGER) = CAST(p.port AS INTEGER)\n      AND (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%' OR nu.tags LIKE '%tech%')\n      AND nu.template_id != 'http-missing-security-headers'\n  ), '') AS nuclei_tech_panels,\n  COALESCE(w.technologies, '') AS whatweb_stack,\n  p.service_info AS server_banner,\n  p.ssl_common_name AS tls_cn\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nLEFT JOIN whatweb_results w ON w.ip = a.ip AND CAST(w.port AS INTEGER) = CAST(p.port AS INTEGER)\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR lower(p.service_info) LIKE '%http%' OR w.id IS NOT NULL OR CAST(p.port AS INTEGER) IN (80,443,8080,8443))\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
-          "rawQueryText": "SELECT\n  a.ip, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n  COALESCE(w.url, CASE WHEN CAST(p.port AS INTEGER) IN (443,8443,4443,9443) OR lower(p.service_info) LIKE '%ssl%' OR lower(p.service_info) LIKE '%https%' THEN 'https://' ELSE 'http://' END || a.ip || ':' || p.port) AS url,\n  w.http_status AS status,\n  COALESCE(NULLIF(w.title, ''), p.http_title) AS title,\n  COALESCE((\n    SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(nu.matcher_name, ''), nu.template_id))\n    FROM nuclei_results nu\n    WHERE nu.ip = a.ip AND CAST(nu.port AS INTEGER) = CAST(p.port AS INTEGER)\n      AND (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%' OR nu.tags LIKE '%tech%')\n      AND nu.template_id != 'http-missing-security-headers'\n  ), '') AS nuclei_tech_panels,\n  COALESCE(w.technologies, '') AS whatweb_stack,\n  p.service_info AS server_banner,\n  p.ssl_common_name AS tls_cn\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nLEFT JOIN whatweb_results w ON w.ip = a.ip AND CAST(w.port AS INTEGER) = CAST(p.port AS INTEGER)\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR lower(p.service_info) LIKE '%http%' OR w.id IS NOT NULL OR CAST(p.port AS INTEGER) IN (80,443,8080,8443))\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
+          "queryText": "SELECT\n  a.ip, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n  COALESCE(w.url, CASE WHEN CAST(p.port AS INTEGER) IN (443,8443,4443,9443) OR lower(p.service_info) LIKE '%ssl%' OR lower(p.service_info) LIKE '%https%' THEN 'https://' ELSE 'http://' END || a.ip || ':' || p.port) AS url,\n  w.http_status AS status,\n  COALESCE((\n    SELECT CASE\n      WHEN score >= 85 THEN 'A'\n      WHEN score >= 70 THEN 'B'\n      WHEN score >= 55 THEN 'C'\n      WHEN score >= 35 THEN 'D'\n      ELSE 'F'\n    END\n    FROM (\n      SELECT\n        100\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'strict-transport-security' THEN 20 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'content-security-policy' THEN 20 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'x-frame-options' THEN 15 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'x-content-type-options' THEN 15 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'referrer-policy' THEN 10 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'permissions-policy' THEN 10 ELSE 0 END)\n        - MAX(CASE WHEN nu.template_id IN ('weak-hsts-detect','weak-csp-detect','xss-deprecated-header','missing-cookie-samesite-strict','cookies-without-secure','cookies-without-httponly') THEN 10 ELSE 0 END) AS score,\n        COUNT(*) AS cnt\n      FROM nuclei_results nu\n      WHERE nu.ip = a.ip AND CAST(nu.port AS INTEGER) = CAST(p.port AS INTEGER)\n        AND nu.template_id IN ('http-missing-security-headers','weak-hsts-detect','weak-csp-detect','xss-deprecated-header','missing-cookie-samesite-strict','cookies-without-secure','cookies-without-httponly')\n    ) g WHERE g.cnt > 0\n  ), '-') AS header_grade,\n  COALESCE(NULLIF(w.title, ''), p.http_title) AS title,\n  COALESCE((\n    SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(nu.matcher_name, ''), nu.template_id))\n    FROM nuclei_results nu\n    WHERE nu.ip = a.ip AND CAST(nu.port AS INTEGER) = CAST(p.port AS INTEGER)\n      AND (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%' OR nu.tags LIKE '%tech%')\n      AND nu.template_id != 'http-missing-security-headers'\n  ), '') AS nuclei_tech_panels,\n  COALESCE(w.technologies, '') AS whatweb_stack,\n  p.service_info AS server_banner,\n  p.ssl_common_name AS tls_cn\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nLEFT JOIN whatweb_results w ON w.ip = a.ip AND CAST(w.port AS INTEGER) = CAST(p.port AS INTEGER)\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR lower(p.service_info) LIKE '%http%' OR w.id IS NOT NULL OR CAST(p.port AS INTEGER) IN (80,443,8080,8443))\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
+          "rawQueryText": "SELECT\n  a.ip, a.subnet, a.hostname, CAST(p.port AS INTEGER) AS port,\n  COALESCE(w.url, CASE WHEN CAST(p.port AS INTEGER) IN (443,8443,4443,9443) OR lower(p.service_info) LIKE '%ssl%' OR lower(p.service_info) LIKE '%https%' THEN 'https://' ELSE 'http://' END || a.ip || ':' || p.port) AS url,\n  w.http_status AS status,\n  COALESCE((\n    SELECT CASE\n      WHEN score >= 85 THEN 'A'\n      WHEN score >= 70 THEN 'B'\n      WHEN score >= 55 THEN 'C'\n      WHEN score >= 35 THEN 'D'\n      ELSE 'F'\n    END\n    FROM (\n      SELECT\n        100\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'strict-transport-security' THEN 20 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'content-security-policy' THEN 20 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'x-frame-options' THEN 15 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'x-content-type-options' THEN 15 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'referrer-policy' THEN 10 ELSE 0 END)\n        - MAX(CASE WHEN lower(nu.matcher_name) = 'permissions-policy' THEN 10 ELSE 0 END)\n        - MAX(CASE WHEN nu.template_id IN ('weak-hsts-detect','weak-csp-detect','xss-deprecated-header','missing-cookie-samesite-strict','cookies-without-secure','cookies-without-httponly') THEN 10 ELSE 0 END) AS score,\n        COUNT(*) AS cnt\n      FROM nuclei_results nu\n      WHERE nu.ip = a.ip AND CAST(nu.port AS INTEGER) = CAST(p.port AS INTEGER)\n        AND nu.template_id IN ('http-missing-security-headers','weak-hsts-detect','weak-csp-detect','xss-deprecated-header','missing-cookie-samesite-strict','cookies-without-secure','cookies-without-httponly')\n    ) g WHERE g.cnt > 0\n  ), '-') AS header_grade,\n  COALESCE(NULLIF(w.title, ''), p.http_title) AS title,\n  COALESCE((\n    SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(nu.matcher_name, ''), nu.template_id))\n    FROM nuclei_results nu\n    WHERE nu.ip = a.ip AND CAST(nu.port AS INTEGER) = CAST(p.port AS INTEGER)\n      AND (nu.template_id = 'tech-detect' OR nu.template_id LIKE '%panel%' OR nu.tags LIKE '%panel%' OR nu.tags LIKE '%tech%')\n      AND nu.template_id != 'http-missing-security-headers'\n  ), '') AS nuclei_tech_panels,\n  COALESCE(w.technologies, '') AS whatweb_stack,\n  p.service_info AS server_banner,\n  p.ssl_common_name AS tls_cn\nFROM ports p\nJOIN assets a ON p.host_id = a.latest_host_id\nLEFT JOIN whatweb_results w ON w.ip = a.ip AND CAST(w.port AS INTEGER) = CAST(p.port AS INTEGER)\nWHERE p.state = 'open'\n  AND (p.http_title != '' OR lower(p.service_info) LIKE '%http%' OR w.id IS NOT NULL OR CAST(p.port AS INTEGER) IN (80,443,8080,8443))\n  AND a.last_seen >= $__from AND a.last_seen <= $__to\n  AND ('${Subnet}' = 'ALL' OR a.subnet = '${Subnet}') AND ('${SearchTerm}' = '' OR (\n  CASE\n    WHEN '${SearchField}' = 'Any' THEN a.latest_host_id IN (\n      SELECT host_id FROM v_search WHERE content MATCH '\"' || replace('${SearchTerm}', '\"', '\"\"') || '\"'\n    )\n    WHEN '${SearchField}' = 'IP' THEN a.ip LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Subnet' THEN a.subnet LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Hostname' THEN a.hostname LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Vendor' THEN a.vendor LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'MAC' THEN a.mac LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'OS' THEN a.os LIKE '%' || '${SearchTerm}' || '%'\n    WHEN '${SearchField}' = 'Port' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND CAST(fp.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    )\n    WHEN '${SearchField}' = 'Service' THEN EXISTS (\n      SELECT 1 FROM ports fp WHERE fp.host_id = a.latest_host_id AND fp.service_info LIKE '%' || '${SearchTerm}' || '%'\n    )\n    ELSE 1\n  END\n))\nORDER BY a.ip_int ASC, CAST(p.port AS INTEGER) ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -993,7 +1057,7 @@
     {
       "id": 23,
       "type": "table",
-      "title": "Missing HTTP Security Headers by App (Nuclei Aggregated)",
+      "title": "HTTP Security Header Hygiene Grade (A\u2013F) \u2014 Nuclei Rolled Up",
       "datasource": {
         "type": "frser-sqlite-datasource",
         "uid": "sqlite-nmap"
@@ -1032,24 +1096,64 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "port"
+              "options": "header_grade"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 65
+                "value": 95
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "A": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "B": {
+                        "color": "semi-dark-green",
+                        "index": 1
+                      },
+                      "C": {
+                        "color": "yellow",
+                        "index": 2
+                      },
+                      "D": {
+                        "color": "orange",
+                        "index": 3
+                      },
+                      "F": {
+                        "color": "red",
+                        "index": 4
+                      },
+                      "-": {
+                        "color": "text",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "missing_count"
+              "options": "score"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 105
+                "value": 65
               }
             ]
           },
@@ -1074,6 +1178,30 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "port"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "missing_count"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
           }
         ]
       },
@@ -1088,8 +1216,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  COUNT(DISTINCT nu.matcher_name) AS missing_count,\n  GROUP_CONCAT(DISTINCT nu.matcher_name) AS missing_headers\nFROM nuclei_results nu\nWHERE nu.template_id = 'http-missing-security-headers'\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY nu.ip, nu.subnet, CAST(nu.port AS INTEGER)\nORDER BY missing_count DESC, nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
-          "rawQueryText": "SELECT\n  nu.ip, nu.subnet, CAST(nu.port AS INTEGER) AS port,\n  COUNT(DISTINCT nu.matcher_name) AS missing_count,\n  GROUP_CONCAT(DISTINCT nu.matcher_name) AS missing_headers\nFROM nuclei_results nu\nWHERE nu.template_id = 'http-missing-security-headers'\n  AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n  AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n  AND ('${SearchTerm}' = '' OR (\n    nu.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.template_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.tags LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.matched_at LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.extracted_results LIKE '%' || '${SearchTerm}' || '%'\n    OR nu.cve_ids LIKE '%' || '${SearchTerm}' || '%'\n    OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY nu.ip, nu.subnet, CAST(nu.port AS INTEGER)\nORDER BY missing_count DESC, nu.ip_int ASC, CAST(nu.port AS INTEGER) ASC;\n",
+          "queryText": "WITH hdr_agg AS (\n  SELECT\n    nu.ip,\n    MAX(nu.ip_int) AS ip_int,\n    nu.subnet,\n    CAST(nu.port AS INTEGER) AS port,\n    COALESCE(MAX(NULLIF(a.hostname, '')), '') AS hostname,\n    COALESCE(MAX(NULLIF(a.detected_apps, '')), MAX(NULLIF(w.title, '')), '') AS app_or_title,\n    COUNT(DISTINCT CASE WHEN nu.template_id = 'http-missing-security-headers' THEN nu.matcher_name END) AS missing_count,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'strict-transport-security' THEN 20 ELSE 0 END) AS pen_hsts,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'content-security-policy' THEN 20 ELSE 0 END) AS pen_csp,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'x-frame-options' THEN 15 ELSE 0 END) AS pen_xfo,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'x-content-type-options' THEN 15 ELSE 0 END) AS pen_xcto,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'referrer-policy' THEN 10 ELSE 0 END) AS pen_ref,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'permissions-policy' THEN 10 ELSE 0 END) AS pen_perm,\n    MAX(CASE WHEN nu.template_id IN ('weak-hsts-detect','weak-csp-detect','xss-deprecated-header','missing-cookie-samesite-strict','cookies-without-secure','cookies-without-httponly') THEN 10 ELSE 0 END) AS pen_weak,\n    GROUP_CONCAT(DISTINCT CASE\n      WHEN nu.template_id = 'http-missing-security-headers' THEN nu.matcher_name\n      ELSE nu.template_id\n    END) AS missing_or_weak_headers\n  FROM nuclei_results nu\n  LEFT JOIN assets a ON a.ip = nu.ip\n  LEFT JOIN whatweb_results w ON w.ip = nu.ip AND CAST(w.port AS INTEGER) = CAST(nu.port AS INTEGER)\n  WHERE nu.template_id IN (\n      'http-missing-security-headers', 'weak-hsts-detect', 'weak-csp-detect',\n      'xss-deprecated-header', 'missing-cookie-samesite-strict',\n      'cookies-without-secure', 'cookies-without-httponly'\n    )\n    AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n    AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n    AND ('${SearchTerm}' = '' OR (\n      nu.ip LIKE '%' || '${SearchTerm}' || '%'\n      OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n      OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n      OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n      OR COALESCE(a.hostname, '') LIKE '%' || '${SearchTerm}' || '%'\n      OR COALESCE(a.detected_apps, '') LIKE '%' || '${SearchTerm}' || '%'\n      OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    ))\n  GROUP BY nu.ip, nu.subnet, CAST(nu.port AS INTEGER)\n),\ngraded AS (\n  SELECT\n    ip, ip_int, subnet, port, hostname, app_or_title, missing_count, missing_or_weak_headers,\n    MAX(0, 100 - (pen_hsts + pen_csp + pen_xfo + pen_xcto + pen_ref + pen_perm + pen_weak)) AS score\n  FROM hdr_agg\n)\nSELECT\n  CASE\n    WHEN score >= 85 THEN 'A'\n    WHEN score >= 70 THEN 'B'\n    WHEN score >= 55 THEN 'C'\n    WHEN score >= 35 THEN 'D'\n    ELSE 'F'\n  END AS header_grade,\n  score,\n  ip,\n  port,\n  subnet,\n  app_or_title,\n  missing_count,\n  missing_or_weak_headers\nFROM graded\nORDER BY score ASC, missing_count DESC, ip_int ASC, port ASC;\n",
+          "rawQueryText": "WITH hdr_agg AS (\n  SELECT\n    nu.ip,\n    MAX(nu.ip_int) AS ip_int,\n    nu.subnet,\n    CAST(nu.port AS INTEGER) AS port,\n    COALESCE(MAX(NULLIF(a.hostname, '')), '') AS hostname,\n    COALESCE(MAX(NULLIF(a.detected_apps, '')), MAX(NULLIF(w.title, '')), '') AS app_or_title,\n    COUNT(DISTINCT CASE WHEN nu.template_id = 'http-missing-security-headers' THEN nu.matcher_name END) AS missing_count,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'strict-transport-security' THEN 20 ELSE 0 END) AS pen_hsts,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'content-security-policy' THEN 20 ELSE 0 END) AS pen_csp,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'x-frame-options' THEN 15 ELSE 0 END) AS pen_xfo,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'x-content-type-options' THEN 15 ELSE 0 END) AS pen_xcto,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'referrer-policy' THEN 10 ELSE 0 END) AS pen_ref,\n    MAX(CASE WHEN nu.template_id = 'http-missing-security-headers' AND lower(nu.matcher_name) = 'permissions-policy' THEN 10 ELSE 0 END) AS pen_perm,\n    MAX(CASE WHEN nu.template_id IN ('weak-hsts-detect','weak-csp-detect','xss-deprecated-header','missing-cookie-samesite-strict','cookies-without-secure','cookies-without-httponly') THEN 10 ELSE 0 END) AS pen_weak,\n    GROUP_CONCAT(DISTINCT CASE\n      WHEN nu.template_id = 'http-missing-security-headers' THEN nu.matcher_name\n      ELSE nu.template_id\n    END) AS missing_or_weak_headers\n  FROM nuclei_results nu\n  LEFT JOIN assets a ON a.ip = nu.ip\n  LEFT JOIN whatweb_results w ON w.ip = nu.ip AND CAST(w.port AS INTEGER) = CAST(nu.port AS INTEGER)\n  WHERE nu.template_id IN (\n      'http-missing-security-headers', 'weak-hsts-detect', 'weak-csp-detect',\n      'xss-deprecated-header', 'missing-cookie-samesite-strict',\n      'cookies-without-secure', 'cookies-without-httponly'\n    )\n    AND (nu.import_ts IS NULL OR (nu.import_ts >= $__from AND nu.import_ts <= $__to))\n    AND ('${Subnet}' = 'ALL' OR nu.subnet = '${Subnet}')\n    AND ('${SearchTerm}' = '' OR (\n      nu.ip LIKE '%' || '${SearchTerm}' || '%'\n      OR nu.subnet LIKE '%' || '${SearchTerm}' || '%'\n      OR nu.template_id LIKE '%' || '${SearchTerm}' || '%'\n      OR nu.matcher_name LIKE '%' || '${SearchTerm}' || '%'\n      OR COALESCE(a.hostname, '') LIKE '%' || '${SearchTerm}' || '%'\n      OR COALESCE(a.detected_apps, '') LIKE '%' || '${SearchTerm}' || '%'\n      OR CAST(nu.port AS TEXT) LIKE '%' || '${SearchTerm}' || '%'\n    ))\n  GROUP BY nu.ip, nu.subnet, CAST(nu.port AS INTEGER)\n),\ngraded AS (\n  SELECT\n    ip, ip_int, subnet, port, hostname, app_or_title, missing_count, missing_or_weak_headers,\n    MAX(0, 100 - (pen_hsts + pen_csp + pen_xfo + pen_xcto + pen_ref + pen_perm + pen_weak)) AS score\n  FROM hdr_agg\n)\nSELECT\n  CASE\n    WHEN score >= 85 THEN 'A'\n    WHEN score >= 70 THEN 'B'\n    WHEN score >= 55 THEN 'C'\n    WHEN score >= 35 THEN 'D'\n    ELSE 'F'\n  END AS header_grade,\n  score,\n  ip,\n  port,\n  subnet,\n  app_or_title,\n  missing_count,\n  missing_or_weak_headers\nFROM graded\nORDER BY score ASC, missing_count DESC, ip_int ASC, port ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1419,5 +1547,5 @@
   "timezone": "browser",
   "title": "3. Web Attack Surface & Hygiene (Nuclei + WhatWeb)",
   "uid": "nmap-web-surface",
-  "version": 2
+  "version": 3
 }

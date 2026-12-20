@@ -34,6 +34,7 @@ from UnifiedSecurityImporter import init_database, ip_to_int, ip_to_subnet24  # 
 from exploitdb_enricher import enrich_exploitdb  # noqa: E402
 from intel_extractors import (  # noqa: E402
     WHATWEB_TECH_TO_SLUG,
+    extract_fingerprintx_intel,
     extract_http_nse_intel,
     extract_nuclei_cve_ids,
     extract_nuclei_version_intel,
@@ -813,6 +814,7 @@ def collect_asset_cpes(
         "nuclei-version": 5,
         "smb-nse": 4,
         "http-nse": 4,
+        "fingerprintx": 4,
         "whatweb": 3,
         "nmap-cpe": 2,
         "os-cpe": 1,
@@ -950,6 +952,32 @@ def collect_asset_cpes(
             cpe23 = slug_version_to_cpe23(slug, ver)
             if cpe23:
                 _consider(ip, ip_int, subnet, hostname, host_id, port, label, "", cpe23, "nuclei-version")
+
+    # 6. Praetorian `fingerprintx` versioned CPEs & HTTP/banner headers
+    try:
+        fpx_rows = cursor.execute(
+            """
+            SELECT f.ip, COALESCE(a.ip_int, f.ip_int, 0), COALESCE(a.subnet, f.subnet, ''),
+                   COALESCE(a.hostname, ''), a.latest_host_id, CAST(COALESCE(f.port, 0) AS INTEGER),
+                   COALESCE(f.protocol, ''), COALESCE(f.version, ''),
+                   COALESCE(f.banner, ''), COALESCE(f.metadata_json, '')
+            FROM fingerprintx_results f
+            LEFT JOIN assets a ON f.ip = a.ip
+            WHERE f.ip IS NOT NULL AND f.ip != ''
+            """
+        ).fetchall()
+    except sqlite3.OperationalError:
+        fpx_rows = []
+    for ip, ip_int, subnet, hostname, host_id, port, proto, ver, banner, meta_json in fpx_rows:
+        ip_int = ip_int or ip_to_int(ip)
+        subnet = subnet or ip_to_subnet24(ip)
+        direct_cpes, slug_items = extract_fingerprintx_intel(proto, ver, banner, meta_json)
+        for cpe23, label in direct_cpes:
+            _consider(ip, ip_int, subnet, hostname, host_id, port, label, "", cpe23, "fingerprintx")
+        for slug, sver, label in slug_items:
+            cpe23 = slug_version_to_cpe23(slug, sver)
+            if cpe23:
+                _consider(ip, ip_int, subnet, hostname, host_id, port, label, "", cpe23, "fingerprintx")
 
     return list(seen_keys.values()), skipped
 
