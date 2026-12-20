@@ -191,6 +191,7 @@ CURATED_RULES = [
     (50, "File Sync / Collaboration", "Collaboration / Chat", "Element / Matrix", r"\b(?:element[-_ ]?web|synapse[-_ ]?matrix)\b"),
 
     # --- Priority 55: Media / Download Server ---
+    (54, "Media / App Server", "Media / Streaming", "HDHomeRun TV Tuner", r"\b(?:hdhomerun|silicondust)\b"),
     (55, "Media / App Server", "Media / Streaming", "Plex Media Server", r"\bplex(?:[-_ ]?server|[-_ ]?media)?\b"),
     (55, "Media / App Server", "Media / Streaming", "Jellyfin", r"\bjellyfin\b"),
     (55, "Media / App Server", "Media / Streaming", "Emby", r"\bemby\b"),
@@ -204,6 +205,9 @@ CURATED_RULES = [
     (60, "IoT / Smart Home", "IoT / Smart Home", "Apple HomeKit Bridge", r"application/hap\+json|\bhap\+json\b|\bhomekit\b"),
     (60, "IoT / Smart Home", "IoT / Smart Home", "Node-RED", r"\bnode[-_ ]?red\b"),
     (60, "IoT / Smart Home", "IoT / Smart Home", "Homebridge / Zigbee2MQTT", r"\b(?:homebridge|zigbee2mqtt|esphome|tasmota|shelly|wled)\b"),
+    (60, "IoT / Smart Home", "IoT / Smart Home", "IKEA Tradfri / Zigbee Hub", r"\b(?:ikea[-_ ]?tradfri|tradfri|zigbee[-_ ]?controller)\b"),
+    (60, "IoT / Smart Home", "IoT / Smart Home", "Tuya Smart Device", r"\btuya\b"),
+    (60, "IoT / Smart Home", "IoT / Smart Home", "Google Nest / Chromecast", r"\b(?:chromecast|google[-_ ]?(?:home|nest|cast))\b"),
     (60, "IoT / Smart Home", "IoT / Smart Home", "OctoPrint / Klipper", r"\b(?:octoprint|mainsail|fluidd)\b"),
     (60, "IoT / Smart Home", "Media / Streaming", "Smart TV / Streaming Receiver (NRDP)", r"\bnrdp/\d|\broku\b|\bwebos\b|\btizen\b|\bchromecast\b|\bson[oy]s?\s*esdk\b|\besdk\b"),
     (60, "Apple Device / Workstation", "Media / Streaming", "Apple AirPlay / AirTunes", r"\bairtunes/\d|\bairplay\b"),
@@ -690,6 +694,14 @@ def classify_host_detailed(asset_row, nuclei_rows, port_rows, whatweb_rows, fing
         return "Printer / MFP", f"{vendor} Printer".strip() if vendor else "Network Printer", "Low (OS/Port/MAC)", "port:printer", []
     if 5060 in open_ports or 5061 in open_ports:
         return "VoIP / PBX", "SIP / VoIP Device", "Low (OS/Port/MAC)", "port:sip", []
+    if 62078 in open_ports:
+        return "Apple Device / Workstation", "Apple iOS Device", "Low (OS/Port/MAC)", "port:iphone-sync", []
+    if 11095 in open_ports or ({8008, 8009}.issubset(open_ports)):
+        return "IoT / Smart Home", "Google Nest / Chromecast", "Low (OS/Port/MAC)", "port:google-cast", []
+    if open_ports == {6668} or (6668 in open_ports and "tuya" in svc_all):
+        return "IoT / Smart Home", "Tuya Smart Device", "Low (OS/Port/MAC)", "port:tuya", []
+    if open_ports == {2189}:
+        return "Firewall / Router / Proxy", "Router / UPnP Gateway", "Low (OS/Port/MAC)", "port:upnp-gw", []
     if any(k in vend_low for k in ("cisco", "juniper", "aruba", "ubiquiti", "mikrotik", "netgear", "tp-link", "fortinet", "palo alto", "sonicwall", "arista")):
         return "Firewall / Router / Proxy", vendor, "Low (OS/Port/MAC)", "mac-oui", []
     if "proxmox" in vend_low:

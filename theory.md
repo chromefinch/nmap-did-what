@@ -182,9 +182,9 @@ Tested on **Kali / Ubuntu Linux behind an OPNsense stateful firewall**. Never vi
    - Launch child scanners with `start_new_session=True` and terminate process groups cleanly on `KeyboardInterrupt`.
 6. **Versioned CPE & Zero-Noise Enrichment Invariant**:
    - `UnifiedSecurityImporter.py` only stores OS CPEs from the single top `<osmatch>` with `accuracy >= 95%` (preventing multi-guess OS fan-out like 9 Cisco IOS + 7 Android versions on ambiguous IoT/routers), and attaches `<hostscript>` outputs (`smb-os-discovery`, `smb-protocols`, `smb-security-mode`) cleanly to port `445`/`139`.
-   - `cve_enricher.py` appends NVD API v2.0's valueless `&isVulnerable` flag (dropping non-vulnerable "running on OS" noise), drops `Rejected`/`Disputed` CVEs by default, normalizes OpenSSH portable `9.6p1` → `9.6:p1`, and skips versionless, coarse major-only (`samba:4`, `lwip:1`), ambiguous multi-OS-guess, and known bogus Nmap CPEs (`proxmox_virtual_environment:3.0` from `pve-api-daemon/3.0`).
-   - `intel_extractors.py` feeds higher-precision versions from Nmap HTTP/SMB NSE scripts (`http-headers`, `http-server-header`, `http-generator`, `smb-os-discovery`), WhatWeb (`whatweb_technologies` + `plugins_json`, including real Proxmox `pvemanagerlib.js?ver=...`), and Nuclei (`extracted_results` + direct verified CVE templates) into both `cve_enricher.py` and `eol_enricher.py`.
-   - `eol_enricher.py` skips ambiguous Nmap version ranges (`4.15 - 5.6`) and bogus `proxmox-ve` `3.0` banners, and uses boundary-safe longest-prefix cycle matching (`10.0` must never match cycle `1`).
+   - `cve_enricher.py` appends NVD API v2.0's valueless `&isVulnerable` flag (dropping non-vulnerable "running on OS" noise), drops `Rejected`/`Disputed` CVEs by default, normalizes OpenSSH portable `9.6p1` → `9.6:p1`, verifies Debian/Ubuntu security backports against the **Debian Security Tracker** and **OSV.dev** (downgrading `unimportant`/ancient unbounded NVD ghosts and unverified backports to `LOW`), checks OS/libc applicability (e.g., dropping `musl`-only CVEs on Ubuntu/Debian), tags CVSS `attack_vector` + 4-tier `confidence` (`VERIFIED`/`HIGH`/`MEDIUM`/`LOW`), and skips versionless, coarse major-only (`samba:4`, `lwip:1`), bogus library-to-runtime (`aiohttp` → `python`), and known bogus Nmap CPEs (`proxmox_virtual_environment:3.0`).
+   - `intel_extractors.py` feeds higher-precision versions from Nmap HTTP/SMB NSE scripts (`http-headers`, `http-server-header`, `http-generator`, `smb-os-discovery`), WhatWeb (`whatweb_technologies` + `plugins_json`, including real Proxmox `pvemanagerlib.js?ver=...`), Praetorian `fingerprintx` (versioned CPEs & HTTP/banner headers), and Nuclei (`extracted_results` + direct verified CVE templates) into both `cve_enricher.py` and `eol_enricher.py`.
+   - `eol_enricher.py` parses structured distro banners (`Debian 7+deb13u4` → `debian 13`, `Ubuntu 3ubuntu13.20` → `ubuntu 24.04`), suppresses Nmap `-O` guessed kernel EOLs on Nuclei/`fingerprintx`-confirmed appliances, skips ambiguous ranges and bogus `proxmox-ve` `3.0` banners, assigns `confidence`, and uses boundary-safe longest-prefix cycle matching (`10.0` must never match cycle `1`).
 7. **SQLite WAL & Grafana Provisioning Invariant**:
    - Never use `${DS_SQLITE}` template placeholders in provisioned Grafana dashboard JSONs—always bind panels and variables explicitly to `{"type": "frser-sqlite-datasource", "uid": "sqlite-nmap"}`.
    - Always keep `pathOptions: "_busy_timeout=5000"` in `datasource.yml` and `PRAGMA journal_mode=WAL` in `UnifiedSecurityImporter.py`.
@@ -214,11 +214,9 @@ cd Scanning/Organic
 sudo python3 organicScan.py -L ~/lab_subnets.txt --scan-title lab_scan \
   -o ~/results_$(date +%F)
 
-# 4. Ingest results into SQLite and run free offline-cached enrichers (CVE/KEV + EOL)
+# 4. Ingest results into SQLite and run the full enrichment pipeline in one command
 cd ../../data
-python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
-python3 cve_enricher.py --db nmap_results.db          # optional: export NVD_API_KEY=...
-python3 eol_enricher.py --db nmap_results.db          # free, no API key needed
+python3 run_pipeline.py ~/results_$(date +%F)          # optional: export NVD_API_KEY=...
 
 # 5. Start Grafana (7 auto-provisioned dashboards on http://127.0.0.1:3000)
 cd ../grafana-docker
@@ -230,18 +228,18 @@ docker compose up -d
 ## 6. Roadmap
 
 ### Phase 1 — Implemented `[x]`
-- [x] Kali Linux `organicScan.py` with RFC1918 guard, `zone-prune` DNS, pluggable Masscan/Nmap/Socket discovery, and live terminal progress bars.
-- [x] Accuracy-first 6-phase `VibeScan.py` with `--firewall-friendly` mode, OPNsense Reject-storm filtering (`parse_xml_live_hosts_smart`), opt-in Masscan/RustScan Phase 3, batched per-host Phase 5 NSE, and optional Phase 6 WhatWeb + Nikto.
-- [x] `UnifiedSecurityImporter.py` with deduplicated `assets` table, safe Phase 4 + Phase 5 merging, port-drift tracking, WhatWeb/Nikto normalization, recursive `--dir` batch import, legacy DB migration, and FTS5 search.
-- [x] Offline-capable `cve_enricher.py` (CPE 2.2→2.3, NIST NVD API v2.0 + local `.json`/`.json.gz` feeds + CISA KEV + ransomware flags).
-- [x] Offline-capable `eol_enricher.py` (`endoflife.date` lifecycle tracking across Nmap CPEs, OS/service banners, and WhatWeb stacks).
-- [x] Hardened `grafana-docker/` stack with 7 cross-linked, SQL-validated dashboards (Inventory/Drift, Quick-Win Remediations, Web Attack Surface, Host Deep-Dive, Exposed Management/RTSP/VoIP/Printers, CVE & CISA KEV, Software & OS End-of-Life).
+- [x] Kali Linux `organicScan.py` with RFC1918 guard, `zone-prune` DNS, Masscan subnet discovery, and live terminal progress bars.
+- [x] Accuracy-first 6-phase `VibeScan.py` with RustScan/adaptive-Nmap Phase 3, `--firewall-friendly` OPNsense Reject-storm filtering (`parse_xml_live_hosts_smart`), batched per-host Phase 5 NSE, default-on Phase 6 Nuclei + WhatWeb + `fingerprintx` in detached `tmux` right after Phase 4 (with `--replay-phase6` queue replay).
+- [x] `UnifiedSecurityImporter.py` + `device_identifier.py` + `wappalyzer_taxonomy.py` + single-command `run_pipeline.py`: deduplicated `assets`, safe Phase 4 + Phase 5 merging, port-drift tracking, normalized `asset_apps`, Nuclei/WhatWeb/`fingerprintx`/Nikto import, and FTS5 search.
+- [x] High-signal `cve_enricher.py` + `exploitdb_enricher.py` (NVD `&isVulnerable`, OSV/GHSA, CISA KEV, FIRST.org EPSS, local Exploit-DB, Debian Security Tracker + OSV distro backport verification, OS/libc applicability, CVSS `attack_vector`, and 4-tier `confidence`).
+- [x] High-signal `eol_enricher.py` (`endoflife.date` lifecycle tracking with accurate distro-banner parsing, appliance `-O` kernel suppression, and `confidence` tagging).
+- [x] Hardened `grafana-docker/` stack with 7 cross-linked, 1-click filterable, SQL-validated dashboards (Inventory/Drift, Quick-Win Remediations + Peer Outlier Detection, Web Attack Surface + HTTP Security Header Grade A–F, Host Deep-Dive, Exposed Management/RTSP/VoIP/Printers, CVE/KEV/EPSS with Confidence & AttackVector filters, Software & OS End-of-Life).
 
 ### Phase 2 — Planned `[ ]`
-- [ ] **TLS / Certificate Expiry & Hygiene Enrichment**: Parse `ssl-cert` `notAfter` dates into a dedicated `tls_certificates` table to alert on expiring (<30d), expired, weak-key, or SAN-mismatched certificates.
-- [ ] **Scheduled Diff Alerts / Change Digest**: Lightweight CLI digest (`diff_report.py`) comparing latest scan vs. prior scan to emit Slack/Discord/email summaries for new hosts, newly opened ports, new CISA KEV hits, and new non-Mgmt VLAN violations.
-- [ ] **Optional Passive Asset Enrichment**: Import ARP/DHCP/switch CAM tables or OPNsense DHCP leases (`--leases`) to populate hostnames/VLAN labels for firewalled hosts with zero open ports.
-- [ ] **Optional Nuclei / Default-Credential Check Integration**: Surface Nuclei JSONL results (`nuclei_results` table already exists) directly in Dashboards 2 & 4.
+- [ ] **TLS / Certificate Expiry & Hygiene Enrichment (Dashboard 8)**: Parse `ssl-cert` `notAfter` dates into a dedicated `tls_certificates` table to alert on expiring (<30d), expired, weak-key, SAN-mismatched certs, and weak SSH algorithms.
+- [ ] **Scheduled Diff Alerts / Change Digest**: Lightweight CLI digest (`diff_report.py`) comparing latest scan vs. prior scan to emit Slack/Discord/email summaries for new hosts, newly opened ports, new CISA KEV hits, and new exposed management interfaces.
+- [ ] **Optional Passive Asset Enrichment**: Import ARP/DHCP/switch CAM tables or OPNsense DHCP leases (`--leases`) to populate hostnames/MACs/VLAN labels for firewalled hosts with zero open ports.
+- [ ] **Accepted-Risk Suppressions Overlay (`suppressions.csv`)**: Optional CSV overlay to mark reviewed/intentional findings (`suppressed = 1`) for clean audit trails without deleting evidence.
 
 ### Phase 3 — Stretch / Future `[ ]`
 - [ ] **IPv6 Discovery & Inventory Support**: Optional neighbor-discovery / dual-stack inventory alongside RFC1918 IPv4.

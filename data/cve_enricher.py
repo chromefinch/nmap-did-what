@@ -18,6 +18,7 @@ import gzip
 import io
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -1139,6 +1140,8 @@ def check_debian_backport(tracker_data, pkg_name, cve_id, codename, installed_pk
     if not isinstance(rel, dict):
         return "unknown", ""
     st = (rel.get("status") or "").strip().lower()
+    urgency = (rel.get("urgency") or "").strip().lower()
+    nodsa = (rel.get("nodsa_reason") or "").strip().lower()
     fixed_ver = (rel.get("fixed_version") or "").strip()
     if st == "not-affected" or fixed_ver == "0":
         return "not_affected", f"Debian {codename}: not affected"
@@ -1147,8 +1150,42 @@ def check_debian_backport(tracker_data, pkg_name, cve_id, codename, installed_pk
             return "patched", f"Patched in Debian {codename} ({fixed_ver})"
         return "vulnerable", f"Debian {codename} requires >= {fixed_ver} (installed {installed_pkg_version})"
     if st == "open":
+        if urgency == "unimportant" or nodsa == "ignored":
+            return "unimportant", f"Debian {codename}: unimportant / minor ({urgency or nodsa})"
         return "vulnerable", f"Debian {codename}: confirmed open"
     return "unknown", ""
+
+
+def _is_ancient_unbounded_cve(cve_id, cpe23, desc, is_kev=0):
+    """Detect ancient unbounded NVD CPE ghosts (e.g. CVE-2007-2768 OPIE on OpenSSH 9.x/10.x)
+    that NVD never capped with an upper version bound."""
+    if is_kev:
+        return False
+    desc_low = (desc or "").lower()
+    if "opie (one-time passwords in everything)" in desc_low:
+        return True
+    m = re.match(r"^CVE-(\d{4})-", str(cve_id or ""), re.I)
+    if not m or int(m.group(1)) > 2012:
+        return False
+    cpe_low = (cpe23 or "").lower()
+    parts = cpe_low.split(":")
+    if len(parts) < 6:
+        return False
+    prod, ver = parts[4], parts[5]
+    vm = re.match(r"^(\d+)(?:\.(\d+))?", ver)
+    if not vm:
+        return False
+    maj = int(vm.group(1))
+    minor = int(vm.group(2) or 0)
+    if prod == "openssh" and maj >= 8:
+        return True
+    if prod == "nginx" and (maj > 1 or (maj == 1 and minor >= 20)):
+        return True
+    if prod == "python" and (maj > 3 or (maj == 3 and minor >= 8)):
+        return True
+    if prod == "http_server" and (maj > 2 or (maj == 2 and minor >= 4)):
+        return True
+    return False
 
 
 def build_host_platform_context(conn):
@@ -1458,7 +1495,11 @@ def enrich_database(
                         if bst in ("patched", "not_affected"):
                             filtered_backport += 1
                             continue
-                        if bst == "vulnerable":
+                        if bst == "unimportant":
+                            bp_unverified = True
+                            bp_note = breason
+                            checked = True
+                        elif bst == "vulnerable":
                             bp_note = breason
                             checked = True
 
@@ -1474,6 +1515,11 @@ def enrich_database(
                     if not checked:
                         bp_unverified = True
                         bp_note = f"Unverified upstream CPE on {dinfo.get('distro', 'distro')} backported package"
+
+                # 5c. Ancient unbounded NVD CPE ghosts (e.g. CVE-2007-2768 OPIE on modern OpenSSH 9.x/10.x)
+                if not bp_unverified and _is_ancient_unbounded_cve(cve_id, cpe23, desc, is_kev=is_kev):
+                    bp_unverified = True
+                    bp_note = "Legacy pre-2013/obsolete-config NVD CPE match on modern software"
 
                 conf, conf_reason = _classify_confidence(source, svc_info, atk_vec, bp_note, bp_unverified)
                 if atk_vec in ("LOCAL", "PHYSICAL") and not include_local:

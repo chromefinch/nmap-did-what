@@ -95,28 +95,23 @@ Or run organic spread across a private supernet (e.g., `10.0.0.0/8`):
 sudo python3 organicScan.py -s 10.0.0.0/8 --dns-mode zone-prune --scan-rate 3000 --ttl --write-subnets -o ./results
 ```
 
-### 3. Batch-Import Results & Enrich CVEs / CISA KEV / End-of-Life
+### 3. Batch-Import Results & Enrich (Single Command)
+
+Run the full 5-stage pipeline (recursive Phase 4/5/6 import → Wappalyzer taxonomy + device/app identification → NIST NVD + OSV/GHSA + Debian/Ubuntu backport verification + CISA KEV + EPSS → local Kali Exploit-DB → `endoflife.date` EOL tracking) with one command:
 
 ```bash
 cd data
-python3 UnifiedSecurityImporter.py --db nmap_results.db --dir ../Scanning/Organic/results
 
-# Enrich discovered services/HTTP/WhatWeb/Nuclei versions with NIST NVD CVEs + CISA KEV (cached in SQLite)
-# Optional: export NVD_API_KEY="your-free-key" for 10x faster NVD lookups
-# Tip: add --services-only --min-cvss 4.0 for highest signal-to-noise (skips OS-fingerprint CPEs)
-python3 cve_enricher.py --db nmap_results.db --services-only --min-cvss 4.0
+# Optional: export NVD_API_KEY="your-free-key" for 10x faster first-time NVD lookups
+python3 run_pipeline.py ~/results_$(date +%F)
 
-# Enrich discovered OSes, services, HTTP/SMB NSE, WhatWeb & Nuclei stacks with endoflife.date EOL status (free, no API key)
-python3 eol_enricher.py --db nmap_results.db
-
-# Re-run completely offline using cached SQLite mappings
-python3 cve_enricher.py --db nmap_results.db --offline
-python3 eol_enricher.py --db nmap_results.db --offline
+# Re-enrich an existing DB completely offline using cached SQLite & local Exploit-DB feeds:
+python3 run_pipeline.py --offline
 ```
 
-*(Or run `./xml_Import_Unified.sh ../Scanning/Organic/results` for the XML import step; see [data/QuickStart.md](data/QuickStart.md) for air-gapped & cron recipes.)*
+*(See [data/QuickStart.md](data/QuickStart.md) for individual script flags, `--subnets-file`, and air-gapped recipes. Need to replay Phase 6 without re-running Nmap? Run `sudo python3 Scanning/Organic/VibeScan.py --replay-phase6 ~/results_$(date +%F) --phase6-tmux-wait`.)*
 
-Phase 4 deep scans are imported first, and Phase 5 NSE XMLs are merged directly onto their matching host/port records—preserving accurate OS detection, MAC/vendor details, and port-change deltas.
+Phase 4 deep scans are imported first, and Phase 5 NSE XMLs are merged directly onto their matching host/port records—preserving accurate OS detection, MAC/vendor details, and port-change deltas. All CVE and EOL findings carry a 4-tier **Confidence Rating** (`VERIFIED`, `HIGH`, `MEDIUM`, `LOW`) plus CVSS **Attack Vector** (`NETWORK`, `ADJACENT`, `LOCAL`) so Dashboards 2, 6, and 7 default to high-signal remote findings.
 
 ### 4. Launch Grafana
 

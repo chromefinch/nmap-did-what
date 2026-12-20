@@ -203,6 +203,43 @@ class TestFalsePositiveReduction(unittest.TestCase):
             # 5. CVE-2025-88888 (AV:L) downgraded to LOW on network scan
             self.assertEqual(by_key[("172.16.8.29", "CVE-2025-88888")], ("LOW", "LOCAL"))
 
+    def test_debian_unimportant_ancient_unbounded_and_iot_device_rules(self):
+        import device_identifier as di
+
+        # Debian tracker `urgency: unimportant` returns 'unimportant' (downgraded to LOW)
+        st, _ = ce.check_debian_backport(
+            {"openssh": {"CVE-2007-2768": {"releases": {"bookworm": {"status": "open", "urgency": "unimportant"}}}}},
+            "openssh", "CVE-2007-2768", "bookworm", "1:9.2p1-2+deb12u10",
+        )
+        self.assertEqual(st, "unimportant")
+
+        # Ancient unbounded OPIE CVE flagged on modern OpenSSH 9.9, NOT on genuinely old jQuery 1.7.1
+        self.assertTrue(ce._is_ancient_unbounded_cve(
+            "CVE-2007-2768", "cpe:2.3:a:openbsd:openssh:9.9:*:*:*:*:*:*:*",
+            "OpenSSH, when using OPIE (One-Time Passwords in Everything) for PAM, allows...", is_kev=0,
+        ))
+        self.assertFalse(ce._is_ancient_unbounded_cve(
+            "CVE-2012-6708", "cpe:2.3:a:jquery:jquery:1.7.1:*:*:*:*:*:*:*",
+            "jQuery before 1.9.0 allows XSS", is_kev=0,
+        ))
+
+        # HDHomeRun classified as Media / App Server (NOT NVR / IP Camera!)
+        role_hd, apps_hd, _, _, _ = di.classify_host_detailed(
+            {"ip": "172.16.8.13", "hostname": "HDHR-1061FDF8.chromenet", "os": "", "vendor": ""},
+            [],
+            [{"port": 80, "service_info": "http SiliconDust HDHomeRun HDHR5-2US DVR", "http_title": ""}, {"port": 554, "service_info": "rtsp", "http_title": ""}],
+            [],
+        )
+        self.assertEqual(role_hd, "Media / App Server")
+        self.assertIn("HDHomeRun", apps_hd)
+
+        # Tuya, IKEA Tradfri, Google Cast, Apple iOS, and UPnP Gateway port-2189 rules
+        self.assertEqual(di.classify_host({"ip": "192.168.32.111", "hostname": "", "os": "", "vendor": ""}, [], [{"port": 6668, "service_info": "tuya Tuya IoT protocol", "http_title": ""}], [])[0], "IoT / Smart Home")
+        self.assertEqual(di.classify_host({"ip": "192.168.32.105", "hostname": "", "os": "", "vendor": ""}, [], [{"port": 57715, "service_info": "http IKEA Tradfri zigbee controller httpd", "http_title": ""}], [])[0], "IoT / Smart Home")
+        self.assertEqual(di.classify_host({"ip": "192.168.32.139", "hostname": "", "os": "", "vendor": ""}, [], [{"port": 8008, "service_info": "http", "http_title": ""}, {"port": 8009, "service_info": "ajp13", "http_title": ""}], [])[0], "IoT / Smart Home")
+        self.assertEqual(di.classify_host({"ip": "192.168.32.144", "hostname": "", "os": "", "vendor": ""}, [], [{"port": 62078, "service_info": "tcpwrapped", "http_title": ""}], [])[0], "Apple Device / Workstation")
+        self.assertEqual(di.classify_host({"ip": "10.2.12.1", "hostname": "", "os": "", "vendor": ""}, [], [{"port": 2189, "service_info": "tcpwrapped", "http_title": ""}], [])[0], "Firewall / Router / Proxy")
+
 
 if __name__ == "__main__":
     unittest.main()
