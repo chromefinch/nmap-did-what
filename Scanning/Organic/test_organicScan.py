@@ -747,6 +747,8 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
                 host, status, _ = VibeScan.run_fingerprintx(non_web[0], out_dir, "lab", timeout_ms=1500)
             self.assertEqual((host, status), ("10.0.5.10", "success"))
             self.assertIn("--json", captured["cmd"])
+            self.assertIn("-w", captured["cmd"])
+            self.assertNotIn("-t", captured["cmd"])  # -t is --targets in fingerprintx, never timeout!
             self.assertIn("1500", captured["cmd"])
             self.assertEqual(captured["targets"], ["10.0.5.10:22", "10.0.5.10:5432"])
 

@@ -1054,7 +1054,7 @@ def run_fingerprintx(
         exe,
         "-l", str(list_file),
         "--json",
-        "-t", str(max(200, int(timeout_ms))),
+        "-w", str(max(200, int(timeout_ms))),
         "-o", str(out_file),
     ]
     try:
