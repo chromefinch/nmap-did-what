@@ -29,6 +29,7 @@ if str(SCRIPT_DIR) not in sys.path:
 from UnifiedSecurityImporter import init_database, ip_to_int, ip_to_subnet24  # noqa: E402
 from cve_enricher import parse_cpe_list  # noqa: E402
 from intel_extractors import (  # noqa: E402
+    APPLIANCE_DEVICE_ROLES,
     _is_bogus_slug_version,
     extract_http_nse_intel,
     extract_nuclei_version_intel,
@@ -36,6 +37,8 @@ from intel_extractors import (  # noqa: E402
     extract_whatweb_plugins_intel,
     is_ambiguous_os_cpes,
     is_bogus_cpe,
+    is_bogus_service_cpe,
+    parse_distro_package_banner,
 )
 
 EOL_API_BASE = "https://endoflife.date/api"
@@ -170,7 +173,8 @@ BANNER_REGEXES = [
     (re.compile(r"\bWindows\s+(XP|Vista|7|8\.1|8|10|11)\b", re.I), "windows", lambda m: m.group(1).lower()),
     # Linux distros & BSD / Firewalls / Hypervisors
     (re.compile(r"\bUbuntu(?:\s+Linux)?\s+(\d{2}\.\d{2}(?:\.\d+)?)\b", re.I), "ubuntu", None),
-    (re.compile(r"\bDebian(?:\s+GNU/Linux)?\s+(\d+(?:\.\d+)?)\b", re.I), "debian", None),
+    # Negative lookahead prevents Debian package revisions like "Debian 7+deb13u4" from matching Debian 7!
+    (re.compile(r"\bDebian(?:\s+GNU/Linux)?\s+(\d+(?:\.\d+)?)(?!\s*\+deb)\b", re.I), "debian", None),
     (re.compile(r"\bCentOS(?:\s+Linux)?\s+(\d+(?:\.\d+)?)\b", re.I), "centos", None),
     (re.compile(r"\b(?:Red Hat Enterprise Linux|RHEL)\s+(\d+(?:\.\d+)?)\b", re.I), "rhel", None),
     (re.compile(r"\bRocky\s+Linux\s+(\d+(?:\.\d+)?)\b", re.I), "rocky-linux", None),
@@ -290,6 +294,14 @@ def extract_banner_eol_candidates(text):
         return []
     found = []
     seen_slugs = set()
+
+    # Check structured distro-packaged SSH/service banners FIRST (e.g. "Debian 7+deb13u4" -> debian 13,
+    # "Ubuntu 3ubuntu13.20" -> ubuntu 24.04) so package revision digits are never misread as OS releases.
+    distro_info = parse_distro_package_banner(text)
+    if distro_info and distro_info.get("distro") in ("debian", "ubuntu") and distro_info.get("release"):
+        found.append((distro_info["distro"], distro_info["release"]))
+        seen_slugs.add(distro_info["distro"])
+
     for pattern, slug, norm_fn in BANNER_REGEXES:
         if slug in seen_slugs:
             continue
@@ -528,9 +540,23 @@ def collect_asset_software(conn):
         "nuclei": 6,
         "smb-nse": 5,
         "http-nse": 5,
+        "distro-banner": 5,
         "cpe": 4,
         "whatweb": 3,
-        "banner": 1,
+        "banner": 2,
+        "os-cpe": 1,
+        "os-banner": 1,
+    }
+    SOURCE_CONFIDENCE = {
+        "nuclei": ("HIGH", "Nuclei version detection"),
+        "smb-nse": ("HIGH", "SMB OS/service discovery"),
+        "http-nse": ("HIGH", "HTTP server/header NSE"),
+        "distro-banner": ("HIGH", "Explicit distro package banner"),
+        "cpe": ("HIGH", "Nmap service banner CPE"),
+        "whatweb": ("HIGH", "WhatWeb technology fingerprint"),
+        "banner": ("MEDIUM", "Service banner regex"),
+        "os-cpe": ("LOW", "Nmap -O TCP/IP OS guess"),
+        "os-banner": ("LOW", "Nmap -O TCP/IP OS guess"),
     }
     best = {}
 
@@ -542,6 +568,7 @@ def collect_asset_software(conn):
         score = (SOURCE_RANK.get(source, 0), len(ver))
         prev = best.get(key)
         if prev is None or score > prev["_score"]:
+            conf, conf_reason = SOURCE_CONFIDENCE.get(source, ("MEDIUM", source))
             best[key] = {
                 "_score": score,
                 "ip": ip,
@@ -554,9 +581,11 @@ def collect_asset_software(conn):
                 "product": product,
                 "detected_version": ver,
                 "service_info": service_info or "",
+                "confidence": conf,
+                "confidence_reason": conf_reason,
             }
 
-    # 1. Open ports: CPEs + banner fallback
+    # 1. Open ports: CPEs + banner fallback (skipping Nmap library-to-runtime false CPEs like aiohttp -> python)
     port_rows = cursor.execute(
         """
         SELECT a.ip, a.ip_int, a.subnet, a.hostname, a.latest_host_id,
@@ -568,31 +597,39 @@ def collect_asset_software(conn):
     ).fetchall()
     for ip, ip_int, subnet, hostname, host_id, port, svc_info, cpe_csv in port_rows:
         for _, cpe23 in parse_cpe_list(cpe_csv):
+            if is_bogus_service_cpe(svc_info, cpe23):
+                continue
             cand = cpe23_to_eol_candidate(cpe23)
             if cand:
                 _register(ip, ip_int, subnet, hostname, host_id, port, "cpe", cand[0], cand[1], svc_info)
+        distro_info = parse_distro_package_banner(svc_info)
         for slug, ver in extract_banner_eol_candidates(svc_info):
-            _register(ip, ip_int, subnet, hostname, host_id, port, "banner", slug, ver, svc_info)
+            src = "distro-banner" if (distro_info and slug == distro_info.get("distro") and ver == distro_info.get("release")) else "banner"
+            _register(ip, ip_int, subnet, hostname, host_id, port, src, slug, ver, svc_info)
 
     # 2. Asset OS: high-confidence OS CPEs + OS banner fallback (port=0)
+    #    Skip Nmap -O guessed Linux/Cisco/Android kernels on appliances already confirmed by Nuclei/fingerprintx!
     os_rows = cursor.execute(
         """
         SELECT ip, ip_int, subnet, hostname, latest_host_id,
-               COALESCE(os, ''), COALESCE(os_cpe, ''), COALESCE(os_accuracy, 0)
+               COALESCE(os, ''), COALESCE(os_cpe, ''), COALESCE(os_accuracy, 0),
+               COALESCE(device_role, ''), COALESCE(identity_confidence, '')
         FROM assets
         """
     ).fetchall()
-    for ip, ip_int, subnet, hostname, host_id, os_name, os_cpe_csv, os_acc in os_rows:
+    for ip, ip_int, subnet, hostname, host_id, os_name, os_cpe_csv, os_acc, dev_role, id_conf in os_rows:
+        if dev_role in APPLIANCE_DEVICE_ROLES and str(id_conf).startswith("High"):
+            continue
         svc_label = f"OS: {os_name}" if os_name else "OS"
         parsed_os = parse_cpe_list(os_cpe_csv)
         if not is_ambiguous_os_cpes(parsed_os, os_accuracy=os_acc):
             for _, cpe23 in parsed_os:
                 cand = cpe23_to_eol_candidate(cpe23)
                 if cand:
-                    _register(ip, ip_int, subnet, hostname, host_id, 0, "cpe", cand[0], cand[1], svc_label)
+                    _register(ip, ip_int, subnet, hostname, host_id, 0, "os-cpe", cand[0], cand[1], svc_label)
         if not os_acc or int(os_acc) >= 95:
             for slug, ver in extract_banner_eol_candidates(os_name):
-                _register(ip, ip_int, subnet, hostname, host_id, 0, "banner", slug, ver, svc_label)
+                _register(ip, ip_int, subnet, hostname, host_id, 0, "os-banner", slug, ver, svc_label)
 
     # 3. Nmap HTTP & SMB NSE scripts (high-precision headers, generators, smb-os-discovery)
     nse_rows = cursor.execute(
@@ -788,8 +825,9 @@ def enrich_eol_database(
                 INSERT OR REPLACE INTO asset_eol (
                     ip, ip_int, subnet, hostname, port, source, product,
                     detected_version, matched_cycle, eol_status, eol_date,
-                    latest_version, days_to_eol, lts, service_info, enriched_ts
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    latest_version, days_to_eol, lts, service_info,
+                    confidence, confidence_reason, enriched_ts
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     cand["ip"],
@@ -807,6 +845,8 @@ def enrich_eol_database(
                     days_to_eol,
                     matched_cycle["lts"],
                     cand["service_info"],
+                    cand.get("confidence", "HIGH"),
+                    cand.get("confidence_reason", ""),
                     now_ms,
                 ),
             )

@@ -674,7 +674,9 @@ def init_database(db_path="nmap_results.db", conn=None):
             edb_ids TEXT DEFAULT '',
             exploit_type TEXT DEFAULT '',
             exploit_verified INTEGER DEFAULT 0,
-            advisory_source TEXT DEFAULT 'NVD'
+            advisory_source TEXT DEFAULT 'NVD',
+            attack_vector TEXT DEFAULT '',
+            cvss_vector TEXT DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS cpe_cache_meta (
@@ -746,6 +748,9 @@ def init_database(db_path="nmap_results.db", conn=None):
             kev_action TEXT DEFAULT '',
             reference_url TEXT DEFAULT '',
             source TEXT DEFAULT 'nmap-cpe',
+            confidence TEXT DEFAULT 'HIGH',
+            confidence_reason TEXT DEFAULT '',
+            attack_vector TEXT DEFAULT '',
             enriched_ts INTEGER DEFAULT 0,
             UNIQUE(ip, port, cpe23, cve_id)
         );
@@ -785,6 +790,8 @@ def init_database(db_path="nmap_results.db", conn=None):
             days_to_eol INTEGER,
             lts INTEGER DEFAULT 0,
             service_info TEXT DEFAULT '',
+            confidence TEXT DEFAULT 'HIGH',
+            confidence_reason TEXT DEFAULT '',
             enriched_ts INTEGER DEFAULT 0,
             UNIQUE(ip, port, product, detected_version)
         );
@@ -820,7 +827,14 @@ def init_database(db_path="nmap_results.db", conn=None):
     _ensure_column(cursor, "cve_catalog", "exploit_type", "TEXT DEFAULT ''")
     _ensure_column(cursor, "cve_catalog", "exploit_verified", "INTEGER DEFAULT 0")
     _ensure_column(cursor, "cve_catalog", "advisory_source", "TEXT DEFAULT 'NVD'")
+    _ensure_column(cursor, "cve_catalog", "attack_vector", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "cve_catalog", "cvss_vector", "TEXT DEFAULT ''")
     _ensure_column(cursor, "asset_cves", "source", "TEXT DEFAULT 'nmap-cpe'")
+    _ensure_column(cursor, "asset_cves", "confidence", "TEXT DEFAULT 'HIGH'")
+    _ensure_column(cursor, "asset_cves", "confidence_reason", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "asset_cves", "attack_vector", "TEXT DEFAULT ''")
+    _ensure_column(cursor, "asset_eol", "confidence", "TEXT DEFAULT 'HIGH'")
+    _ensure_column(cursor, "asset_eol", "confidence_reason", "TEXT DEFAULT ''")
     _ensure_column(cursor, "asset_cves", "epss_score", "REAL DEFAULT 0.0")
     _ensure_column(cursor, "asset_cves", "epss_percentile", "REAL DEFAULT 0.0")
     _ensure_column(cursor, "asset_cves", "has_public_exploit", "INTEGER DEFAULT 0")

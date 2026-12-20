@@ -569,3 +569,274 @@ def extract_fingerprintx_intel(protocol, version="", banner="", metadata_json=""
                 slug_items.append((slug, ver, f"{label} (fingerprintx:{proto})"))
 
     return direct_cpes, slug_items
+
+
+# ==========================================
+# DISTRO BACKPORT, DPKG VERSION COMPARE & PLATFORM APPLICABILITY
+# ==========================================
+DEBIAN_CODENAME_BY_RELEASE = {
+    "10": "buster",
+    "11": "bullseye",
+    "12": "bookworm",
+    "13": "trixie",
+    "14": "forky",
+}
+
+# Known Ubuntu LTS/release mapping by OpenSSH base version + Ubuntu revision prefix
+_UBUNTU_OPENSSH_RELEASE_HINTS = {
+    "8.2": ("20.04", "Ubuntu:20.04:LTS"),
+    "8.9": ("22.04", "Ubuntu:22.04:LTS"),
+    "9.6": ("24.04", "Ubuntu:24.04:LTS"),
+    "9.7": ("24.10", "Ubuntu:24.10"),
+    "9.9": ("25.04", "Ubuntu:25.04"),
+    "10.0": ("25.10", "Ubuntu:25.10"),
+    "10.2": ("26.04", "Ubuntu:26.04:LTS"),
+}
+
+_OPENSSH_DEBIAN_BANNER_RE = re.compile(
+    r"openssh\s+(\d+\.\d+(?:p\d+)?)\s+(?:debian|raspbian)\s+(\d+(?:[\w.+~-]+)?)",
+    re.I,
+)
+_OPENSSH_UBUNTU_BANNER_RE = re.compile(
+    r"openssh\s+(\d+\.\d+(?:p\d+)?)\s+ubuntu\s+(\d+ubuntu[\w.+~-]+)",
+    re.I,
+)
+_DEB_REL_RE = re.compile(r"\+deb(\d+)u\d+", re.I)
+
+# Appliance roles whose Nmap `-O` guessed Linux/Cisco/Android OS CPEs should be suppressed
+APPLIANCE_DEVICE_ROLES = {
+    "NVR / IP Camera",
+    "Printer / MFP",
+    "IoT / Smart Home",
+    "Firewall / Router / Proxy",
+    "Out-of-Band BMC / IPMI",
+    "VoIP / PBX",
+    "OT / ICS / PLC",
+}
+
+
+def parse_distro_package_banner(service_info):
+    """
+    Parse distro-packaged service banners (especially Debian/Ubuntu OpenSSH) into structured metadata:
+      - `OpenSSH 9.2p1 Debian 2+deb12u10` -> Debian 12 (bookworm), pkg=openssh, pkg_version=1:9.2p1-2+deb12u10
+      - `OpenSSH 10.0p2 Debian 7+deb13u4` -> Debian 13 (trixie),   pkg=openssh, pkg_version=1:10.0p2-7+deb13u4
+      - `OpenSSH 9.6p1 Ubuntu 3ubuntu13.20` -> Ubuntu 24.04 LTS,   pkg=openssh, pkg_version=1:9.6p1-3ubuntu13.20
+      - `OpenSSH 10.2p1 Ubuntu 2ubuntu3.8`  -> Ubuntu (backported), pkg=openssh, pkg_version=1:10.2p1-2ubuntu3.8
+    Returns dict or None.
+    """
+    s = (service_info or "").strip()
+    if not s:
+        return None
+
+    m = _OPENSSH_DEBIAN_BANNER_RE.search(s)
+    if m:
+        up_ver, deb_rev = m.group(1), m.group(2)
+        rm = _DEB_REL_RE.search(deb_rev)
+        deb_rel = rm.group(1) if rm else ""
+        codename = DEBIAN_CODENAME_BY_RELEASE.get(deb_rel, "")
+        return {
+            "distro": "debian",
+            "release": deb_rel,
+            "codename": codename,
+            "pkg": "openssh",
+            "upstream_version": up_ver,
+            "pkg_version": f"1:{up_ver}-{deb_rev}",
+            "osv_ecosystem": f"Debian:{deb_rel}" if deb_rel else "Debian",
+            "is_backported": True,
+            "libc": "glibc",
+        }
+
+    m = _OPENSSH_UBUNTU_BANNER_RE.search(s)
+    if m:
+        up_ver, ub_rev = m.group(1), m.group(2)
+        base_ver = up_ver.split("p", 1)[0]
+        rel, eco = _UBUNTU_OPENSSH_RELEASE_HINTS.get(base_ver, ("", "Ubuntu"))
+        return {
+            "distro": "ubuntu",
+            "release": rel,
+            "codename": "",
+            "pkg": "openssh",
+            "upstream_version": up_ver,
+            "pkg_version": f"1:{up_ver}-{ub_rev}",
+            "osv_ecosystem": eco,
+            "is_backported": True,
+            "libc": "glibc",
+        }
+
+    # Generic distro-backported banner detection (e.g. Apache/nginx/Samba on Ubuntu/Debian/el8/el9)
+    low = s.lower()
+    if any(tok in low for tok in ("ubuntu", "debian", "+deb", ".el7", ".el8", ".el9", ".el10", "rhel", "centos", "rocky", "almalinux", "fedora")):
+        distro = "ubuntu" if "ubuntu" in low else ("debian" if ("debian" in low or "+deb" in low) else "rhel")
+        rm = _DEB_REL_RE.search(s)
+        deb_rel = rm.group(1) if rm else ""
+        return {
+            "distro": distro,
+            "release": deb_rel,
+            "codename": DEBIAN_CODENAME_BY_RELEASE.get(deb_rel, ""),
+            "pkg": "",
+            "upstream_version": "",
+            "pkg_version": "",
+            "osv_ecosystem": "",
+            "is_backported": True,
+            "libc": "glibc",
+        }
+
+    if "alpine" in low or "openwrt" in low:
+        return {
+            "distro": "alpine" if "alpine" in low else "openwrt",
+            "release": "",
+            "codename": "",
+            "pkg": "",
+            "upstream_version": "",
+            "pkg_version": "",
+            "osv_ecosystem": "",
+            "is_backported": False,
+            "libc": "musl",
+        }
+
+    if "freebsd" in low:
+        return {
+            "distro": "freebsd",
+            "release": "",
+            "codename": "",
+            "pkg": "",
+            "upstream_version": "",
+            "pkg_version": "",
+            "osv_ecosystem": "",
+            "is_backported": False,
+            "libc": "bsd",
+        }
+
+    return None
+
+
+def _dpkg_char_order(ch):
+    if ch == "~":
+        return -1
+    if ch.isalpha():
+        return ord(ch)
+    return ord(ch) + 256
+
+
+def _dpkg_cmp_part(a, b):
+    """Compare Debian upstream or revision strings per deb-version(7)."""
+    i, j = 0, 0
+    la, lb = len(a), len(b)
+    while i < la or j < lb:
+        # Compare non-digit prefix
+        while (i < la and not a[i].isdigit()) or (j < lb and not b[j].isdigit()):
+            ca = _dpkg_char_order(a[i]) if (i < la and not a[i].isdigit()) else 0
+            cb = _dpkg_char_order(b[j]) if (j < lb and not b[j].isdigit()) else 0
+            if ca != cb:
+                return -1 if ca < cb else 1
+            if i < la and not a[i].isdigit():
+                i += 1
+            if j < lb and not b[j].isdigit():
+                j += 1
+        # Compare integer segment
+        sa = i
+        while i < la and a[i].isdigit():
+            i += 1
+        sb = j
+        while j < lb and b[j].isdigit():
+            j += 1
+        na = int(a[sa:i]) if i > sa else 0
+        nb = int(b[sb:j]) if j > sb else 0
+        if na != nb:
+            return -1 if na < nb else 1
+    return 0
+
+
+def dpkg_version_compare(v1, v2):
+    """Compare two Debian/Ubuntu package versions (`[epoch:]upstream[-revision]`). Returns -1, 0, or 1."""
+    def _split(v):
+        v = str(v or "").strip()
+        epoch = 0
+        if ":" in v:
+            ep_s, rest = v.split(":", 1)
+            if ep_s.isdigit():
+                epoch = int(ep_s)
+                v = rest
+        if "-" in v:
+            up, rev = v.rsplit("-", 1)
+        else:
+            up, rev = v, ""
+        return epoch, up, rev
+
+    e1, u1, r1 = _split(v1)
+    e2, u2, r2 = _split(v2)
+    if e1 != e2:
+        return -1 if e1 < e2 else 1
+    c = _dpkg_cmp_part(u1, u2)
+    if c != 0:
+        return c
+    return _dpkg_cmp_part(r1, r2)
+
+
+def is_bogus_service_cpe(service_info, cpe23):
+    """
+    Catch known Nmap service-to-runtime CPE misattributions:
+      - `http aiohttp 3.14.5` -> Nmap emits `cpe:2.3:a:python:python:3.14` (aiohttp version != Python version!)
+      - `uvicorn` / `gunicorn` / `werkzeug` / `tornado` version misattributed as Python version
+    """
+    low_svc = (service_info or "").lower()
+    low_cpe = (cpe23 or "").lower()
+    if ":python:python:" in low_cpe:
+        if any(lib in low_svc for lib in ("aiohttp", "uvicorn", "gunicorn", "werkzeug", "tornado", "twisted")) and "python/" not in low_svc and "python " not in low_svc:
+            return True
+    return False
+
+
+def cve_applicable_to_host(cve_id, description, host_ctx):
+    """
+    Cross-check CVE description prerequisites against known host OS/distro/libc context.
+    Returns `(is_applicable: bool, reason: str)`.
+    """
+    desc = (description or "").lower()
+    if not desc or not host_ctx:
+        return True, ""
+
+    libc = (host_ctx.get("libc") or "").lower()
+    os_family = (host_ctx.get("os_family") or "").lower()
+
+    # 1. musl libc / Alpine-only CVEs (e.g. CVE-2026-123158 "sshole")
+    is_musl_only = (
+        "musl libc" in desc
+        or "musl c library" in desc
+        or ("alpine linux" in desc and "musl" in desc)
+    )
+    if is_musl_only and libc in ("glibc", "bsd", "windows", "darwin"):
+        return False, f"CVE requires musl libc; host is confirmed {libc}"
+
+    # 2. Strictly Windows-only CVEs on confirmed Linux/BSD/macOS hosts
+    if any(p in desc for p in ("only affects windows", "on microsoft windows", "windows only", "only on windows")):
+        if os_family in ("linux", "freebsd", "bsd", "macos"):
+            return False, f"CVE is Windows-only; host is confirmed {os_family}"
+
+    # 3. Strictly macOS/iOS-only CVEs on confirmed Linux/Windows hosts
+    if any(p in desc for p in ("only affects macos", "on macos only", "only on macos")):
+        if os_family in ("linux", "windows", "freebsd"):
+            return False, f"CVE is macOS-only; host is confirmed {os_family}"
+
+    # 4. Strictly FreeBSD/OpenBSD-only CVEs on confirmed Debian/Ubuntu/Windows hosts
+    if any(p in desc for p in ("only affects freebsd", "only on freebsd", "only affects openbsd", "only on openbsd")):
+        if os_family in ("linux", "windows"):
+            return False, f"CVE is BSD-only; host is confirmed {os_family}"
+
+    return True, ""
+
+
+def extract_attack_vector(cvss_vector_str):
+    """Extract normalized attack vector ('NETWORK', 'ADJACENT', 'LOCAL', 'PHYSICAL', or '') from CVSS v2/v3/v4 vector."""
+    vec = (cvss_vector_str or "").upper()
+    if not vec:
+        return ""
+    if "AV:N" in vec:
+        return "NETWORK"
+    if "AV:A" in vec:
+        return "ADJACENT"
+    if "AV:L" in vec:
+        return "LOCAL"
+    if "AV:P" in vec:
+        return "PHYSICAL"
+    return ""

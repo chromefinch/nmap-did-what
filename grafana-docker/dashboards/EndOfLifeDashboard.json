@@ -41,7 +41,7 @@
       "title": "Reset Filters (All)",
       "tooltip": "Reset all dashboard filters to default",
       "type": "link",
-      "url": "/d/nmap-eol?var-Subnet=All&var-EolStatus=ALL&var-Product=All&var-SearchTerm="
+      "url": "/d/nmap-eol?var-Subnet=All&var-EolStatus=ALL&var-Product=All&var-Confidence=High-Signal%20%28HIGH%20%2B%20MEDIUM%29&var-SearchTerm="
     }
   ],
   "panels": [
@@ -82,7 +82,7 @@
           "links": [
             {
               "title": "Filter: EOL Only",
-              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=EOL&${Product:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=EOL&${Product:queryparam}&${SearchTerm:queryparam}&${Confidence:queryparam}&${__url_time_range}",
               "targetBlank": false,
               "oneClick": true
             }
@@ -111,8 +111,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS eol FROM asset_eol e WHERE e.eol_status = 'EOL' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS eol FROM asset_eol e WHERE e.eol_status = 'EOL' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS eol FROM asset_eol e WHERE e.eol_status = 'EOL' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS eol FROM asset_eol e WHERE e.eol_status = 'EOL' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -180,8 +180,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(DISTINCT e.ip) AS hosts FROM asset_eol e WHERE e.eol_status = 'EOL' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(DISTINCT e.ip) AS hosts FROM asset_eol e WHERE e.eol_status = 'EOL' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(DISTINCT e.ip) AS hosts FROM asset_eol e WHERE e.eol_status = 'EOL' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(DISTINCT e.ip) AS hosts FROM asset_eol e WHERE e.eol_status = 'EOL' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -228,7 +228,7 @@
           "links": [
             {
               "title": "Filter: EOL_SOON Only",
-              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=EOL_SOON&${Product:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=EOL_SOON&${Product:queryparam}&${SearchTerm:queryparam}&${Confidence:queryparam}&${__url_time_range}",
               "targetBlank": false,
               "oneClick": true
             }
@@ -257,8 +257,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS soon FROM asset_eol e WHERE e.eol_status = 'EOL_SOON' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS soon FROM asset_eol e WHERE e.eol_status = 'EOL_SOON' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS soon FROM asset_eol e WHERE e.eol_status = 'EOL_SOON' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS soon FROM asset_eol e WHERE e.eol_status = 'EOL_SOON' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -301,7 +301,7 @@
           "links": [
             {
               "title": "Filter: SUPPORTED Only",
-              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=SUPPORTED&${Product:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=SUPPORTED&${Product:queryparam}&${SearchTerm:queryparam}&${Confidence:queryparam}&${__url_time_range}",
               "targetBlank": false,
               "oneClick": true
             }
@@ -330,8 +330,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS ok FROM asset_eol e WHERE e.eol_status = 'SUPPORTED' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS ok FROM asset_eol e WHERE e.eol_status = 'SUPPORTED' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS ok FROM asset_eol e WHERE e.eol_status = 'SUPPORTED' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS ok FROM asset_eol e WHERE e.eol_status = 'SUPPORTED' AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -399,8 +399,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS eol_os FROM asset_eol e WHERE e.eol_status = 'EOL' AND e.port = 0 AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS eol_os FROM asset_eol e WHERE e.eol_status = 'EOL' AND e.port = 0 AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS eol_os FROM asset_eol e WHERE e.eol_status = 'EOL' AND e.port = 0 AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS eol_os FROM asset_eol e WHERE e.eol_status = 'EOL' AND e.port = 0 AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -468,8 +468,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(*) AS eol_svc FROM asset_eol e WHERE e.eol_status = 'EOL' AND e.port > 0 AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(*) AS eol_svc FROM asset_eol e WHERE e.eol_status = 'EOL' AND e.port > 0 AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(*) AS eol_svc FROM asset_eol e WHERE e.eol_status = 'EOL' AND e.port > 0 AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(*) AS eol_svc FROM asset_eol e WHERE e.eol_status = 'EOL' AND e.port > 0 AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -512,7 +512,7 @@
           "links": [
             {
               "title": "Show ALL Statuses & Products",
-              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=ALL&var-Product=All&${SearchTerm:queryparam}&${__url_time_range}",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=ALL&var-Product=All&${SearchTerm:queryparam}&${Confidence:queryparam}&${__url_time_range}",
               "targetBlank": false,
               "oneClick": true
             }
@@ -541,8 +541,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT COUNT(DISTINCT e.product) AS prods FROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
-          "rawQueryText": "SELECT COUNT(DISTINCT e.product) AS prods FROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "queryText": "SELECT COUNT(DISTINCT e.product) AS prods FROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
+          "rawQueryText": "SELECT COUNT(DISTINCT e.product) AS prods FROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ));\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -640,7 +640,7 @@
           "links": [
             {
               "title": "Filter EOL dashboard to status: ${__data.fields.eol_status}",
-              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=${__data.fields.eol_status:percentencode}&${Product:queryparam}&${SearchTerm:queryparam}&${__url_time_range}",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&var-EolStatus=${__data.fields.eol_status:percentencode}&${Product:queryparam}&${SearchTerm:queryparam}&${Confidence:queryparam}&${__url_time_range}",
               "targetBlank": false,
               "oneClick": true
             }
@@ -725,8 +725,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT e.eol_status, COUNT(*) AS count\nFROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END;\n",
-          "rawQueryText": "SELECT e.eol_status, COUNT(*) AS count\nFROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END;\n",
+          "queryText": "SELECT e.eol_status, COUNT(*) AS count\nFROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END;\n",
+          "rawQueryText": "SELECT e.eol_status, COUNT(*) AS count\nFROM asset_eol e WHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -776,7 +776,7 @@
           "links": [
             {
               "title": "Filter EOL dashboard to product: ${__data.fields.product}",
-              "url": "/d/nmap-eol?${Subnet:queryparam}&${EolStatus:queryparam}&var-Product=${__data.fields.product:percentencode}&${SearchTerm:queryparam}&${__url_time_range}",
+              "url": "/d/nmap-eol?${Subnet:queryparam}&${EolStatus:queryparam}&var-Product=${__data.fields.product:percentencode}&${SearchTerm:queryparam}&${Confidence:queryparam}&${__url_time_range}",
               "targetBlank": false,
               "oneClick": true
             }
@@ -803,8 +803,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT e.product, COUNT(*) AS eol_instances\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.product\nORDER BY eol_instances DESC\nLIMIT 12;\n",
-          "rawQueryText": "SELECT e.product, COUNT(*) AS eol_instances\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.product\nORDER BY eol_instances DESC\nLIMIT 12;\n",
+          "queryText": "SELECT e.product, COUNT(*) AS eol_instances\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.product\nORDER BY eol_instances DESC\nLIMIT 12;\n",
+          "rawQueryText": "SELECT e.product, COUNT(*) AS eol_instances\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.product\nORDER BY eol_instances DESC\nLIMIT 12;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -951,8 +951,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  e.subnet,\n  COUNT(DISTINCT CASE WHEN e.eol_status = 'EOL' THEN e.ip END) AS eol_hosts,\n  SUM(CASE WHEN e.eol_status = 'EOL' THEN 1 ELSE 0 END) AS eol_cnt,\n  SUM(CASE WHEN e.eol_status = 'EOL_SOON' THEN 1 ELSE 0 END) AS soon_cnt,\n  SUM(CASE WHEN e.eol_status = 'SUPPORTED' THEN 1 ELSE 0 END) AS supported_cnt\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.subnet\nORDER BY eol_cnt DESC, soon_cnt DESC;\n",
-          "rawQueryText": "SELECT\n  e.subnet,\n  COUNT(DISTINCT CASE WHEN e.eol_status = 'EOL' THEN e.ip END) AS eol_hosts,\n  SUM(CASE WHEN e.eol_status = 'EOL' THEN 1 ELSE 0 END) AS eol_cnt,\n  SUM(CASE WHEN e.eol_status = 'EOL_SOON' THEN 1 ELSE 0 END) AS soon_cnt,\n  SUM(CASE WHEN e.eol_status = 'SUPPORTED' THEN 1 ELSE 0 END) AS supported_cnt\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.subnet\nORDER BY eol_cnt DESC, soon_cnt DESC;\n",
+          "queryText": "SELECT\n  e.subnet,\n  COUNT(DISTINCT CASE WHEN e.eol_status = 'EOL' THEN e.ip END) AS eol_hosts,\n  SUM(CASE WHEN e.eol_status = 'EOL' THEN 1 ELSE 0 END) AS eol_cnt,\n  SUM(CASE WHEN e.eol_status = 'EOL_SOON' THEN 1 ELSE 0 END) AS soon_cnt,\n  SUM(CASE WHEN e.eol_status = 'SUPPORTED' THEN 1 ELSE 0 END) AS supported_cnt\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.subnet\nORDER BY eol_cnt DESC, soon_cnt DESC;\n",
+          "rawQueryText": "SELECT\n  e.subnet,\n  COUNT(DISTINCT CASE WHEN e.eol_status = 'EOL' THEN e.ip END) AS eol_hosts,\n  SUM(CASE WHEN e.eol_status = 'EOL' THEN 1 ELSE 0 END) AS eol_cnt,\n  SUM(CASE WHEN e.eol_status = 'EOL_SOON' THEN 1 ELSE 0 END) AS soon_cnt,\n  SUM(CASE WHEN e.eol_status = 'SUPPORTED' THEN 1 ELSE 0 END) AS supported_cnt\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.subnet\nORDER BY eol_cnt DESC, soon_cnt DESC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1111,6 +1111,50 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "confidence"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "VERIFIED": {
+                        "color": "purple",
+                        "index": 0
+                      },
+                      "HIGH": {
+                        "color": "green",
+                        "index": 1
+                      },
+                      "MEDIUM": {
+                        "color": "yellow",
+                        "index": 2
+                      },
+                      "LOW": {
+                        "color": "light-blue",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -1125,8 +1169,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  e.eol_status,\n  e.ip,\n  e.subnet,\n  e.hostname,\n  e.port,\n  e.product,\n  e.detected_version,\n  e.matched_cycle,\n  COALESCE(NULLIF(e.eol_date, ''), 'N/A') AS eol_date,\n  e.days_to_eol,\n  e.latest_version,\n  e.source,\n  'Upgrade ' || e.product || CASE WHEN e.latest_version != '' THEN ' -> ' || e.latest_version ELSE ' to supported cycle' END AS upgrade_action\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 ELSE 2 END, COALESCE(e.days_to_eol, -99999) ASC, e.ip_int ASC, e.port ASC;\n",
-          "rawQueryText": "SELECT\n  e.eol_status,\n  e.ip,\n  e.subnet,\n  e.hostname,\n  e.port,\n  e.product,\n  e.detected_version,\n  e.matched_cycle,\n  COALESCE(NULLIF(e.eol_date, ''), 'N/A') AS eol_date,\n  e.days_to_eol,\n  e.latest_version,\n  e.source,\n  'Upgrade ' || e.product || CASE WHEN e.latest_version != '' THEN ' -> ' || e.latest_version ELSE ' to supported cycle' END AS upgrade_action\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 ELSE 2 END, COALESCE(e.days_to_eol, -99999) ASC, e.ip_int ASC, e.port ASC;\n",
+          "queryText": "SELECT\n  e.eol_status,\n  COALESCE(NULLIF(e.confidence, ''), 'HIGH') AS confidence,\n  e.ip,\n  e.subnet,\n  e.hostname,\n  e.port,\n  e.product,\n  e.detected_version,\n  e.matched_cycle,\n  COALESCE(NULLIF(e.eol_date, ''), 'N/A') AS eol_date,\n  e.days_to_eol,\n  e.latest_version,\n  e.source,\n  'Upgrade ' || e.product || CASE WHEN e.latest_version != '' THEN ' -> ' || e.latest_version ELSE ' to supported cycle' END AS upgrade_action\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 ELSE 2 END, COALESCE(e.days_to_eol, -99999) ASC, e.ip_int ASC, e.port ASC;\n",
+          "rawQueryText": "SELECT\n  e.eol_status,\n  COALESCE(NULLIF(e.confidence, ''), 'HIGH') AS confidence,\n  e.ip,\n  e.subnet,\n  e.hostname,\n  e.port,\n  e.product,\n  e.detected_version,\n  e.matched_cycle,\n  COALESCE(NULLIF(e.eol_date, ''), 'N/A') AS eol_date,\n  e.days_to_eol,\n  e.latest_version,\n  e.source,\n  'Upgrade ' || e.product || CASE WHEN e.latest_version != '' THEN ' -> ' || e.latest_version ELSE ' to supported cycle' END AS upgrade_action\nFROM asset_eol e\nWHERE e.eol_status IN ('EOL', 'EOL_SOON') AND ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 ELSE 2 END, COALESCE(e.days_to_eol, -99999) ASC, e.ip_int ASC, e.port ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1248,8 +1292,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  e.eol_status,\n  e.product,\n  e.matched_cycle,\n  COUNT(DISTINCT e.ip) AS affected_hosts,\n  COUNT(*) AS instances,\n  COALESCE(NULLIF(e.eol_date, ''), 'N/A') AS eol_date,\n  MIN(e.days_to_eol) AS days_to_eol,\n  MAX(e.latest_version) AS latest_version\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status, e.product, e.matched_cycle, e.eol_date\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END, affected_hosts DESC;\n",
-          "rawQueryText": "SELECT\n  e.eol_status,\n  e.product,\n  e.matched_cycle,\n  COUNT(DISTINCT e.ip) AS affected_hosts,\n  COUNT(*) AS instances,\n  COALESCE(NULLIF(e.eol_date, ''), 'N/A') AS eol_date,\n  MIN(e.days_to_eol) AS days_to_eol,\n  MAX(e.latest_version) AS latest_version\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status, e.product, e.matched_cycle, e.eol_date\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END, affected_hosts DESC;\n",
+          "queryText": "SELECT\n  e.eol_status,\n  e.product,\n  e.matched_cycle,\n  COUNT(DISTINCT e.ip) AS affected_hosts,\n  COUNT(*) AS instances,\n  COALESCE(NULLIF(e.eol_date, ''), 'N/A') AS eol_date,\n  MIN(e.days_to_eol) AS days_to_eol,\n  MAX(e.latest_version) AS latest_version\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status, e.product, e.matched_cycle, e.eol_date\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END, affected_hosts DESC;\n",
+          "rawQueryText": "SELECT\n  e.eol_status,\n  e.product,\n  e.matched_cycle,\n  COUNT(DISTINCT e.ip) AS affected_hosts,\n  COUNT(*) AS instances,\n  COALESCE(NULLIF(e.eol_date, ''), 'N/A') AS eol_date,\n  MIN(e.days_to_eol) AS days_to_eol,\n  MAX(e.latest_version) AS latest_version\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nGROUP BY e.eol_status, e.product, e.matched_cycle, e.eol_date\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END, affected_hosts DESC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1384,6 +1428,50 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "confidence"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "VERIFIED": {
+                        "color": "purple",
+                        "index": 0
+                      },
+                      "HIGH": {
+                        "color": "green",
+                        "index": 1
+                      },
+                      "MEDIUM": {
+                        "color": "yellow",
+                        "index": 2
+                      },
+                      "LOW": {
+                        "color": "light-blue",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -1398,8 +1486,8 @@
             "type": "frser-sqlite-datasource",
             "uid": "sqlite-nmap"
           },
-          "queryText": "SELECT\n  e.eol_status,\n  e.ip,\n  e.subnet,\n  e.port,\n  e.product,\n  e.detected_version,\n  COALESCE(NULLIF(e.eol_date, ''), 'Supported / Rolling') AS eol_date,\n  CASE WHEN e.lts = 1 THEN 'LTS' ELSE '' END AS lts,\n  e.latest_version,\n  e.service_info\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END, e.product ASC, e.ip_int ASC;\n",
-          "rawQueryText": "SELECT\n  e.eol_status,\n  e.ip,\n  e.subnet,\n  e.port,\n  e.product,\n  e.detected_version,\n  COALESCE(NULLIF(e.eol_date, ''), 'Supported / Rolling') AS eol_date,\n  CASE WHEN e.lts = 1 THEN 'LTS' ELSE '' END AS lts,\n  e.latest_version,\n  e.service_info\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END, e.product ASC, e.ip_int ASC;\n",
+          "queryText": "SELECT\n  e.eol_status,\n  COALESCE(NULLIF(e.confidence, ''), 'HIGH') AS confidence,\n  e.ip,\n  e.subnet,\n  e.port,\n  e.product,\n  e.detected_version,\n  COALESCE(NULLIF(e.eol_date, ''), 'Supported / Rolling') AS eol_date,\n  CASE WHEN e.lts = 1 THEN 'LTS' ELSE '' END AS lts,\n  e.latest_version,\n  e.service_info\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END, e.product ASC, e.ip_int ASC;\n",
+          "rawQueryText": "SELECT\n  e.eol_status,\n  COALESCE(NULLIF(e.confidence, ''), 'HIGH') AS confidence,\n  e.ip,\n  e.subnet,\n  e.port,\n  e.product,\n  e.detected_version,\n  COALESCE(NULLIF(e.eol_date, ''), 'Supported / Rolling') AS eol_date,\n  CASE WHEN e.lts = 1 THEN 'LTS' ELSE '' END AS lts,\n  e.latest_version,\n  e.service_info\nFROM asset_eol e\nWHERE ('${Subnet}' = 'ALL' OR e.subnet = '${Subnet}')\n  AND (\n    '${Confidence}' = 'ALL'\n    OR ('${Confidence}' = 'High-Signal (HIGH + MEDIUM)' AND COALESCE(NULLIF(e.confidence, ''), 'HIGH') IN ('HIGH', 'MEDIUM'))\n    OR COALESCE(NULLIF(e.confidence, ''), 'HIGH') = '${Confidence}'\n  )\n  AND ('${EolStatus}' = 'ALL' OR e.eol_status = '${EolStatus}')\n  AND ('${Product}' = 'ALL' OR e.product = '${Product}')\n  AND ('${SearchTerm}' = '' OR (\n    e.ip LIKE '%' || '${SearchTerm}' || '%'\n    OR e.subnet LIKE '%' || '${SearchTerm}' || '%'\n    OR e.hostname LIKE '%' || '${SearchTerm}' || '%'\n    OR e.product LIKE '%' || '${SearchTerm}' || '%'\n    OR e.detected_version LIKE '%' || '${SearchTerm}' || '%'\n    OR e.service_info LIKE '%' || '${SearchTerm}' || '%'\n  ))\nORDER BY CASE e.eol_status WHEN 'EOL' THEN 1 WHEN 'EOL_SOON' THEN 2 ELSE 3 END, e.product ASC, e.ip_int ASC;\n",
           "queryType": "table",
           "refId": "A",
           "timeColumns": [
@@ -1499,6 +1587,46 @@
         }
       },
       {
+        "name": "Confidence",
+        "label": "Confidence",
+        "type": "custom",
+        "query": "High-Signal (HIGH + MEDIUM),ALL,HIGH,MEDIUM,LOW",
+        "includeAll": false,
+        "multi": false,
+        "current": {
+          "selected": true,
+          "text": "High-Signal (HIGH + MEDIUM)",
+          "value": "High-Signal (HIGH + MEDIUM)"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "High-Signal (HIGH + MEDIUM)",
+            "value": "High-Signal (HIGH + MEDIUM)"
+          },
+          {
+            "selected": false,
+            "text": "ALL",
+            "value": "ALL"
+          },
+          {
+            "selected": false,
+            "text": "HIGH",
+            "value": "HIGH"
+          },
+          {
+            "selected": false,
+            "text": "MEDIUM",
+            "value": "MEDIUM"
+          },
+          {
+            "selected": false,
+            "text": "LOW",
+            "value": "LOW"
+          }
+        ]
+      },
+      {
         "name": "SearchTerm",
         "label": "Search",
         "type": "textbox",
@@ -1519,5 +1647,5 @@
   "timezone": "browser",
   "title": "7. Software & OS End-of-Life (endoflife.date)",
   "uid": "nmap-eol",
-  "version": 2
+  "version": 3
 }
