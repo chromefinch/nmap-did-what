@@ -2,10 +2,7 @@
 
 **nmap-did-what** is an open-source network discovery, device inventory, and drift-tracking toolkit built on **Nmap** (with optional **Masscan** / **RustScan** acceleration), **SQLite**, and **Grafana**.
 
-![Grafana Dashboard](https://hackertarget.com/images/nmap-grafana-dashboard.webp)
-![ScanDemo](https://github.com/chromefinch/nmap-did-what/blob/master/Scanning/ScanDemo.png)
-![MultiDemo](https://github.com/chromefinch/nmap-did-what/blob/master/Scanning/Multi.png)
-![SummaryDemo](https://github.com/chromefinch/nmap-did-what/blob/master/Scanning/Summary.png)
+![Grafana Dashboard](https://raw.githubusercontent.com/chromefinch/nmap-did-what/refs/heads/master/Dashboard.png)
 
 ---
 
