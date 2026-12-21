@@ -1161,8 +1161,10 @@ def build_arg_parser():
                    help="Nuclei -tags filter (default: tech,panel,misconfig,exposure,iot).")
     p.add_argument("--nuclei-severity", default="info,low,medium,high,critical",
                    help="Nuclei -severity filter (includes 'info' for version detection).")
-    p.add_argument("--nuclei-rate-limit", type=int, default=25,
-                   help="Max requests/sec per Nuclei worker (default 25).")
+    p.add_argument("--nuclei-rate-limit", type=int, default=15,
+                   help="Max requests/sec per Nuclei worker (default 15; gentle auto-retry at 5 req/s on empty embedded targets).")
+    p.add_argument("--nuclei-concurrency", type=int, default=8,
+                   help="Concurrent templates per Nuclei worker (default 8; gentle auto-retry at 2 on empty embedded targets).")
     p.add_argument("--nuclei-workers", type=int, default=4,
                    help="Max concurrent Nuclei workers (default 4).")
     p.add_argument("--fingerprintx", action=argparse.BooleanOptionalAction, default=True,
@@ -1351,6 +1353,7 @@ def main():
         nuclei_tags=args.nuclei_tags,
         nuclei_severity=args.nuclei_severity,
         nuclei_rate_limit=args.nuclei_rate_limit,
+        nuclei_concurrency=args.nuclei_concurrency,
         nuclei_workers=args.nuclei_workers,
         fingerprintx=args.fingerprintx,
         fingerprintx_timeout=args.fingerprintx_timeout,

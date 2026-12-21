@@ -520,9 +520,11 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
 
     def test_phase6c_nuclei_command_construction_and_safety_flags(self):
         recorded = []
+        recorded_envs = []
 
-        def fake_run(cmd, cwd=None, check=False, description="", capture_output=True):
+        def fake_run(cmd, cwd=None, check=False, description="", capture_output=True, env=None):
             recorded.append(cmd)
+            recorded_envs.append(env or {})
             out_idx = cmd.index("-o") + 1
             Path(cmd[out_idx]).write_text('{"template-id":"proxmox-detect","extracted-results":["9.2"]}\n')
             return ""
@@ -546,11 +548,42 @@ class TestPhase2ParsersAndEngines(unittest.TestCase):
             self.assertIn("-etags", cmd)
             self.assertIn("dos,fuzz,intrusive,brute-force", cmd)
             self.assertIn("20", cmd)
+            self.assertIn("-c", cmd)
+            self.assertEqual(cmd[cmd.index("-c") + 1], "8")
+            self.assertIn("-mhe", cmd)
+            self.assertIn("tlsrsakex=1", recorded_envs[0].get("GODEBUG", ""))
+            self.assertIn("x509sha1=1", recorded_envs[0].get("GODEBUG", ""))
 
-            # Second run without force_overwrite skips cleanly
+            # Second run without force_overwrite skips cleanly (no retry triggered on Pass 1 success)
             _, status2, _ = VibeScan.run_nuclei(wt, Path(tmpdir), "lab")
             self.assertEqual(status2, "skipped_exists")
             self.assertEqual(len(recorded), 1)
+
+    def test_phase6c_nuclei_gentle_retry_rescues_embedded_device(self):
+        recorded = []
+
+        def fake_run(cmd, cwd=None, check=False, description="", capture_output=True, env=None):
+            recorded.append(cmd)
+            out_idx = cmd.index("-o") + 1
+            # Pass 1 simulates fragile Hikvision App-webs/ camera tripping -mhe with 0 output;
+            # Pass 2 (gentle -c 2 -rl 5) succeeds and dumps findings!
+            if len(recorded) == 2:
+                Path(cmd[out_idx]).write_text('{"template-id":"hikvision-detect","info":{"name":"Hikvision"}}\n')
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(VibeScan, "run_command", side_effect=fake_run):
+            wt = {"ip": "192.168.99.34", "port": 80, "scheme": "http", "url": "http://192.168.99.34"}
+            _, status, fname = VibeScan.run_nuclei(wt, Path(tmpdir), "lab")
+            self.assertEqual(status, "success")
+            self.assertEqual(len(recorded), 2)
+            # Pass 1: embedded-friendly defaults (-c 8 -rl 15 -mhe 60)
+            self.assertEqual(recorded[0][recorded[0].index("-c") + 1], "8")
+            self.assertEqual(recorded[0][recorded[0].index("-rl") + 1], "15")
+            # Pass 2: gentle embedded rescue (-c 2 -rl 5 -mhe 120)
+            self.assertEqual(recorded[1][recorded[1].index("-c") + 1], "2")
+            self.assertEqual(recorded[1][recorded[1].index("-rl") + 1], "5")
+            self.assertEqual(recorded[1][recorded[1].index("-mhe") + 1], "120")
 
     def test_edge_octets_auto_includes_local_gateway_and_custom_list(self):
         octs = organicScan.parse_edge_octets("1,2,250,254", gateway_ip="172.16.8.8")

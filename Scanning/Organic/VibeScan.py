@@ -468,7 +468,7 @@ def prompt_user(prompt_text, default=None, validation_func=None, error_msg="Inva
 def is_valid_path(path_str): return Path(path_str).is_file() and os.access(Path(path_str), os.R_OK)
 def is_not_empty(value): return bool(value)
 
-def run_command(cmd_list, cwd=None, check=True, description="Running command", capture_output=True):
+def run_command(cmd_list, cwd=None, check=True, description="Running command", capture_output=True, env=None):
     """
     Executes a shell command. 
     capture_output=False prevents Nmap's massive stdout from filling system RAM during bulk scans.
@@ -489,7 +489,8 @@ def run_command(cmd_list, cwd=None, check=True, description="Running command", c
             stderr=subprocess.PIPE, 
             text=True, 
             errors="replace",
-            cwd=str(effective_cwd_path)
+            cwd=str(effective_cwd_path),
+            env=env,
         ) as process:
             stdout, stderr = process.communicate()
 
@@ -1136,22 +1137,44 @@ def run_nikto(web_target, output_dir_path, sanitized_scan_title_as_prefix, maxti
         return url, "failed", str(exc)
 
 
+def _nuclei_legacy_tls_env():
+    """Build subprocess env enabling legacy RSA KEX / SHA-1 cert compatibility for Go's crypto/tls
+    so Nuclei can negotiate with older iLO/iDRAC/Cisco/Hikvision TLS 1.0-1.2 appliances."""
+    env = os.environ.copy()
+    compat_flags = ("tlsrsakex=1", "x509sha1=1", "tlsunsafeekm=1")
+    existing = [tok.strip() for tok in env.get("GODEBUG", "").split(",") if tok.strip()]
+    for flag in compat_flags:
+        if flag not in existing:
+            existing.append(flag)
+    env["GODEBUG"] = ",".join(existing)
+    return env
+
+
 def run_nuclei(
     web_target,
     output_dir_path,
     sanitized_scan_title_as_prefix,
     tags="tech,panel,misconfig,exposure,iot",
     severity="info,low,medium,high,critical",
-    rate_limit=25,
+    rate_limit=15,
+    concurrency=8,
+    max_host_error=60,
     timeout=10,
     force_overwrite=False,
     bin_path=None,
+    gentle_retry=True,
 ):
-    """Run Nuclei (non-destructive tech/panel/misconfig/exposure templates, no OOB interactsh)
-    against one web target, outputting JSONL for UnifiedSecurityImporter.py."""
+    """Run Nuclei (non-destructive tech/panel/misconfig/exposure/iot templates, no OOB interactsh)
+    against one web target, outputting JSONL for UnifiedSecurityImporter.py.
+
+    Uses embedded-friendly concurrency (`-c 8 -rl 15 -mhe 60`) plus legacy Go TLS compatibility
+    (`GODEBUG=tlsrsakex=1,x509sha1=1,tlsunsafeekm=1`). If Pass 1 returns 0 findings (e.g. a fragile
+    single-threaded camera/printer/IoT httpd tripping `-mhe`), automatically retries once in gentle
+    mode (`-c 2 -rl 5 -mhe 120 -timeout 15 -retries 2`)."""
     ip = web_target["ip"]
     port = web_target["port"]
     url = web_target["url"]
+    scheme = (web_target.get("scheme") or ("https" if str(url).startswith("https://") else "http")).lower()
     ip_sanitized = ip.replace(":", "_").replace(".", "-")
     out_file = output_dir_path / f"{sanitized_scan_title_as_prefix}_phase6_nuclei_HOST_{ip_sanitized}_Port{port}.jsonl"
 
@@ -1161,33 +1184,61 @@ def run_nuclei(
         out_file.unlink()
 
     exe = bin_path or find_phase6_binary("nuclei") or "nuclei"
-    cmd = [
-        exe,
-        "-u", url,
-        "-etags", "dos,fuzz,intrusive,brute-force",
-        "-rl", str(max(1, int(rate_limit))),
-        "-timeout", str(max(1, int(timeout))),
-        "-retries", "1",
-        "-jsonl",
-        "-o", str(out_file),
-        "-silent",
-        "-no-color",
-        "-no-interactsh",
-    ]
+    sudo_templates_dir = None
     # Under sudo, root often has no /root/nuclei-templates while SUDO_USER already ran `nuclei -ut`.
     if is_root() and not (Path.home() / "nuclei-templates").is_dir():
         sudo_home = _sudo_user_home()
         if sudo_home and (sudo_home / "nuclei-templates").is_dir():
-            cmd.extend(["-t", str(sudo_home / "nuclei-templates")])
-    if tags and str(tags).lower() != "all":
-        cmd.extend(["-tags", str(tags)])
-    if severity and str(severity).lower() != "all":
-        cmd.extend(["-severity", str(severity)])
+            sudo_templates_dir = str(sudo_home / "nuclei-templates")
 
+    def _build_cmd(rl_val, conc_val, mhe_val, to_val, retries_val):
+        c = [
+            exe,
+            "-u", url,
+            "-etags", "dos,fuzz,intrusive,brute-force",
+            "-rl", str(max(1, int(rl_val))),
+            "-c", str(max(1, int(conc_val))),
+            "-mhe", str(max(10, int(mhe_val))),
+            "-timeout", str(max(1, int(to_val))),
+            "-retries", str(max(0, int(retries_val))),
+            "-jsonl",
+            "-o", str(out_file),
+            "-silent",
+            "-no-color",
+            "-no-interactsh",
+        ]
+        if sudo_templates_dir:
+            c.extend(["-t", sudo_templates_dir])
+        if tags and str(tags).lower() != "all":
+            c.extend(["-tags", str(tags)])
+        if severity and str(severity).lower() != "all":
+            c.extend(["-severity", str(severity)])
+        return c
+
+    nu_env = _nuclei_legacy_tls_env()
     try:
-        run_command(cmd, cwd=str(output_dir_path), check=False, description=f"Phase 6c (Nuclei): {url}", capture_output=True)
+        t0 = time.monotonic()
+        cmd = _build_cmd(rate_limit, concurrency, max_host_error, timeout, 1)
+        run_command(cmd, cwd=str(output_dir_path), check=False, description=f"Phase 6c (Nuclei): {url}", capture_output=True, env=nu_env)
+        elapsed_p1 = time.monotonic() - t0
         if out_file.exists() and out_file.stat().st_size > 0:
             return url, "success", out_file.name
+
+        # Auto-rescue fragile embedded HTTP servers (Hikvision App-webs/, printers, IoT, older BMCs)
+        # that drop bursts and trip -mhe fast. Skip retry on long HTTPS SSLv3-only stalls (>=45s).
+        should_retry = (
+            gentle_retry
+            and (int(concurrency) > 2 or int(rate_limit) > 5)
+            and not (scheme == "https" and elapsed_p1 >= 45.0)
+        )
+        if should_retry:
+            if out_file.exists():
+                out_file.unlink(missing_ok=True)
+            gentle_cmd = _build_cmd(min(5, int(rate_limit)), min(2, int(concurrency)), max(120, int(max_host_error)), max(15, int(timeout)), 2)
+            run_command(gentle_cmd, cwd=str(output_dir_path), check=False, description=f"Phase 6c (Nuclei gentle retry): {url}", capture_output=True, env=nu_env)
+            if out_file.exists() and out_file.stat().st_size > 0:
+                return url, "success", out_file.name
+
         return url, "empty", "No JSONL findings written"
     except Exception as exc:
         return url, "failed", str(exc)
@@ -1354,7 +1405,8 @@ def enqueue_phase6_tmux(web_targets, main_output_dir_path, sanitized_scan_title,
         "nikto_workers": int(getattr(cli_args, "nikto_workers", 4)),
         "nuclei_tags": str(getattr(cli_args, "nuclei_tags", "tech,panel,misconfig,exposure,iot")),
         "nuclei_severity": str(getattr(cli_args, "nuclei_severity", "info,low,medium,high,critical")),
-        "nuclei_rate_limit": int(getattr(cli_args, "nuclei_rate_limit", 25)),
+        "nuclei_rate_limit": int(getattr(cli_args, "nuclei_rate_limit", 15)),
+        "nuclei_concurrency": int(getattr(cli_args, "nuclei_concurrency", 8)),
         "nuclei_workers": int(getattr(cli_args, "nuclei_workers", 4)),
         "fingerprintx_timeout": int(getattr(cli_args, "fingerprintx_timeout", 2000)),
         "tool_bins": tool_bins,
@@ -1537,7 +1589,8 @@ def run_phase6_queue_worker(tool_name, queue_dir):
                 wt, out_dir, scan_title,
                 tags=cfg.get("nuclei_tags", "tech,panel,misconfig,exposure,iot"),
                 severity=cfg.get("nuclei_severity", "info,low,medium,high,critical"),
-                rate_limit=int(cfg.get("nuclei_rate_limit", 25)),
+                rate_limit=int(cfg.get("nuclei_rate_limit", 15)),
+                concurrency=int(cfg.get("nuclei_concurrency", 8)),
                 force_overwrite=force_overwrite,
                 bin_path=resolved_bin,
             )
@@ -1905,11 +1958,12 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                 else:
                     nuclei_tags = getattr(cli_args, "nuclei_tags", "tech,panel,misconfig,exposure,iot")
                     nuclei_sev = getattr(cli_args, "nuclei_severity", "info,low,medium,high,critical")
-                    nuclei_rl = int(getattr(cli_args, "nuclei_rate_limit", 25))
+                    nuclei_rl = int(getattr(cli_args, "nuclei_rate_limit", 15))
+                    nuclei_conc = int(getattr(cli_args, "nuclei_concurrency", 8))
                     nuclei_workers = min(max(1, int(getattr(cli_args, "nuclei_workers", 4))), len(web_targets))
                     print_blue(
                         f"    Phase 6c (Nuclei): scanning {len(web_targets)} URL(s) "
-                        f"({nuclei_workers} threads, tags={nuclei_tags}, rl={nuclei_rl}/s)..."
+                        f"({nuclei_workers} threads, tags={nuclei_tags}, rl={nuclei_rl}/s, c={nuclei_conc})..."
                     )
                     with PhaseHeartbeat("Phase 6c Nuclei Web Scan", len(web_targets)) as hb, \
                          ThreadPoolExecutor(max_workers=nuclei_workers) as executor:
@@ -1920,6 +1974,7 @@ def run_phases_4_to_6(all_hosts_ports_dict, ips_for_p4, cli_args, main_output_di
                                 tags=nuclei_tags,
                                 severity=nuclei_sev,
                                 rate_limit=nuclei_rl,
+                                concurrency=nuclei_conc,
                                 force_overwrite=cli_args.force_overwrite,
                                 bin_path=nu_bin,
                             )
@@ -2392,8 +2447,10 @@ def main():
                         help="Nuclei -tags filter (default: tech,panel,misconfig,exposure,iot; dos/fuzz/intrusive/brute-force always excluded).")
     parser.add_argument("--nuclei-severity", default="info,low,medium,high,critical",
                         help="Nuclei -severity filter (includes 'info' so tech/panel version detections are captured).")
-    parser.add_argument("--nuclei-rate-limit", type=int, default=25,
-                        help="Max requests/sec per Nuclei worker (default 25; firewall-friendly).")
+    parser.add_argument("--nuclei-rate-limit", type=int, default=15,
+                        help="Max requests/sec per Nuclei worker (default 15; gentle auto-retry at 5 req/s on empty embedded targets).")
+    parser.add_argument("--nuclei-concurrency", type=int, default=8,
+                        help="Concurrent templates per Nuclei worker (default 8; gentle auto-retry at 2 on empty embedded targets).")
     parser.add_argument("--nuclei-workers", type=int, default=4,
                         help="Max concurrent Nuclei workers (default 4).")
     parser.add_argument("--fingerprintx", action=argparse.BooleanOptionalAction, default=True,
