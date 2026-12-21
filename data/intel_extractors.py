@@ -181,19 +181,47 @@ def is_ambiguous_os_cpes(cpe_list, os_accuracy=0):
     """
     Detect low-confidence Nmap `-O` OS fingerprint fan-out (e.g. an ambiguous IoT/router
     emitting 6 different Cisco IOS or Android OS guesses on legacy DBs).
+    Only counts OS CPEs (`cpe:2.3:o:*`) so paired hardware CPEs (`cpe:2.3:h:*`, like
+    `cpe:/h:cisco:catalyst_2960` + `cpe:/o:cisco:ios:15.2`) are not miscounted as fan-out.
     """
     if os_accuracy and int(os_accuracy) < 95:
         return True
+    os_only = [(raw, c) for raw, c in cpe_list if c.startswith("cpe:2.3:o:")]
     # More than 2 OS CPEs on a single asset is a classic multi-osmatch guess fan-out
-    if len(cpe_list) > 2:
+    if len(os_only) > 2:
         return True
     # Multiple distinct OS versions of the same OS product (e.g. android:10 + android:11)
-    if len(cpe_list) == 2:
-        prods = [c.split(":")[3:5] for _, c in cpe_list if len(c.split(":")) >= 6]
-        vers = [c.split(":")[5] for _, c in cpe_list if len(c.split(":")) >= 6]
+    if len(os_only) == 2:
+        prods = [c.split(":")[3:5] for _, c in os_only if len(c.split(":")) >= 6]
+        vers = [c.split(":")[5] for _, c in os_only if len(c.split(":")) >= 6]
         if len(prods) == 2 and prods[0] == prods[1] and vers[0] != vers[1]:
             return True
     return False
+
+
+# Generic Nmap `-O` TCP/IP OS guesses that produce false-positive CVEs/EOLs on confirmed
+# embedded/network/OT appliances (whereas vendor-specific OS CPEs like fortios, cisco:ios,
+# juniper:junos, paloaltonetworks:pan-os, mikrotik:routeros are genuine and MUST be kept!)
+GENERIC_OS_GUESS_PRODUCTS = {
+    ("linux", "linux_kernel"),
+    ("google", "android"),
+    ("apple", "iphone_os"),
+    ("lwip_project", "lwip"),
+    ("freebsd", "freebsd"),
+    ("openbsd", "openbsd"),
+    ("netbsd", "netbsd"),
+}
+
+
+def is_generic_os_guess_cpe(cpe23):
+    """Return True if `cpe23` is a generic OS/kernel TCP/IP stack guess (e.g. linux_kernel, android,
+    freebsd) rather than a vendor-specific appliance OS (e.g. fortios, cisco:ios, pan-os, junos)."""
+    if not cpe23 or not cpe23.startswith("cpe:2.3:o:"):
+        return False
+    parts = cpe23.split(":")
+    if len(parts) < 5:
+        return False
+    return (parts[3].lower(), parts[4].lower()) in GENERIC_OS_GUESS_PRODUCTS
 
 
 def slug_version_to_cpe23(slug, version):
@@ -380,8 +408,9 @@ def extract_http_nse_intel(script_id, output):
 
 
 def extract_smb_nse_intel(script_id, output):
-    """Extract [(slug, version, evidence_label), ...] from Nmap `smb-os-discovery` output."""
-    if not output or (script_id or "").lower() != "smb-os-discovery":
+    """Extract [(slug, version, evidence_label), ...] from Nmap `smb-os-discovery` and `rdp-ntlm-info` output."""
+    sid = (script_id or "").lower()
+    if not output or sid not in ("smb-os-discovery", "rdp-ntlm-info"):
         return []
     found = []
     seen = set()
@@ -398,7 +427,12 @@ def extract_smb_nse_intel(script_id, output):
         key = (slug, ver)
         if key not in seen:
             seen.add(key)
-            found.append((slug, ver, label))
+            lbl = label.replace("smb-os-discovery", sid)
+            found.append((slug, ver, lbl))
+    # Unambiguous Server-only NTLM build numbers (e.g., 10.0.20348 = Windows Server 2022)
+    if sid == "rdp-ntlm-info" and not any(s in ("windows-server", "windows") for s, _, _ in found):
+        if re.search(r"Product_Version:\s*10\.0\.20348\b", output, re.I):
+            found.append(("windows-server", "2022", "Windows Server 2022 (rdp-ntlm-info build 20348)"))
     return found
 
 

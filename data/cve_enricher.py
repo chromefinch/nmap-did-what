@@ -49,6 +49,7 @@ from intel_extractors import (  # noqa: E402
     is_bogus_cpe,
     is_bogus_service_cpe,
     is_broad_cpe,
+    is_generic_os_guess_cpe,
     normalize_cpe23_for_nvd,
     parse_distro_package_banner,
     slug_version_to_cpe23,
@@ -912,16 +913,20 @@ def collect_asset_cpes(
         ).fetchall()
         for ip, ip_int, subnet, hostname, host_id, os_name, os_cpe_csv, os_acc, dev_role, id_conf in os_rows:
             parsed_cpes = parse_cpe_list(os_cpe_csv)
-            if not include_os_guesses and dev_role in APPLIANCE_DEVICE_ROLES and str(id_conf).startswith("High"):
-                skipped["ambiguous_os"] += len(parsed_cpes)
-                continue
+            is_confirmed_appliance = (
+                dev_role in APPLIANCE_DEVICE_ROLES
+                and (str(id_conf).startswith("High") or str(id_conf).startswith("Medium"))
+            )
             if not include_os_guesses and is_ambiguous_os_cpes(parsed_cpes, os_accuracy=os_acc):
                 skipped["ambiguous_os"] += len(parsed_cpes)
                 continue
             for cpe22, cpe23 in parsed_cpes:
+                if not include_os_guesses and is_confirmed_appliance and is_generic_os_guess_cpe(cpe23):
+                    skipped["ambiguous_os"] += 1
+                    continue
                 _consider(ip, ip_int, subnet, hostname, host_id, 0, f"OS: {os_name}", cpe22, cpe23, "os-cpe")
 
-    # 3. Nmap HTTP & SMB NSE scripts (much higher precision than OS TCP/IP guesses!)
+    # 3. Nmap HTTP, SMB & RDP NSE scripts (much higher precision than OS TCP/IP guesses!)
     nse_rows = cursor.execute(
         """
         SELECT a.ip, a.ip_int, a.subnet, a.hostname, a.latest_host_id,
@@ -932,7 +937,7 @@ def collect_asset_cpes(
         WHERE p.state = 'open'
           AND sr.script_id IN (
             'http-server-header', 'http-headers', 'http-generator',
-            'http-title', 'http-enum', 'smb-os-discovery'
+            'http-title', 'http-enum', 'smb-os-discovery', 'rdp-ntlm-info'
           )
         """
     ).fetchall()
@@ -1196,23 +1201,27 @@ def build_host_platform_context(conn):
     def _get(ip):
         return ctx_by_ip.setdefault(ip, {"libc": "", "os_family": "", "distro": "", "device_role": "", "id_conf": ""})
 
-    for ip, os_name, dev_role, id_conf in cur.execute(
-        "SELECT ip, COALESCE(os, ''), COALESCE(device_role, ''), COALESCE(identity_confidence, '') FROM assets"
+    for ip, os_name, dev_role, det_apps, id_conf in cur.execute(
+        "SELECT ip, COALESCE(os, ''), COALESCE(device_role, ''), COALESCE(detected_apps, ''), COALESCE(identity_confidence, '') FROM assets"
     ).fetchall():
         c = _get(ip)
         c["device_role"] = dev_role
         c["id_conf"] = id_conf
         low = os_name.lower()
-        if "windows" in low:
+        apps_low = det_apps.lower()
+        role_low = dev_role.lower()
+        if "windows" in low or "windows" in apps_low or role_low in (
+            "windows / ad server", "windows workstation", "windows server / workstation", "identity / active directory dc"
+        ):
             c["os_family"] = "windows"
             c["libc"] = c["libc"] or "windows"
-        elif "freebsd" in low or "opnsense" in low or "pfsense" in low:
+        elif "freebsd" in low or "opnsense" in low or "pfsense" in low or "opnsense" in apps_low or "pfsense" in apps_low:
             c["os_family"] = "freebsd"
             c["libc"] = c["libc"] or "bsd"
         elif "mac os" in low or "darwin" in low or "apple" in low:
             c["os_family"] = "macos"
             c["libc"] = c["libc"] or "darwin"
-        elif "alpine" in low or "openwrt" in low:
+        elif "alpine" in low or "openwrt" in low or "openwrt" in apps_low:
             c["os_family"] = "linux"
             c["libc"] = "musl"
         elif any(k in low for k in ("ubuntu", "debian", "red hat", "centos", "rocky", "almalinux", "fedora")):
@@ -1220,6 +1229,35 @@ def build_host_platform_context(conn):
             c["libc"] = "glibc"
         elif "linux" in low:
             c["os_family"] = c["os_family"] or "linux"
+
+    # Explicit Phase 5 NSE OS discovery (smb-os-discovery, rdp-ntlm-info, snmp-sysdescr)
+    try:
+        for ip, sid, sout in cur.execute(
+            """
+            SELECT a.ip, sr.script_id, COALESCE(sr.output, '')
+            FROM script_results sr
+            JOIN ports p ON sr.port_id = p.id
+            JOIN assets a ON p.host_id = a.latest_host_id
+            WHERE p.state = 'open'
+              AND sr.script_id IN ('smb-os-discovery', 'rdp-ntlm-info', 'snmp-sysdescr', 'snmp-info')
+            """
+        ).fetchall():
+            c = _get(ip)
+            low_s = sout.lower()
+            if "windows" in low_s:
+                c["os_family"] = "windows"
+                c["libc"] = "windows"
+            elif "freebsd" in low_s:
+                c["os_family"] = "freebsd"
+                c["libc"] = "bsd"
+            elif "alpine" in low_s or "openwrt" in low_s:
+                c["os_family"] = "linux"
+                c["libc"] = "musl"
+            elif any(k in low_s for k in ("ubuntu", "debian", "red hat", "centos", "rocky", "almalinux", "fedora")):
+                c["os_family"] = "linux"
+                c["libc"] = "glibc"
+    except sqlite3.OperationalError:
+        pass
 
     # Explicit distro banners on open ports (e.g. SSH "OpenSSH 10.2p1 Ubuntu 2ubuntu3.8") are ground truth for libc!
     for ip, svc_info in cur.execute(

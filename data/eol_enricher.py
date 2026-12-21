@@ -31,6 +31,7 @@ from cve_enricher import parse_cpe_list  # noqa: E402
 from intel_extractors import (  # noqa: E402
     APPLIANCE_DEVICE_ROLES,
     _is_bogus_slug_version,
+    extract_fingerprintx_intel,
     extract_http_nse_intel,
     extract_nuclei_version_intel,
     extract_smb_nse_intel,
@@ -38,6 +39,7 @@ from intel_extractors import (  # noqa: E402
     is_ambiguous_os_cpes,
     is_bogus_cpe,
     is_bogus_service_cpe,
+    is_generic_os_guess_cpe,
     parse_distro_package_banner,
 )
 
@@ -540,6 +542,7 @@ def collect_asset_software(conn):
         "nuclei": 6,
         "smb-nse": 5,
         "http-nse": 5,
+        "fingerprintx": 5,
         "distro-banner": 5,
         "cpe": 4,
         "whatweb": 3,
@@ -549,8 +552,9 @@ def collect_asset_software(conn):
     }
     SOURCE_CONFIDENCE = {
         "nuclei": ("HIGH", "Nuclei version detection"),
-        "smb-nse": ("HIGH", "SMB OS/service discovery"),
+        "smb-nse": ("HIGH", "SMB/RDP OS/service discovery"),
         "http-nse": ("HIGH", "HTTP server/header NSE"),
+        "fingerprintx": ("HIGH", "fingerprintx protocol/header detection"),
         "distro-banner": ("HIGH", "Explicit distro package banner"),
         "cpe": ("HIGH", "Nmap service banner CPE"),
         "whatweb": ("HIGH", "WhatWeb technology fingerprint"),
@@ -608,7 +612,9 @@ def collect_asset_software(conn):
             _register(ip, ip_int, subnet, hostname, host_id, port, src, slug, ver, svc_info)
 
     # 2. Asset OS: high-confidence OS CPEs + OS banner fallback (port=0)
-    #    Skip Nmap -O guessed Linux/Cisco/Android kernels on appliances already confirmed by Nuclei/fingerprintx!
+    #    On confirmed appliances (High or Medium confidence), suppress generic Nmap -O kernel guesses
+    #    (linux_kernel, android, freebsd, openbsd) while keeping genuine vendor OS CPEs (fortios, cisco:ios, junos, etc.)!
+    GENERIC_APPLIANCE_BANNER_SLUGS = {"linux", "android", "freebsd", "openbsd"}
     os_rows = cursor.execute(
         """
         SELECT ip, ip_int, subnet, hostname, latest_host_id,
@@ -618,20 +624,26 @@ def collect_asset_software(conn):
         """
     ).fetchall()
     for ip, ip_int, subnet, hostname, host_id, os_name, os_cpe_csv, os_acc, dev_role, id_conf in os_rows:
-        if dev_role in APPLIANCE_DEVICE_ROLES and str(id_conf).startswith("High"):
-            continue
+        is_confirmed_appliance = (
+            dev_role in APPLIANCE_DEVICE_ROLES
+            and (str(id_conf).startswith("High") or str(id_conf).startswith("Medium"))
+        )
         svc_label = f"OS: {os_name}" if os_name else "OS"
         parsed_os = parse_cpe_list(os_cpe_csv)
         if not is_ambiguous_os_cpes(parsed_os, os_accuracy=os_acc):
             for _, cpe23 in parsed_os:
+                if is_confirmed_appliance and is_generic_os_guess_cpe(cpe23):
+                    continue
                 cand = cpe23_to_eol_candidate(cpe23)
                 if cand:
                     _register(ip, ip_int, subnet, hostname, host_id, 0, "os-cpe", cand[0], cand[1], svc_label)
         if not os_acc or int(os_acc) >= 95:
             for slug, ver in extract_banner_eol_candidates(os_name):
+                if is_confirmed_appliance and slug in GENERIC_APPLIANCE_BANNER_SLUGS:
+                    continue
                 _register(ip, ip_int, subnet, hostname, host_id, 0, "os-banner", slug, ver, svc_label)
 
-    # 3. Nmap HTTP & SMB NSE scripts (high-precision headers, generators, smb-os-discovery)
+    # 3. Nmap HTTP, SMB & RDP NSE scripts (high-precision headers, generators, smb-os-discovery, rdp-ntlm-info)
     nse_rows = cursor.execute(
         """
         SELECT a.ip, a.ip_int, a.subnet, a.hostname, a.latest_host_id,
@@ -642,7 +654,7 @@ def collect_asset_software(conn):
         WHERE p.state = 'open'
           AND sr.script_id IN (
             'http-server-header', 'http-headers', 'http-generator',
-            'http-title', 'http-enum', 'smb-os-discovery'
+            'http-title', 'http-enum', 'smb-os-discovery', 'rdp-ntlm-info'
           )
         """
     ).fetchall()
@@ -704,6 +716,32 @@ def collect_asset_software(conn):
         subnet = subnet or ip_to_subnet24(ip)
         for slug, ver, label in extract_nuclei_version_intel(tid, tname, ext, desc):
             _register(ip, ip_int, subnet, hostname, host_id, port, "nuclei", slug, ver, label)
+
+    # 6. Praetorian `fingerprintx` versioned CPEs & HTTP/banner headers
+    try:
+        fpx_rows = cursor.execute(
+            """
+            SELECT f.ip, COALESCE(a.ip_int, f.ip_int, 0), COALESCE(a.subnet, f.subnet, ''),
+                   COALESCE(a.hostname, ''), a.latest_host_id, CAST(COALESCE(f.port, 0) AS INTEGER),
+                   COALESCE(f.protocol, ''), COALESCE(f.version, ''),
+                   COALESCE(f.banner, ''), COALESCE(f.metadata_json, '')
+            FROM fingerprintx_results f
+            LEFT JOIN assets a ON f.ip = a.ip
+            WHERE f.ip IS NOT NULL AND f.ip != ''
+            """
+        ).fetchall()
+    except sqlite3.OperationalError:
+        fpx_rows = []
+    for ip, ip_int, subnet, hostname, host_id, port, proto, ver, banner, meta_json in fpx_rows:
+        ip_int = ip_int or ip_to_int(ip)
+        subnet = subnet or ip_to_subnet24(ip)
+        direct_cpes, slug_items = extract_fingerprintx_intel(proto, ver, banner, meta_json)
+        for cpe23, label in direct_cpes:
+            cand = cpe23_to_eol_candidate(cpe23)
+            if cand:
+                _register(ip, ip_int, subnet, hostname, host_id, port, "fingerprintx", cand[0], cand[1], label)
+        for slug, sver, label in slug_items:
+            _register(ip, ip_int, subnet, hostname, host_id, port, "fingerprintx", slug, sver, label)
 
     results = []
     for item in best.values():

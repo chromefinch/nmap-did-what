@@ -363,15 +363,24 @@ CPE_VENDOR_ALIASES = {
 }
 
 
+_COMPILED_VENDOR_ROLES = [
+    (prio, role, cat, default_label, re.compile(
+        r"\b(?:" + "|".join(re.escape(kw.strip()) for kw in keywords) + r")\b",
+        re.I,
+    ))
+    for prio, role, cat, default_label, keywords in ENTERPRISE_VENDOR_ROLES
+]
+
+
 def _match_enterprise_vendor(text):
-    """Match a vendor/OEM string (MAC OUI, hardware CPE, TLS cert, SNMP sysDescr) against ENTERPRISE_VENDOR_ROLES."""
-    low = (text or "").lower()
-    if not low:
+    """Match a vendor/OEM string (MAC OUI, hardware CPE, TLS cert, SNMP sysDescr) against ENTERPRISE_VENDOR_ROLES
+    using word boundaries so substrings like 'engineering' never match 'ring'."""
+    s = (text or "").strip()
+    if not s:
         return None
-    for prio, role, cat, default_label, keywords in ENTERPRISE_VENDOR_ROLES:
-        for kw in keywords:
-            if kw in low:
-                return prio, role, cat, default_label
+    for prio, role, cat, default_label, rx in _COMPILED_VENDOR_ROLES:
+        if rx.search(s):
+            return prio, role, cat, default_label
     return None
 
 
@@ -431,7 +440,7 @@ def _detect_behavioral_archetype(open_ports, svc_all=""):
     if 8006 in open_ports and "nginx" not in svc_all:
         return "Hypervisor / Virtualization", "Proxmox VE", "Virtualization", "archetype:proxmox"
     if 25 in open_ports and (open_ports & {143, 465, 587, 993, 995}):
-        return "Mail Server", "SMTP / IMAP Mail Server", "Email / Messaging", "archetype:mail"
+        return "Mail / Collaboration Server", "SMTP / IMAP Mail Server", "Email / Messaging", "archetype:mail"
     if (open_ports & {179, 830, 1812, 1813}) or (161 in open_ports and (open_ports & {22, 23}) and not (open_ports & {445, 3389})):
         return "Firewall / Router / Proxy", "Network Switch / Router", "Networking / Routing", "archetype:net-infra"
     db_ports = {1433: "Microsoft SQL Server", 1521: "Oracle Database", 3306: "MySQL / MariaDB",

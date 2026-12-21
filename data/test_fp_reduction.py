@@ -240,6 +240,93 @@ class TestFalsePositiveReduction(unittest.TestCase):
         self.assertEqual(di.classify_host({"ip": "192.168.32.144", "hostname": "", "os": "", "vendor": ""}, [], [{"port": 62078, "service_info": "tcpwrapped", "http_title": ""}], [])[0], "Apple Device / Workstation")
         self.assertEqual(di.classify_host({"ip": "10.2.12.1", "hostname": "", "os": "", "vendor": ""}, [], [{"port": 2189, "service_info": "tcpwrapped", "http_title": ""}], [])[0], "Firewall / Router / Proxy")
 
+    def test_enterprise_id_and_vuln_eol_sanity_cross_check(self):
+        """Verify new enterprise asset ID layers work cleanly with CVE & EOL analysis (no false drops or leaks)."""
+        import device_identifier as di
+
+        # 1. Word-boundary vendor matching: "Engineering Dept" TLS cert must NOT match "ring" -> IoT!
+        role_eng, _, _, src_eng = di.classify_host(
+            {"ip": "10.20.1.5", "hostname": "", "os": "", "vendor": ""},
+            [],
+            [{"port": 443, "service_info": "https", "http_title": "", "ssl_common_name": "portal.corp", "ssl_issuer": "O=Engineering Dept CA, CN=Internal"}],
+            [],
+        )
+        self.assertEqual(role_eng, "Web / Application Server")
+        self.assertNotEqual(role_eng, "IoT / Smart Home")
+        self.assertNotIn("tls-cert", src_eng)
+
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "cross.db"
+            conn = sqlite3.connect(str(db))
+            imp.init_database(str(db), conn=conn)
+
+            # Host 1: FortiGate confirmed High (Nuclei) with genuine FortiOS OS CPE -> MUST KEEP fortios in CVE & EOL!
+            conn.execute("INSERT INTO hosts (id, ip, hostname, os, os_cpe, os_accuracy) VALUES (1, '10.20.0.1', 'fw01', 'FortiOS 7.2.4', 'cpe:/o:fortinet:fortios:7.2.4', 100)")
+            conn.execute(
+                """INSERT INTO assets (ip, ip_int, subnet, hostname, os, os_cpe, os_accuracy, latest_host_id, device_role, identity_confidence)
+                   VALUES ('10.20.0.1', 169082881, '10.20.0.0/24', 'fw01', 'FortiOS 7.2.4', 'cpe:/o:fortinet:fortios:7.2.4', 100, 1, 'Firewall / Router / Proxy', 'High (Nuclei)')"""
+            )
+
+            # Host 2: Siemens PLC confirmed Medium (Port Archetype) with bogus Nmap -O linux_kernel guess -> MUST SUPPRESS linux_kernel!
+            conn.execute("INSERT INTO hosts (id, ip, hostname, os, os_cpe, os_accuracy) VALUES (2, '10.20.0.2', 'plc01', 'Linux 3.10', 'cpe:/o:linux:linux_kernel:3.10', 96)")
+            conn.execute(
+                """INSERT INTO assets (ip, ip_int, subnet, hostname, os, os_cpe, os_accuracy, latest_host_id, device_role, identity_confidence)
+                   VALUES ('10.20.0.2', 169082882, '10.20.0.0/24', 'plc01', 'Linux 3.10', 'cpe:/o:linux:linux_kernel:3.10', 96, 2, 'OT / ICS / PLC', 'Medium (Port Archetype)')"""
+            )
+
+            # Host 3: Cisco switch with paired hw + os CPE -> MUST NOT be flagged ambiguous, MUST KEEP cisco:ios:15.2!
+            conn.execute("INSERT INTO hosts (id, ip, hostname, os, os_cpe, os_accuracy) VALUES (3, '10.20.0.3', 'sw01', 'Cisco IOS 15.2', 'cpe:/h:cisco:catalyst_2960, cpe:/o:cisco:ios:15.2', 100)")
+            conn.execute(
+                """INSERT INTO assets (ip, ip_int, subnet, hostname, os, os_cpe, os_accuracy, latest_host_id, device_role, identity_confidence)
+                   VALUES ('10.20.0.3', 169082883, '10.20.0.0/24', 'sw01', 'Cisco IOS 15.2', 'cpe:/h:cisco:catalyst_2960, cpe:/o:cisco:ios:15.2', 100, 3, 'Firewall / Router / Proxy', 'Medium (Banner/Title)')"""
+            )
+
+            # Host 4: Windows Server 2012 R2 discovered ONLY via rdp-ntlm-info (SMB blocked, assets.os='Unknown')
+            conn.execute("INSERT INTO hosts (id, ip, hostname, os, os_cpe, os_accuracy) VALUES (4, '10.20.0.4', 'rdp01', 'Unknown', '', 0)")
+            conn.execute(
+                """INSERT INTO assets (ip, ip_int, subnet, hostname, os, os_cpe, os_accuracy, latest_host_id, device_role, detected_apps, identity_confidence)
+                   VALUES ('10.20.0.4', 169082884, '10.20.0.0/24', 'rdp01', 'Unknown', '', 0, 4, 'Windows / AD Server', 'Windows Server 2012 R2', 'Medium (Banner/Title)')"""
+            )
+            conn.execute("INSERT INTO ports (id, host_id, port, protocol, state, service_info) VALUES (40, 4, 3389, 'tcp', 'open', 'ms-wbt-server')")
+            conn.execute("INSERT INTO script_results (port_id, script_id, output) VALUES (40, 'rdp-ntlm-info', 'OS: Windows Server 2012 R2 Standard\nProduct_Version: 6.3.9600')")
+
+            # Host 5: Headless nginx/1.18.0 detected by fingerprintx -> MUST feed EOL enrichment too!
+            conn.execute("INSERT INTO hosts (id, ip, hostname) VALUES (5, '10.20.0.5', 'web01')")
+            conn.execute("INSERT INTO assets (ip, ip_int, subnet, hostname, latest_host_id) VALUES ('10.20.0.5', 169082885, '10.20.0.0/24', 'web01', 5)")
+            conn.execute(
+                """INSERT INTO fingerprintx_results (ip, ip_int, subnet, port, transport, protocol, version, metadata_json)
+                   VALUES ('10.20.0.5', 169082885, '10.20.0.0/24', 8080, 'tcp', 'http', '', '{"responseHeaders":{"Server":["nginx/1.18.0"]}}')"""
+            )
+            conn.commit()
+
+            # Check CVE CPE collection
+            cpe_rows, _ = ce.collect_asset_cpes(conn, services_only=False)
+            cpes_by_ip = {}
+            for r in cpe_rows:
+                cpes_by_ip.setdefault(r[0], set()).add(r[8])
+
+            self.assertIn("cpe:2.3:o:fortinet:fortios:7.2.4:*:*:*:*:*:*:*", cpes_by_ip.get("10.20.0.1", set()))
+            self.assertNotIn("cpe:2.3:o:linux:linux_kernel:3.10:*:*:*:*:*:*:*", cpes_by_ip.get("10.20.0.2", set()))
+            self.assertIn("cpe:2.3:o:cisco:ios:15.2:*:*:*:*:*:*:*", cpes_by_ip.get("10.20.0.3", set()))
+            self.assertIn("cpe:2.3:o:microsoft:windows_server_2012:r2:*:*:*:*:*:*:*", cpes_by_ip.get("10.20.0.4", set()))
+
+            # Check host platform context uses new Windows role/NSE ground truth (even when assets.os == 'Unknown')
+            ctx = ce.build_host_platform_context(conn)
+            self.assertEqual(ctx["10.20.0.4"]["os_family"], "windows")
+            self.assertEqual(ctx["10.20.0.4"]["libc"], "windows")
+
+            # Check EOL collection
+            eol_items = ee.collect_asset_software(conn)
+            eol_by_key = {(x["ip"], x["product"]): x for x in eol_items}
+            self.assertIn(("10.20.0.1", "fortios"), eol_by_key)
+            self.assertNotIn(("10.20.0.2", "linux"), eol_by_key)
+            self.assertIn(("10.20.0.4", "windows-server"), eol_by_key)
+            self.assertEqual(eol_by_key[("10.20.0.4", "windows-server")]["detected_version"], "2012-r2")
+            self.assertIn(("10.20.0.5", "nginx"), eol_by_key)
+            self.assertEqual(eol_by_key[("10.20.0.5", "nginx")]["detected_version"], "1.18.0")
+            self.assertEqual(eol_by_key[("10.20.0.5", "nginx")]["confidence"], "HIGH")
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()
