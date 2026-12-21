@@ -31,7 +31,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from UnifiedSecurityImporter import init_database, ip_to_int, ip_to_subnet24  # noqa: E402
+from UnifiedSecurityImporter import init_database, ip_to_int, ip_to_subnet24, rebuild_fts_index  # noqa: E402
 from exploitdb_enricher import enrich_exploitdb  # noqa: E402
 from intel_extractors import (  # noqa: E402
     APPLIANCE_DEVICE_ROLES,
@@ -1677,12 +1677,7 @@ def enrich_database(
                 f"dropped {filtered_platform} OS/libc-inapplicable CVE(s), downgraded {downgraded_local} local/physical vector finding(s)."
             )
 
-        for host_id, cve_ids in fts_by_host.items():
-            cursor.execute(
-                "INSERT INTO v_search (host_id, content) VALUES (?, ?)",
-                (host_id, " ".join(sorted(cve_ids))),
-            )
-
+        rebuild_fts_index(conn)
         conn.commit()
 
         # 7. Enrich with FIRST.org EPSS exploitation probability scores

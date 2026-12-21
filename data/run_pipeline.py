@@ -8,6 +8,7 @@ Runs the full data pipeline in order:
   3. cve_enricher.py             (NIST NVD CVEs, OSV.dev/GHSA, CISA KEV & FIRST.org EPSS)
   4. exploitdb_enricher.py       (cross-reference CVEs against local Kali Exploit-DB / searchsploit CSV)
   5. eol_enricher.py             (endoflife.date OS & software lifecycle tracking)
+  6. materialize_views.py        (pre-compute indexed exposed_mgmt, quick_wins & deduplicated FTS5 v_search)
 
 Zero third-party dependencies (Python 3 stdlib only).
 
@@ -112,6 +113,11 @@ def build_pipeline_steps(args, script_dir=SCRIPT_DIR):
             cmd.append("--offline")
         steps.append(("Enrich software & OS End-of-Life (endoflife.date)", cmd))
 
+    # Step 6: Materialize indexed exposed_mgmt, quick_wins & deduplicated FTS5 v_search for sub-second Grafana loads
+    if not args.skip_materialize:
+        cmd = [py, str(script_dir / "materialize_views.py"), "--db", str(db_path)]
+        steps.append(("Materialize indexed Grafana views (exposed_mgmt, quick_wins, FTS5)", cmd))
+
     return steps
 
 
@@ -195,6 +201,7 @@ def parse_args(argv=None):
     p.add_argument("--skip-cve", action="store_true", help="Skip Step 3 (cve_enricher.py).")
     p.add_argument("--skip-exploitdb", action="store_true", help="Skip Step 4 (exploitdb_enricher.py).")
     p.add_argument("--skip-eol", action="store_true", help="Skip Step 5 (eol_enricher.py).")
+    p.add_argument("--skip-materialize", action="store_true", help="Skip Step 6 (materialize_views.py).")
     p.add_argument("--continue-on-error", action="store_true",
                    help="Continue remaining enrichment steps even if one step exits non-zero.")
     return p.parse_args(argv)

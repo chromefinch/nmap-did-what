@@ -202,7 +202,7 @@ def recompute_all_subnets(conn, subnet_entries=None):
         return 0
     cursor = conn.cursor()
     updated = 0
-    for table in ("assets", "hosts", "whatweb_results", "whatweb_technologies", "nuclei_results", "fingerprintx_results", "asset_apps", "nikto_results", "asset_cves", "asset_eol"):
+    for table in ("assets", "hosts", "whatweb_results", "whatweb_technologies", "nuclei_results", "fingerprintx_results", "asset_apps", "nikto_results", "asset_cves", "asset_eol", "exposed_mgmt", "quick_wins"):
         try:
             ips = [r[0] for r in cursor.execute(f"SELECT DISTINCT ip FROM {table} WHERE ip IS NOT NULL AND ip != ''").fetchall()]
         except sqlite3.OperationalError:
@@ -795,6 +795,40 @@ def init_database(db_path="nmap_results.db", conn=None):
             enriched_ts INTEGER DEFAULT 0,
             UNIQUE(ip, port, product, detected_version)
         );
+
+        CREATE TABLE IF NOT EXISTS exposed_mgmt (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL,
+            cat_rank INTEGER DEFAULT 8,
+            ip TEXT NOT NULL,
+            ip_int INTEGER DEFAULT 0,
+            subnet TEXT DEFAULT '',
+            hostname TEXT DEFAULT '',
+            vendor TEXT DEFAULT '',
+            device_role TEXT DEFAULT '',
+            port INTEGER DEFAULT 0,
+            protocol TEXT DEFAULT 'tcp',
+            service_info TEXT DEFAULT '',
+            title_or_evidence TEXT DEFAULT '',
+            remediation TEXT DEFAULT '',
+            last_seen INTEGER DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS quick_wins (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sev_rank INTEGER DEFAULT 4,
+            severity TEXT NOT NULL,
+            category TEXT NOT NULL,
+            ip TEXT NOT NULL,
+            ip_int INTEGER DEFAULT 0,
+            subnet TEXT DEFAULT '',
+            hostname TEXT DEFAULT '',
+            device_role TEXT DEFAULT '',
+            port INTEGER DEFAULT 0,
+            finding TEXT DEFAULT '',
+            remediation TEXT DEFAULT '',
+            seen_ts INTEGER DEFAULT 0
+        );
         """
     )
 
@@ -851,30 +885,39 @@ def init_database(db_path="nmap_results.db", conn=None):
     _ensure_column(cursor, "nikto_results", "import_ts", "INTEGER")
     _ensure_column(cursor, "gowitness_results", "import_ts", "INTEGER")
 
-    # Deduplicate legacy rows safely before creating UNIQUE indexes (prevents IntegrityError on old DBs)
-    cursor.execute(
-        "DELETE FROM script_results WHERE id NOT IN (SELECT MAX(id) FROM script_results GROUP BY port_id, script_id)"
-    )
-    cursor.execute(
-        "DELETE FROM nuclei_results WHERE id NOT IN (SELECT MAX(id) FROM nuclei_results GROUP BY target, template_id, matched_at, COALESCE(matcher_name, ''))"
-    )
-    # Upgrade legacy 3-column idx_nuclei_dedup to 4-column (includes matcher_name so multi-tech/header hits aren't dropped)
+    # Deduplicate legacy rows ONLY when the corresponding UNIQUE index is missing or needs upgrading
+    # (skips expensive full-table scans on already-migrated 5,000+ asset databases!)
+    existing_indexes = {
+        r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type = 'index'").fetchall()
+    }
+    if "idx_scripts_unique" not in existing_indexes:
+        cursor.execute(
+            "DELETE FROM script_results WHERE id NOT IN (SELECT MAX(id) FROM script_results GROUP BY port_id, script_id)"
+        )
+
     nuc_idx_cols = [r[2] for r in cursor.execute("PRAGMA index_info(idx_nuclei_dedup)").fetchall()]
+    need_nuclei_dedup = ("idx_nuclei_dedup" not in existing_indexes) or (nuc_idx_cols and "matcher_name" not in nuc_idx_cols)
     if nuc_idx_cols and "matcher_name" not in nuc_idx_cols:
         cursor.execute("DROP INDEX IF EXISTS idx_nuclei_dedup")
+    if need_nuclei_dedup:
+        cursor.execute(
+            "DELETE FROM nuclei_results WHERE id NOT IN (SELECT MAX(id) FROM nuclei_results GROUP BY target, template_id, matched_at, COALESCE(matcher_name, ''))"
+        )
     # Backfill ip_int & subnet on legacy nuclei_results rows
     for nid, nip in cursor.execute("SELECT id, ip FROM nuclei_results WHERE ip IS NOT NULL AND ip != '' AND (subnet IS NULL OR subnet = '')").fetchall():
         cursor.execute(
             "UPDATE nuclei_results SET ip_int = ?, subnet = ? WHERE id = ?",
             (ip_to_int(nip), ip_to_subnet24(nip), nid),
         )
-    cursor.execute(
-        "DELETE FROM nikto_results WHERE id NOT IN (SELECT MAX(id) FROM nikto_results GROUP BY ip, port, COALESCE(uri, ''), vulnerability)"
-    )
-    # Upgrade legacy 3-column idx_nikto_dedup to 4-column (includes uri) if present
-    idx_cols = [r[2] for r in cursor.execute("PRAGMA index_info(idx_nikto_dedup)").fetchall()]
-    if idx_cols and "uri" not in idx_cols:
+
+    nk_idx_cols = [r[2] for r in cursor.execute("PRAGMA index_info(idx_nikto_dedup)").fetchall()]
+    need_nikto_dedup = ("idx_nikto_dedup" not in existing_indexes) or (nk_idx_cols and "uri" not in nk_idx_cols)
+    if nk_idx_cols and "uri" not in nk_idx_cols:
         cursor.execute("DROP INDEX IF EXISTS idx_nikto_dedup")
+    if need_nikto_dedup:
+        cursor.execute(
+            "DELETE FROM nikto_results WHERE id NOT IN (SELECT MAX(id) FROM nikto_results GROUP BY ip, port, COALESCE(uri, ''), vulnerability)"
+        )
 
     # Backfill `subnet` on legacy hosts and populate `assets` if migrating an existing pre-assets DB
     missing_subnet_rows = cursor.execute(
@@ -920,16 +963,20 @@ def init_database(db_path="nmap_results.db", conn=None):
         CREATE INDEX IF NOT EXISTS idx_assets_role ON assets(device_role);
         CREATE INDEX IF NOT EXISTS idx_assets_last_seen ON assets(last_seen);
         CREATE INDEX IF NOT EXISTS idx_assets_ip_int ON assets(ip_int);
+        CREATE INDEX IF NOT EXISTS idx_assets_latest_host_id ON assets(latest_host_id);
         CREATE INDEX IF NOT EXISTS idx_ports_host_id ON ports(host_id);
+        CREATE INDEX IF NOT EXISTS idx_ports_host_state ON ports(host_id, state);
         CREATE INDEX IF NOT EXISTS idx_ports_state ON ports(state);
         CREATE INDEX IF NOT EXISTS idx_ports_port ON ports(port);
         CREATE INDEX IF NOT EXISTS idx_scripts_port_id ON script_results(port_id);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_scripts_unique ON script_results(port_id, script_id);
         CREATE INDEX IF NOT EXISTS idx_nuclei_ip ON nuclei_results(ip);
+        CREATE INDEX IF NOT EXISTS idx_nuclei_ip_port ON nuclei_results(ip, port);
         CREATE INDEX IF NOT EXISTS idx_nuclei_subnet ON nuclei_results(subnet);
         CREATE INDEX IF NOT EXISTS idx_nuclei_severity ON nuclei_results(severity);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_nuclei_dedup ON nuclei_results(target, template_id, matched_at, matcher_name);
         CREATE INDEX IF NOT EXISTS idx_fpx_ip ON fingerprintx_results(ip);
+        CREATE INDEX IF NOT EXISTS idx_fpx_ip_port ON fingerprintx_results(ip, port);
         CREATE INDEX IF NOT EXISTS idx_fpx_subnet ON fingerprintx_results(subnet);
         CREATE INDEX IF NOT EXISTS idx_fpx_protocol ON fingerprintx_results(protocol);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_fpx_dedup ON fingerprintx_results(ip, port, transport, protocol);
@@ -941,6 +988,7 @@ def init_database(db_path="nmap_results.db", conn=None):
         CREATE INDEX IF NOT EXISTS idx_nikto_subnet ON nikto_results(subnet);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_nikto_dedup ON nikto_results(ip, port, uri, vulnerability);
         CREATE INDEX IF NOT EXISTS idx_whatweb_ip ON whatweb_results(ip);
+        CREATE INDEX IF NOT EXISTS idx_whatweb_ip_port ON whatweb_results(ip, port);
         CREATE INDEX IF NOT EXISTS idx_whatweb_subnet ON whatweb_results(subnet);
         CREATE INDEX IF NOT EXISTS idx_whatweb_last ON whatweb_results(import_ts);
         CREATE INDEX IF NOT EXISTS idx_wwtech_whatweb_id ON whatweb_technologies(whatweb_id);
@@ -954,6 +1002,7 @@ def init_database(db_path="nmap_results.db", conn=None):
         CREATE INDEX IF NOT EXISTS idx_asset_cves_cve ON asset_cves(cve_id);
         CREATE INDEX IF NOT EXISTS idx_asset_cves_exploit ON asset_cves(has_public_exploit);
         CREATE INDEX IF NOT EXISTS idx_asset_cves_epss ON asset_cves(epss_score);
+        CREATE INDEX IF NOT EXISTS idx_asset_cves_conf_av ON asset_cves(confidence, attack_vector);
         CREATE INDEX IF NOT EXISTS idx_exploitdb_cve ON exploitdb_catalog(cve_id);
         CREATE INDEX IF NOT EXISTS idx_cpe_map_cpe ON cpe_cve_map(cpe23);
         CREATE INDEX IF NOT EXISTS idx_osv_map_pkg ON osv_vuln_map(pkg_key);
@@ -961,7 +1010,18 @@ def init_database(db_path="nmap_results.db", conn=None):
         CREATE INDEX IF NOT EXISTS idx_asset_eol_ip ON asset_eol(ip);
         CREATE INDEX IF NOT EXISTS idx_asset_eol_subnet ON asset_eol(subnet);
         CREATE INDEX IF NOT EXISTS idx_asset_eol_status ON asset_eol(eol_status);
+        CREATE INDEX IF NOT EXISTS idx_asset_eol_status_conf ON asset_eol(eol_status, confidence);
         CREATE INDEX IF NOT EXISTS idx_asset_eol_product ON asset_eol(product);
+        CREATE INDEX IF NOT EXISTS idx_exposed_mgmt_subnet_cat ON exposed_mgmt(subnet, category);
+        CREATE INDEX IF NOT EXISTS idx_exposed_mgmt_cat_rank ON exposed_mgmt(category, cat_rank);
+        CREATE INDEX IF NOT EXISTS idx_exposed_mgmt_ip ON exposed_mgmt(ip);
+        CREATE INDEX IF NOT EXISTS idx_exposed_mgmt_port ON exposed_mgmt(port);
+        CREATE INDEX IF NOT EXISTS idx_exposed_mgmt_seen ON exposed_mgmt(last_seen);
+        CREATE INDEX IF NOT EXISTS idx_quick_wins_ip_sev ON quick_wins(ip, sev_rank);
+        CREATE INDEX IF NOT EXISTS idx_quick_wins_subnet_sev ON quick_wins(subnet, severity);
+        CREATE INDEX IF NOT EXISTS idx_quick_wins_sev ON quick_wins(severity, sev_rank);
+        CREATE INDEX IF NOT EXISTS idx_quick_wins_cat ON quick_wins(category);
+        CREATE INDEX IF NOT EXISTS idx_quick_wins_seen ON quick_wins(seen_ts);
         CREATE VIRTUAL TABLE IF NOT EXISTS v_search USING fts5(host_id UNINDEXED, content);
         """
     )
@@ -969,6 +1029,77 @@ def init_database(db_path="nmap_results.db", conn=None):
     if own_conn:
         conn.commit()
         conn.close()
+
+
+def rebuild_fts_index(conn):
+    """Rebuild FTS5 `v_search` cleanly with exactly ONE deduplicated document per asset.
+    Eliminates unbounded FTS5 bloat across repeated enrichment/identification runs."""
+    cur = conn.cursor()
+    docs_by_host = {}  # host_id -> list[str]
+    host_id_by_ip = {}
+
+    for hid, ip, subnet, hostname, mac, vendor, os_name, role, apps, conf in cur.execute(
+        """
+        SELECT latest_host_id, COALESCE(ip, ''), COALESCE(subnet, ''), COALESCE(hostname, ''),
+               COALESCE(mac, ''), COALESCE(vendor, ''), COALESCE(os, ''),
+               COALESCE(device_role, ''), COALESCE(detected_apps, ''), COALESCE(identity_confidence, '')
+        FROM assets
+        WHERE latest_host_id IS NOT NULL
+        """
+    ).fetchall():
+        host_id_by_ip[ip] = hid
+        parts = [p for p in (ip, subnet, hostname, mac, vendor, os_name, role, apps, conf) if p]
+        docs_by_host[hid] = parts
+
+    for hid, port, svc, cpe, title, cn, iss in cur.execute(
+        """
+        SELECT p.host_id, p.port, COALESCE(p.service_info, ''), COALESCE(p.cpe, ''),
+               COALESCE(p.http_title, ''), COALESCE(p.ssl_common_name, ''), COALESCE(p.ssl_issuer, '')
+        FROM ports p
+        JOIN assets a ON p.host_id = a.latest_host_id
+        WHERE p.state = 'open'
+        """
+    ).fetchall():
+        bucket = docs_by_host.get(hid)
+        if bucket is not None:
+            bucket.extend(x for x in (str(port), svc, cpe, title, cn, iss) if x)
+
+    for hid, sid, out in cur.execute(
+        """
+        SELECT p.host_id, COALESCE(sr.script_id, ''), substr(COALESCE(sr.output, ''), 1, 512)
+        FROM script_results sr
+        JOIN ports p ON sr.port_id = p.id
+        JOIN assets a ON p.host_id = a.latest_host_id
+        WHERE p.state = 'open'
+        """
+    ).fetchall():
+        bucket = docs_by_host.get(hid)
+        if bucket is not None:
+            if sid:
+                bucket.append(sid)
+            if out:
+                bucket.append(out)
+
+    for tbl_sql in (
+        "SELECT ip, COALESCE(title, '') || ' ' || COALESCE(technologies, '') FROM whatweb_results",
+        "SELECT ip, COALESCE(template_id, '') || ' ' || COALESCE(template_name, '') || ' ' || COALESCE(matcher_name, '') FROM nuclei_results WHERE template_id != 'http-missing-security-headers'",
+        "SELECT ip, COALESCE(protocol, '') || ' ' || COALESCE(version, '') || ' ' || substr(COALESCE(banner, ''), 1, 200) FROM fingerprintx_results",
+        "SELECT ip, COALESCE(app_name, '') || ' ' || COALESCE(app_category, '') || ' ' || COALESCE(version, '') FROM asset_apps",
+        "SELECT ip, COALESCE(cve_id, '') FROM asset_cves",
+    ):
+        try:
+            for ip, tok in cur.execute(tbl_sql).fetchall():
+                hid = host_id_by_ip.get(ip)
+                if hid is not None and tok and tok.strip():
+                    docs_by_host[hid].append(tok.strip())
+        except sqlite3.OperationalError:
+            pass
+
+    cur.execute("DELETE FROM v_search")
+    batch = [(hid, " ".join(parts)) for hid, parts in docs_by_host.items() if parts]
+    if batch:
+        cur.executemany("INSERT INTO v_search (host_id, content) VALUES (?, ?)", batch)
+    return len(batch)
 
 
 def _extract_script_metadata(scripts):
@@ -1473,9 +1604,13 @@ def import_directory(folder, db_path="nmap_results.db", include_all_xml=False, s
         for fpx_file in fpx_files:
             counts["fingerprintx"] += import_fingerprintx(str(fpx_file), db_path=db_path, conn=conn)
         from device_identifier import refresh_device_identities
+        from materialize_views import materialize_all
         id_stats = refresh_device_identities(db_path=db_path, conn=conn)
         counts["identified_nuclei"] = id_stats["nuclei_high"]
         counts["asset_apps"] = id_stats["apps_recorded"]
+        mat_stats = materialize_all(db_path=db_path, conn=conn, rebuild_fts=False)
+        counts["exposed_mgmt"] = mat_stats["exposed_mgmt"]
+        counts["quick_wins"] = mat_stats["quick_wins"]
         conn.commit()
     finally:
         conn.close()

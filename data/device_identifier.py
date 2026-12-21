@@ -1088,7 +1088,7 @@ def refresh_device_identities(
     sync_wappalyzer=False,
 ):
     """Recompute `assets` identity fields AND rebuild the normalized `asset_apps` catalog."""
-    from UnifiedSecurityImporter import init_database  # local import avoids circular startup
+    from UnifiedSecurityImporter import init_database, rebuild_fts_index  # local import avoids circular startup
 
     own_conn = conn is None
     if own_conn:
@@ -1208,11 +1208,6 @@ def refresh_device_identities(
             )
             stats["apps_recorded"] += 1
 
-        if adict.get("latest_host_id") and (role or apps_str):
-            cur.execute(
-                "INSERT INTO v_search (host_id, content) VALUES (?, ?)",
-                (adict["latest_host_id"], f"role {role} {apps_str} {conf}".strip()),
-            )
         stats["total"] += 1
         if "Nuclei" in conf:
             stats["nuclei_high"] += 1
@@ -1223,6 +1218,7 @@ def refresh_device_identities(
         else:
             stats["fallback_low"] += 1
 
+    rebuild_fts_index(conn)
     if own_conn:
         conn.commit()
         conn.close()
